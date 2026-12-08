@@ -1,0 +1,54 @@
+# Binaries / build output
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go
+vendor/                 # only if vendoring is ever adopted by ADR; default is modules
+go.work.sum
+coverage.txt
+coverage.html
+
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock.orig
+
+# Evidence / local runtime state — never commit receipts, keys, or snapshots
+/evidence-local/
+*.receipt.json
+*.snapshot.json
+trust-root*.json
+*.key
+*.pem
+!**/testdata/*.pem
+
+# Local config / secrets
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.toml
+
+# Editors / IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.emacs.desktop
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs / temp
+*.log
+/tmp/
+.cache/
