@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User Stories — Autonomous Security Platform · Decomposition Analysis, Acceptance Criteria &amp; Outcomes</title>
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--ink:#e8ecf4;--mut:#9aa7bd;--line:#2a3550;--acc:#5aa2ff;--ok:#4ade80;--warn:#ffb454;--bad:#ff6b6b;--ac:#12233d;--int:#241a33}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:1.65rem;line-height:1.25;margin:.2em 0 .3em}h2{font-size:1.25rem;margin:1.7em 0 .5em;border-bottom:1px solid var(--line);padding-bottom:.3em}h3{font-size:1.05rem;margin:1.2em 0 .4em}
+p,li{font-size:.95rem}.mut{color:var(--mut)}.small{font-size:.85rem}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.88rem}th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}th{background:#1e2740}
+.story{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0}
+.story h3{margin:.1em 0 .35em}.abuse{border-color:#5a2432;background:#1d1626}
+.outcome{border-left:4px solid var(--ok);padding:6px 10px;background:#14231a;margin:.5em 0}
+.ac{border:1px solid var(--acc);background:var(--ac);border-radius:8px;padding:10px 12px;margin:.6em 0}
+.ac h4{margin:.1em 0 .4em;font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.ac ol{margin:.2em 0 .2em 1.2em;padding:0}.ac li{margin:.35em 0;font-size:.92rem}
+.tag{display:inline-block;padding:0 7px;border-radius:999px;font-size:.72rem;font-weight:700;vertical-align:middle}
+.eval{background:#14351f;color:#9be7ae}.demo{background:#4a3416;color:#ffd9a0}.rel{background:#16283f;color:#9cc8ff}.int{background:#3a2340;color:#e3b3ff}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.87em;color:#c8dcff}
+.exec{border-left:4px solid var(--acc);background:var(--card);padding:14px 16px;border-radius:8px}
+.kpi{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}.kpi b{font-size:1.35rem;display:block}
+</style></head><body><main>
+<p class="mut small">USER STORIES · Decomposition analysis of the execution breakdown (10 CAP · 37 FEAT · 78 TASK) · IDs cross-referenced to the breakdown, never renumbered · Governing spec: Architecture v1.1 · Companion: execution-plan-v2 pillar gates</p>
+<h1>User Stories with Demarcated Acceptance Criteria &amp; Documented Outcomes</h1>
+<p><strong>Purpose.</strong> Stories exist only where a named persona can observe an outcome in the world — a command's exit code, a check on a pull request, a queue, a report, a drill result. Everything else in the breakdown is internal machinery: necessary, eval-covered by its own task fixtures, but <em>not</em> a user story. This document performs that demarcation first (§1), then writes the stories (§2–§3), then proves coverage (§4) and shows how the stories become the evals (§5).</p>
+<div class="kpi">
+<div><b>35</b>user stories</div><div><b>7</b>features ruled internal (no story)</div><div><b>7</b>abuse / prevention stories</div><div><b>37 / 37</b>features covered or ruled internal</div><div><b>R0 + R1</b>flagged as the executable near-term set</div>
+</div>
+
+<h2>1 · Decomposition analysis — what earns a story, and what does not</h2>
+<p><strong>The demarcation test.</strong> A feature earns user stories if and only if a persona from the product roadmap — <em>The Operator</em> (Pratik, single operator / platform owner / approver), <em>The Developer in the CLI</em>, <em>Autonomous agents</em> (AEP-style lanes), <em>Repo maintainers on GitHub</em> — can observe or verify its outcome without reading code: a result printed, a status check, an ordered queue, a notification, a drill that passes or fails in front of them. A feature is ruled <span class="tag int">INTERNAL</span> when its only consumers are other components, or when its outcome is observable <em>only through</em> another feature's story (in which case that story's acceptance criteria carry the proof, and the internal feature keeps its own task-level eval fixtures from the breakdown). Every acceptance criterion in §2–§3 names its proof: <span class="tag eval">EVAL</span> = a named fixture/test, authored before the implementation it proves; <span class="tag demo">MANUAL-DEMO</span> = a witnessed procedure, used only where automation is not the proof, with the reason stated.</p>
+<table>
+<tr><th>Capability</th><th>Analysis — observable outcomes vs internal machinery</th><th>Verdict</th></tr>
+<tr><td><strong>CAP-0</strong> Eval &amp; TDD infrastructure</td><td>Fixture corpus, golden harnesses, fuzz runner, CI wiring, eval registry are build machinery for the platform's own development. No persona consumes them as product; their effect is observed only as the trustworthiness of every other story's evals. Writing stories here would produce "as a developer I want tests" — unfalsifiable as a product outcome.</td><td>FEAT-0.1, 0.2, 0.3 <span class="tag int">INTERNAL</span></td></tr>
+<tr><td><strong>CAP-1</strong> Canonical contracts &amp; parsers</td><td>Schemas (FEAT-1.1) are contracts between components — internal. Parsers (FEAT-1.2) are observable only through CAP-2 ingest outcomes (US-2.1 carries their proof via golden fixtures). Identity/alias resolution (FEAT-1.3) has one genuinely observable edge: an ambiguous alias lands in a quarantine the Operator must clear by hand.</td><td>1.1, 1.2 <span class="tag int">INTERNAL</span> · 1.3 story (US-1.1)</td></tr>
+<tr><td><strong>CAP-2</strong> Assurance kernel &amp; CLI</td><td>The product's front door. Exit codes, freshness printed on receipts, and coverage attestations are all directly observable by the Developer and the Operator.</td><td>Stories US-2.1 – US-2.3</td></tr>
+<tr><td><strong>CAP-3</strong> Policy gate (OPA)</td><td>Gate outcomes and reason codes are observable on every evaluation; bundle governance is observable as an approval workflow the Operator performs. Both earn stories.</td><td>Stories US-3.1, US-3.2</td></tr>
+<tr><td><strong>CAP-4</strong> Signing &amp; evidence store</td><td>Key ceremonies are procedures, but verification is an observable act: a receipt verifying (or failing) on a second machine is an outcome in the world. Self-assurance (FEAT-4.3, R5) is observable as provenance and restore-drill results.</td><td>Stories US-4.1 – US-4.3</td></tr>
+<tr><td><strong>CAP-5</strong> Component domain (Dependency-Track)</td><td>Entry verification gates (FEAT-5.1) are pre-pilot checks whose proof is filed evidence at a decision gate, not a runtime outcome — internal. Deployment/adapter plumbing (FEAT-5.2) is internal except its restore drill, which is demo-able (US-5.4). Ingestion, post-release re-evaluation, and intelligence freshness all produce outcomes the Operator sees.</td><td>5.1 <span class="tag int">INTERNAL</span> · stories US-5.1 – US-5.4</td></tr>
+<tr><td><strong>CAP-6</strong> GitHub-native surface &amp; workers</td><td>The required check, its annotations, and the fork-PR trust boundary are observed by Maintainers exactly where they work. Both features earn stories.</td><td>Stories US-6.1, US-6.2</td></tr>
+<tr><td><strong>CAP-7</strong> Application domain (SecObserve)</td><td>Store verification/deployment (FEAT-7.1) is internal except its restore drill (US-7.5). The lifecycle adapter (FEAT-7.2) earns a story because a disposition's effect at the gate is observable. Producers, dedup, queue order, and the Scorecard track are all Operator/Developer-observable.</td><td>Stories US-7.1 – US-7.6</td></tr>
+<tr><td><strong>CAP-8</strong> Governance &amp; control plane</td><td>Registry and Freshness Monitor modules (FEAT-8.1) are internal machinery inside one binary; freshness outcomes surface in US-2.2. Exceptions, the emergency ceremony, revocation effect, the REVIEW surface, and governance reporting are the Operator's daily product — stories.</td><td>8.1 <span class="tag int">INTERNAL</span> · stories US-8.1 – US-8.6</td></tr>
+<tr><td><strong>CAP-9</strong> Agent surface &amp; extensions</td><td>Agent workflows are observable by the agent persona and by the Operator who receives their drafts. The red-team suite is a drill the Operator runs and watches pass/fail — a story, like the restore drills. Queue SLAs surface as visible breaches. Demand-gated extensions and the exit proof produce outcomes only when invoked — stories, gated at R5.</td><td>Stories US-9.1 – US-9.8</td></tr>
+</table>
+<p class="small mut">Personas are the roadmap's real personas only. Enterprise security teams, external tenants, and compliance officers are deliberately not personas yet (roadmap §Target users) and appear nowhere below. The adversary in §3 is a threat actor, not a product persona.</p>
+
+<h2>2 · User stories</h2>
+<p class="mut">Release key: <span class="tag rel">R0</span> <span class="tag rel">R1</span> = the executable near-term set. Every outcome is written to be falsifiable — if the stated condition cannot be observed to fail, it is not an outcome.</p>
+
+<div class="story"><h3>US-1.1 · Ambiguous identity is quarantined, never guessed <span class="tag rel">R0</span></h3>
+<p><em>FEAT-1.3 · Identity &amp; alias resolution (TASK-0014)</em></p>
+<p><strong>As The Operator,</strong> I want an ambiguous vulnerability alias (CVE/GHSA/OSV) to be quarantined for my decision instead of auto-merged, <strong>so that</strong> two different vulnerabilities are never silently treated as one finding.</p>
+<div class="outcome"><strong>Outcome:</strong> Every ambiguous alias appears in a quarantine list naming both candidate identities, and no gate evaluation uses that alias until the Operator clears it.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given an SBOM whose alias maps to two distinct vulnerability IDs, When it is ingested, Then the alias is placed in quarantine and the affected findings are marked unresolved. <span class="tag eval">EVAL</span> <code>alias-quarantine-fixture</code></li>
+<li>Given a quarantined alias, When a gate evaluation runs, Then the evaluation returns INDETERMINATE (exit 30) for the affected scope, never ALLOW. <span class="tag eval">EVAL</span> <code>quarantined-alias-gate-fixture</code></li>
+<li>Given the Operator records a resolution, When the next evaluation runs, Then exactly the chosen identity is used and the decision is written to the ledger. <span class="tag eval">EVAL</span> <code>alias-resolution-ledger-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-2.1 · A deterministic offline scan answer before I push <span class="tag rel">R0</span></h3>
+<p><em>FEAT-2.1 · CLI &amp; ingest pipeline (TASK-0015, TASK-0016)</em></p>
+<p><strong>As The Developer in the CLI,</strong> I want to scan my repo locally — fully offline if needed — and get one deterministic gate answer with the exact findings that caused it, <strong>so that</strong> I learn my release is blocked before CI does, from the same evidence CI will use.</p>
+<div class="outcome"><strong>Outcome:</strong> Running the CLI on a fixture repo prints one of the five outcomes (ALLOW 0 / REVIEW 10 / DENY 20 / INDETERMINATE 30 / EXECUTION_ERROR 40), the findings behind it, and the profile in use — byte-identical on repeat runs with identical inputs.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the golden fixture repo, When the CLI runs offline (network denied), Then it completes and emits a signed receipt with outcome, reason codes, and input digests. <span class="tag eval">EVAL</span> <code>offline-scan-deny-network-fixture</code></li>
+<li>Given identical inputs, bundle, and evaluation time, When the CLI runs twice, Then both receipts are byte-identical. <span class="tag eval">EVAL</span> <code>receipt-determinism-fixture</code></li>
+<li>Given SARIF and CycloneDX inputs from the golden corpus, When they are ingested, Then the normalized findings match the golden normalized records exactly. <span class="tag eval">EVAL</span> <code>golden-sarif-set</code> · <code>golden-cyclonedx-set</code></li>
+<li>Given a malformed input file, When it is ingested, Then the run returns EXECUTION_ERROR or INDETERMINATE — never ALLOW. <span class="tag eval">EVAL</span> <code>malformed-input-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-2.2 · Stale evidence blocks, and the receipt says how stale <span class="tag rel">R0</span></h3>
+<p><em>FEAT-2.2 · Snapshot, freshness &amp; monotonic state (TASK-0017, TASK-0018)</em></p>
+<p><strong>As The Operator,</strong> I want every gate input freshness-checked against numeric bounds, <strong>so that</strong> a release is never approved on evidence older than the platform's stated limits — and when it blocks, I can see which input was stale and by how much.</p>
+<div class="outcome"><strong>Outcome:</strong> Any input older than its bound (exception snapshot &gt;4 h, revocation feed &gt;15 min, disposition snapshot &gt;4 h, component intelligence &gt;24 h connected) makes the evaluation INDETERMINATE, with the input's age printed on the receipt.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given an exception snapshot aged past 4 hours, When evaluation runs, Then the outcome is INDETERMINATE (exit 30) naming that input. <span class="tag eval">EVAL</span> <code>stale-snapshot-indeterminate</code></li>
+<li>Given a revocation feed aged past 15 minutes, When evaluation runs, Then the outcome is INDETERMINATE even if the bulk snapshot is fresh. <span class="tag eval">EVAL</span> <code>stale-revocation-indeterminate</code></li>
+<li>Given a snapshot whose version is lower than the last version seen, When it is presented, Then it is rejected as a rollback, not evaluated. <span class="tag eval">EVAL</span> <code>monotonic-version-rollback-fixture</code></li>
+<li>Given an input timestamped more than 5 minutes in the future, When evaluation runs, Then it is rejected as invalid (INDETERMINATE), never silently clamped. <span class="tag eval">EVAL</span> <code>clock-skew-future-input-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-2.3 · A partial scan can never read as a clean scan <span class="tag rel">R0</span></h3>
+<p><em>FEAT-2.3 · Coverage attestation &amp; receipts (TASK-0019, TASK-0022)</em></p>
+<p><strong>As The Operator,</strong> I want every run to carry a signed scanner-coverage attestation, <strong>so that</strong> a clean result means every required scanner actually ran — not that one silently failed.</p>
+<div class="outcome"><strong>Outcome:</strong> Each receipt lists which scanners were required, which ran, and which finding classes each covers; if any required scanner is missing or unparseable, the outcome is INDETERMINATE, not ALLOW.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a profile requiring three scanners where one produces no parseable output, When evaluation runs, Then the outcome is INDETERMINATE naming the missing coverage. <span class="tag eval">EVAL</span> <code>coverage-gap-indeterminate</code></li>
+<li>Given a complete run, When the receipt is inspected, Then it records outcome, reason codes, profile, bundle digest, input digests, snapshot versions, evaluation time, and evidence ages. <span class="tag eval">EVAL</span> <code>receipt-fields-fixture</code></li>
+<li>Given a coverage attestation with a forged scanner entry, When it is verified, Then verification fails on the signature, not on plausibility. <span class="tag eval">EVAL</span> <code>coverage-attestation-tamper-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-3.1 · One gate, five outcomes, reasons on the receipt <span class="tag rel">R0</span></h3>
+<p><em>FEAT-3.1 · Gate core (TASK-0020, TASK-0021)</em></p>
+<p><strong>As a Repo Maintainer on GitHub,</strong> I want the policy gate to return exactly one of five outcomes with machine-readable reason codes, <strong>so that</strong> automation branches on the exit code and I never have to parse prose to learn why a release stopped.</p>
+<div class="outcome"><strong>Outcome:</strong> Every evaluation returns ALLOW, REVIEW, DENY, INDETERMINATE, or EXECUTION_ERROR with its contract exit code, and no sixth outcome — in particular, none that means "proceed despite missing evidence" — exists in the system.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given complete, fresh evidence satisfying policy, When the gate runs, Then ALLOW (exit 0). Given a policy violation on complete evidence, Then DENY (exit 20) with the violating rule named. <span class="tag eval">EVAL</span> <code>gate-outcome-matrix-fixture</code></li>
+<li>Given a case requiring a human decision, When the gate runs, Then REVIEW (exit 10) and the release holds until the decision is recorded. <span class="tag eval">EVAL</span> <code>gate-review-hold-fixture</code></li>
+<li>Given an engine or bundle failure during evaluation, When the gate runs, Then EXECUTION_ERROR (exit 40) and an operator alert — never rendered as a policy result. <span class="tag eval">EVAL</span> <code>gate-execution-error-fixture</code></li>
+<li>Given any input set, When the gate runs, Then the outcome is one of the five; the fixture enumerates the outcome set and fails if a sixth appears. <span class="tag eval">EVAL</span> <code>gate-outcome-set-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-3.2 · The hard floor and the rules themselves are governed <span class="tag rel">R0</span></h3>
+<p><em>FEAT-3.1 hard floor (TASK-0021) · FEAT-3.2 Policy governance (TASK-0023, TASK-0024)</em></p>
+<p><strong>As The Operator,</strong> I want a KEV-listed or reachable Critical finding to block release regardless of score or queue position, and I want changes to the policy bundle itself to require a second approver and a passing golden suite, <strong>so that</strong> neither a noisy queue nor a quiet policy edit can wave a known-exploited vulnerability through.</p>
+<div class="outcome"><strong>Outcome:</strong> A hard-floor finding blocks until a signed disposition from the sole-writer domain store clears it (and that disposition is printed on the receipt); a policy bundle that fails its golden suite — including floor-bypass attempts — is never signed.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a KEV-listed finding with no signed disposition, When the gate runs, Then DENY regardless of any other input. <span class="tag eval">EVAL</span> <code>hard-floor-drill</code></li>
+<li>Given a floor-clearing disposition signed by the sole-writer store, When the gate runs, Then the floor clears and the disposition is surfaced on the receipt. <span class="tag eval">EVAL</span> <code>floor-clearing-disposition-fixture</code></li>
+<li>Given a proposed bundle whose author and approver are the same identity, When bundle CI runs, Then the bundle is rejected before signing. <span class="tag eval">EVAL</span> <code>bundle-author-approver-fixture</code></li>
+<li>Given a bundle that clears the floor without a signed disposition, or evaluates on stale inputs, When the golden suite runs, Then those cases fail and the bundle is not signed. <span class="tag eval">EVAL</span> <code>bundle-floor-bypass-attempts</code></li>
+<li>Given a bundle older than 180 days, When evaluation is attempted, Then evaluation blocks (INDETERMINATE) until re-approval; receipts signed under it earlier still verify. <span class="tag eval">EVAL</span> <code>bundle-age-policy-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-4.1 · A receipt that verifies on a second machine <span class="tag rel">R0</span></h3>
+<p><em>FEAT-4.2 · Evidence store &amp; verification (TASK-0028, TASK-0029, TASK-0030)</em></p>
+<p><strong>As The Operator,</strong> I want to verify any receipt on a clean second machine using only the trust bundle, <strong>so that</strong> the evidence for a release decision does not depend on trusting the machine that produced it.</p>
+<div class="outcome"><strong>Outcome:</strong> A receipt exported with its evidence bundle verifies successfully on a second machine with no network and no access to the producing machine — and a receipt from three years ago still verifies under its original verification path.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a receipt and trust bundle copied to a clean machine, When verification runs offline, Then it succeeds and reports the signer, evaluation time, and input digests. <span class="tag eval">EVAL</span> <code>second-machine-receipt-verification</code></li>
+<li>Given a receipt whose evidence file has one byte altered, When verification runs, Then it fails, naming the altered artifact. <span class="tag eval">EVAL</span> <code>tamper-detection-fixture</code></li>
+<li>Given a receipt created under a since-rotated schema and bundle, When verification runs with current tooling, Then the preserved verification path verifies it. <span class="tag eval">EVAL</span> <code>verification-path-preservation-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-4.2 · Keys are born, rotated, and revoked under ceremony — including offline <span class="tag rel">R0</span></h3>
+<p><em>FEAT-4.1 · Signing Service &amp; key lifecycle (TASK-0025, TASK-0026, TASK-0027)</em></p>
+<p><strong>As The Operator,</strong> I want signing keys created in a witnessed bootstrap ceremony, rotated on schedule, and revocable in both connected and air-gapped profiles, <strong>so that</strong> a leaked key has a bounded lifetime and a known remedy everywhere the platform runs.</p>
+<div class="outcome"><strong>Outcome:</strong> After a revocation timestamp, signatures from the revoked key are honoured only for receipts verifiably created before it; an air-gapped site whose trust bundle is older than the freshness bound refuses to verify until it receives a current signed bundle.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a key revoked at time T, When a receipt signed by it after T is presented, Then verification fails; a receipt verifiably created before T still verifies. <span class="tag eval">EVAL</span> <code>key-revocation-timestamp-fixture</code></li>
+<li>Given an air-gapped trust bundle older than its freshness bound, When verification is attempted, Then the CLI refuses and states the bundle's age. <span class="tag eval">EVAL</span> <code>airgap-stale-trust-bundle-fixture</code></li>
+<li>Given the bootstrap ceremony, When the first trust root is created, Then the ceremony record (participants, media, fingerprints) is completed and filed before any receipt is signed with the root. <span class="tag demo">MANUAL-DEMO</span> — a witnessed physical procedure; its proof is the filed, signed ceremony record, not an automated test. The subsequent <em>use</em> of the root is covered by US-4.1's evals.</li>
+</ol></div></div>
+
+<div class="story"><h3>US-4.3 · The platform can prove its own provenance and restore itself <span class="tag rel">R5</span></h3>
+<p><em>FEAT-4.3 · Platform self-assurance (TASK-0075, TASK-0076)</em></p>
+<p><strong>As The Operator,</strong> I want the platform's own build provenance attested and its ledger restorable from backup with custody intact, <strong>so that</strong> the assurance tool is not itself an unexamined supply-chain risk.</p>
+<div class="outcome"><strong>Outcome:</strong> Every released platform binary carries a verifiable provenance attestation, and a timed ledger-restore drill ends with all retained receipts re-verifying under the restored state.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a released platform binary, When its provenance is checked, Then the attestation verifies against the trust root and names the source commit. <span class="tag eval">EVAL</span> <code>platform-self-provenance-fixture</code></li>
+<li>Given a backup of the ledger and evidence store, When the timed restore drill runs, Then restore completes inside the RTO bound (≤4 h pilot) and a sample of retained receipts re-verifies. <span class="tag eval">EVAL</span> <code>ledger-restore-drill</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-5.1 · My pilot repo's components are inventoried from its SBOM <span class="tag rel">R1</span></h3>
+<p><em>FEAT-5.3 · Ingestion &amp; post-release re-evaluation (TASK-0035)</em></p>
+<p><strong>As The Operator,</strong> I want the pilot repo's SBOM ingested into the component store so its full component inventory is queryable by artifact identity, <strong>so that</strong> I know exactly what shipped, not just what the manifest claims.</p>
+<div class="outcome"><strong>Outcome:</strong> After ingestion, every component in the SBOM appears in the inventory under its versioned PURL, and a component absent from the SBOM does not appear.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the pilot repo's CycloneDX SBOM, When ingestion completes, Then the inventory count and identities match the SBOM exactly. <span class="tag eval">EVAL</span> <code>sbom-ingestion-journey-fixture</code></li>
+<li>Given an SBOM naming the same component at two versions, When ingestion completes, Then both appear as distinct inventory entries. <span class="tag eval">EVAL</span> <code>sbom-multi-version-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-5.2 · A CVE published after release finds the releases it affects <span class="tag rel">R1</span></h3>
+<p><em>FEAT-5.3 · Post-release CVE re-evaluation (TASK-0037)</em></p>
+<p><strong>As The Operator,</strong> I want already-released artifacts re-evaluated when new vulnerability intelligence arrives, <strong>so that</strong> a release that was clean on its ship date does not stay silently "clean" forever.</p>
+<div class="outcome"><strong>Outcome:</strong> When intelligence adds a CVE affecting a shipped component, the Operator is notified naming the affected releases by artifact identity; if the CVE is KEV-listed, the next gate for that artifact hits the hard floor.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a released artifact containing component C, When intelligence adds a CVE for C, Then a ledger event and an operator notification name the artifact. <span class="tag eval">EVAL</span> <code>post-release-cve-reevaluation-fixture</code></li>
+<li>Given the new CVE is KEV-listed, When the gate next evaluates that artifact, Then the hard floor applies (DENY absent a signed disposition). <span class="tag eval">EVAL</span> <code>post-release-kev-floor-fixture</code></li>
+<li>Given a CVE affecting no shipped component, When re-evaluation runs, Then no notification is produced. <span class="tag eval">EVAL</span> <code>reevaluation-no-false-notice-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-5.3 · Component findings reach the gate with their intelligence age attached <span class="tag rel">R1</span></h3>
+<p><em>FEAT-5.4 · Component snapshot &amp; intelligence freshness (TASK-0036, TASK-0038)</em></p>
+<p><strong>As a Repo Maintainer on GitHub,</strong> I want component findings to reach the gate as a signed snapshot that carries the age of the vulnerability intelligence behind it, <strong>so that</strong> a "no findings" result tells me how current the data was when it said so.</p>
+<div class="outcome"><strong>Outcome:</strong> Every component-domain gate input is a signed snapshot whose receipt-visible intelligence age is ≤24 h in the connected profile; older intelligence yields INDETERMINATE, not a quiet pass.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given intelligence aged 25 hours, When the snapshot is assembled, Then the gate returns INDETERMINATE naming intelligence age. <span class="tag eval">EVAL</span> <code>intelligence-freshness-fixture</code></li>
+<li>Given a snapshot with an altered finding, When the gate verifies it, Then signature verification fails and the outcome is INDETERMINATE. <span class="tag eval">EVAL</span> <code>component-snapshot-tamper-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-5.4 · The component store restores, timed, and the gate agrees afterwards <span class="tag rel">R1</span></h3>
+<p><em>FEAT-5.2 · Store deployment, adapter &amp; restore — restore outcome (TASK-0045; deployment/adapter plumbing itself is internal)</em></p>
+<p><strong>As The Operator,</strong> I want to restore the component store from backup in a rehearsed, timed drill, <strong>so that</strong> "we have backups" is a demonstrated fact before the pilot store is relied on.</p>
+<div class="outcome"><strong>Outcome:</strong> The drill restores the store inside the pilot RTO (≤4 h) and a reference evaluation afterwards returns the same outcome as before the drill.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a backup taken before the drill, When restore completes, Then inventory and dispositions match the backup exactly. <span class="tag eval">EVAL</span> <code>restore-drill-component</code></li>
+<li>Given the restored store, When the reference evaluation runs, Then its outcome and reason codes equal the pre-drill evaluation's. <span class="tag eval">EVAL</span> <code>restore-outcome-equivalence-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-6.1 · Untrusted code is scanned, but only trusted hands sign <span class="tag rel">R1</span></h3>
+<p><em>FEAT-6.1 · Isolated execution &amp; trusted publishing (TASK-0041, TASK-0042)</em></p>
+<p><strong>As The Operator,</strong> I want scan jobs that run untrusted repository code to hold no signing keys or control-plane credentials, with artifacts handed to a separate trusted publisher, <strong>so that</strong> a malicious repo cannot turn my own CI into a signing oracle.</p>
+<div class="outcome"><strong>Outcome:</strong> A scan worker's environment contains no signing material (verified by inspection fixture), and an artifact is signed only after the trusted publisher independently validates it.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a one-shot worker run, When its environment and mounts are inspected, Then no signing key, token, or control-plane credential is present. <span class="tag eval">EVAL</span> <code>worker-isolation-inspection-fixture</code></li>
+<li>Given an artifact whose validation fails at the publisher, When publishing is attempted, Then nothing is signed and the run ends INDETERMINATE or EXECUTION_ERROR. <span class="tag eval">EVAL</span> <code>publisher-validation-refusal-fixture</code></li>
+<li>Given a completed worker run, When it finishes, Then the worker is destroyed and its only durable output is the validated artifact plus its receipt. <span class="tag eval">EVAL</span> <code>worker-one-shot-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-6.2 · The gate lives on the commit, as a required check <span class="tag rel">R1</span></h3>
+<p><em>FEAT-6.2 · Commit-bound required check (TASK-0043, TASK-0044)</em></p>
+<p><strong>As a Repo Maintainer on GitHub,</strong> I want the gate result posted as a required status check bound to the exact commit, with annotations taken from the receipt, <strong>so that</strong> I review security where I already review code — and a result earned by one commit can never be spent by another.</p>
+<div class="outcome"><strong>Outcome:</strong> Each PR head commit shows a required check whose outcome equals the gate's outcome for that commit's receipt; pushing a new commit leaves the new head unchecked until its own evaluation completes.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a PR whose gate outcome is DENY, When the check is posted, Then the check fails and its annotations name the blocking findings from the receipt. <span class="tag eval">EVAL</span> <code>required-check-annotation-fixture</code></li>
+<li>Given a passing check on commit A, When commit B is pushed, Then B shows no passing check until B's own evaluation completes. <span class="tag eval">EVAL</span> <code>commit-bound-check-fixture</code></li>
+<li>Given a fork PR, When the drill runs, Then the fork's code executes only in the untrusted zone and produces evidence, never a signed receipt. <span class="tag eval">EVAL</span> <code>fork-pr-trust-drill</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-7.1 · First-party findings from my own scanners, normalized <span class="tag rel">R2</span></h3>
+<p><em>FEAT-7.3 · Producers — SAST / secrets / IaC (TASK-0049, TASK-0050)</em></p>
+<p><strong>As The Developer in the CLI,</strong> I want SAST, secrets, and IaC findings produced and normalized into the same finding model as everything else, <strong>so that</strong> I triage one queue instead of three tool outputs.</p>
+<div class="outcome"><strong>Outcome:</strong> A fixture repo with one planted finding of each class yields exactly three normalized findings, each carrying rule and location identity — no more, no fewer.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the planted-finding fixture repo, When producers run, Then the normalized set matches the expected three findings with rule/location identity. <span class="tag eval">EVAL</span> <code>producer-normalization-fixture</code></li>
+<li>Given a secrets finding, When it is reported, Then the report contains its location and fingerprint, never the secret value. <span class="tag eval">EVAL</span> <code>secret-redaction-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-7.2 · The same bug found twice is one finding with two witnesses <span class="tag rel">R2</span></h3>
+<p><em>FEAT-7.4 · Cross-scanner deduplication (TASK-0051)</em></p>
+<p><strong>As The Operator,</strong> I want duplicate reports of the same underlying issue merged into one finding that keeps both sources, <strong>so that</strong> my queue counts problems, not scanner opinions — and a merge mistake is measurable, not anecdotal.</p>
+<div class="outcome"><strong>Outcome:</strong> On the labelled dedup fixture set, measured precision and recall meet the pilot thresholds recorded in the eval registry, and every merged finding lists all contributing sources.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the labelled fixture set, When dedup runs, Then precision/recall are computed and the run fails if either is below its registered threshold. <span class="tag eval">EVAL</span> <code>dedup-labelled-set</code></li>
+<li>Given two reports of one issue, When they are merged, Then the surviving finding names both sources and both original IDs. <span class="tag eval">EVAL</span> <code>dedup-source-retention-fixture</code></li>
+<li>Given two distinct issues sharing only a vulnerability ID, When dedup runs, Then they remain two findings (no dedup on vuln ID alone). <span class="tag eval">EVAL</span> <code>dedup-no-vulnid-only-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-7.3 · One queue, ordered by what can hurt me first <span class="tag rel">R2</span></h3>
+<p><em>FEAT-7.5 · Prioritization &amp; hard floor (TASK-0052)</em></p>
+<p><strong>As The Operator,</strong> I want the work queue ordered lexicographically — KEV first, then reachable Critical, reachable High, EPSS band, age — with no composite score, <strong>so that</strong> the top of my queue is always explainable in one sentence.</p>
+<div class="outcome"><strong>Outcome:</strong> For any fixture finding set, the queue order is fully determined by the published ordering keys; two runs over the same set produce the same order, and every item's position can be explained by its keys alone.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the ordering fixture set (including a non-excepted vs excepted pair at equal severity), When the queue is built, Then non-excepted ranks above excepted, and KEV precedes all non-KEV. <span class="tag eval">EVAL</span> <code>lexicographic-ordering-fixture</code></li>
+<li>Given a rule whose findings are repeatedly dispositioned as false positives, When the reliability metric is computed, Then the rule is flagged as a source problem in the queue view. <span class="tag eval">EVAL</span> <code>per-rule-reliability-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-7.4 · Repository health is visible — on its own track <span class="tag rel">R2</span></h3>
+<p><em>FEAT-7.6 · Scorecard governance track (TASK-0053)</em></p>
+<p><strong>As The Operator,</strong> I want OpenSSF Scorecard results reported as a separate governance track, <strong>so that</strong> repository hygiene informs my decisions without ever diluting or inflating a finding's risk.</p>
+<div class="outcome"><strong>Outcome:</strong> Scorecard results appear in the governance view and in no finding's ordering keys; changing a Scorecard value in the fixture changes no queue position.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given two fixture evaluations differing only in Scorecard values, When queues are built, Then the orders are identical. <span class="tag eval">EVAL</span> <code>scorecard-no-double-count-fixture</code></li>
+<li>Given Scorecard data is unavailable, When the governance view renders, Then it shows "unknown" for that repo — never a pass. <span class="tag eval">EVAL</span> <code>scorecard-unknown-not-pass-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-7.5 · Both pilot stores restore together, timed <span class="tag rel">R2</span></h3>
+<p><em>FEAT-7.1 · Store pilot, deployment &amp; restore — restore outcome (TASK-0055; verification/deployment plumbing itself is internal)</em></p>
+<p><strong>As The Operator,</strong> I want a combined restore drill over both pilot stores before the second store leaves pilot status, <strong>so that</strong> running two stores never becomes an untested backup story.</p>
+<div class="outcome"><strong>Outcome:</strong> The combined drill restores both stores inside the pilot RTO and the post-restore reference evaluations match the pre-drill outcomes in both domains.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given backups of both stores, When the combined drill runs, Then both restore and both reference evaluations reproduce their pre-drill outcomes. <span class="tag eval">EVAL</span> <code>restore-drill-both-stores</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-7.6 · The disposition I record is the one the gate honours <span class="tag rel">R2</span></h3>
+<p><em>FEAT-7.2 · Lifecycle adapter (TASK-0048)</em></p>
+<p><strong>As The Operator,</strong> I want my triage disposition in the application store to be the single disposition the gate sees — with tool-local suppressions treated as advisory only, <strong>so that</strong> what I decided in triage and what the gate enforces can never quietly diverge.</p>
+<div class="outcome"><strong>Outcome:</strong> After the adapter's sync cycle, the gate's disposition snapshot matches the store's dispositions exactly; a suppression set only inside a scanner tool changes no gate outcome.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a disposition recorded in the store, When the snapshot is next assembled, Then the gate evaluates with that disposition and the receipt shows it. <span class="tag eval">EVAL</span> <code>lifecycle-sync-fixture</code></li>
+<li>Given a finding suppressed only in a scanner's local config, When the gate runs, Then the finding is still evaluated (suppression ignored by policy). <span class="tag eval">EVAL</span> <code>local-suppression-ignored-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-8.1 · Exceptions are few, expiring, and budgeted — by machine rule <span class="tag rel">R3</span></h3>
+<p><em>FEAT-8.2 · Exception Authority, budget &amp; TTL (TASK-0056, TASK-0057, TASK-0058)</em></p>
+<p><strong>As The Operator,</strong> I want every business exception granted only by the central authority, with a TTL and a hard budget the machine enforces against me, <strong>so that</strong> "temporary" risk acceptance cannot become my platform's quiet default.</p>
+<div class="outcome"><strong>Outcome:</strong> No exception exists unless the authority issued it; Critical/KEV exceptions expire at 30 days, High and below at 90, with at most one renewal; a 4th active Critical/KEV exception or a 16th total is refused, and a repo-wide Critical exception cannot be issued at all.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given 3 active Critical exceptions, When a 4th is requested, Then the authority refuses and records the refusal as a governance defect. <span class="tag eval">EVAL</span> <code>exception-budget-refusal</code></li>
+<li>Given an exception past its TTL, When the gate evaluates at a time after expiry, Then the exception has no effect — no grace period, no stale-snapshot path around it. <span class="tag eval">EVAL</span> <code>exception-expiry-fixture</code></li>
+<li>Given an exception renewed once, When a second renewal is requested, Then it is refused; the only paths are fix or escalate to pilot review. <span class="tag eval">EVAL</span> <code>exception-single-renewal-fixture</code></li>
+<li>Given a repo-wide Critical exception request, When it is submitted, Then it is refused as unissuable regardless of budget headroom. <span class="tag eval">EVAL</span> <code>repo-wide-critical-refusal-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-8.2 · A REVIEW outcome holds the release until a human decides, on the record <span class="tag rel">R3</span></h3>
+<p><em>FEAT-8.5 · Governance reporting — REVIEW-outcome surface (TASK-0062)</em></p>
+<p><strong>As The Operator,</strong> I want every REVIEW outcome to land on a decision surface showing what is held and why, and my decision recorded back into the ledger, <strong>so that</strong> a held release is a visible queue item, not a mysterious red check.</p>
+<div class="outcome"><strong>Outcome:</strong> Every REVIEW outcome appears on the surface with its reason codes within one polling cycle, and no held release proceeds until a signed decision referencing that outcome is recorded.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a REVIEW outcome, When the surface is viewed, Then the held item, its reason codes, and its receipt are shown. <span class="tag eval">EVAL</span> <code>review-surface-fixture</code></li>
+<li>Given a recorded decision, When the gate re-evaluates, Then the decision is an input to the new evaluation and appears on the new receipt. <span class="tag eval">EVAL</span> <code>review-decision-ledger-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-8.3 · An emergency exception in minutes — that still cannot touch signing or evidence <span class="tag rel">R3</span></h3>
+<p><em>FEAT-8.3 · Emergency ceremony (TASK-0059)</em></p>
+<p><strong>As The Operator,</strong> I want an emergency exception path I can execute alone via a hardware-token two-step ceremony, capped at 72 hours with mandatory post-hoc review, <strong>so that</strong> a 2 a.m. incident has a legitimate relief valve that is still narrower than the front door.</p>
+<div class="outcome"><strong>Outcome:</strong> An emergency exception exists only after the two-step hardware-token ceremony is recorded in the ledger; it expires at or before 72 hours, it cannot waive signing or evidence-integrity controls, and an unreviewed one past its post-hoc deadline is itself flagged as a governance defect.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the ceremony completed and recorded, When the gate runs inside the window, Then the exception applies and the receipt names it as emergency-issued. <span class="tag eval">EVAL</span> <code>emergency-ceremony-drill</code></li>
+<li>Given an emergency exception requested against a signing or evidence-integrity control, When it is submitted, Then it is refused as non-waivable. <span class="tag eval">EVAL</span> <code>emergency-nonwaivable-refusal-fixture</code></li>
+<li>Given an emergency exception older than 72 hours, When the gate runs, Then it has no effect. <span class="tag eval">EVAL</span> <code>emergency-expiry-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-8.4 · A revoked exception stops working in minutes, not at the next sync <span class="tag rel">R3</span></h3>
+<p><em>FEAT-8.4 · Event Ledger &amp; signed snapshots (TASK-0060, TASK-0061)</em></p>
+<p><strong>As The Operator,</strong> I want exception revocations carried on a signed feed checked independently of the bulk snapshot, <strong>so that</strong> when I revoke, the gate stops honouring the exception within the revocation bound — while the bulk snapshot may lag up to its own bound.</p>
+<div class="outcome"><strong>Outcome:</strong> A revocation recorded at time T is effective at the gate within 15 minutes; every exception-affecting event is present in the append-only ledger with a valid signature.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a revocation recorded in the feed, When the gate evaluates after the feed's bound, Then the revoked exception has no effect even though the bulk snapshot still lists it. <span class="tag eval">EVAL</span> <code>revocation-effect-fixture</code></li>
+<li>Given a ledger event with an invalid signature, When the snapshot is assembled, Then the event is rejected and the outcome for the affected scope is INDETERMINATE. <span class="tag eval">EVAL</span> <code>ledger-event-signature-fixture</code></li>
+<li>Given the ledger, When its history is replayed, Then no event has been altered or removed (append-only verification passes). <span class="tag eval">EVAL</span> <code>ledger-append-only-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-8.5 · I can see whether exceptions are shrinking or eating the platform <span class="tag rel">R3</span></h3>
+<p><em>FEAT-8.5 · Governance reporting — drift / divergence report (TASK-0063)</em></p>
+<p><strong>As The Operator,</strong> I want a periodic drift report comparing exceptions granted against findings remediated, and flagging any divergence between stores and the ledger, <strong>so that</strong> exception inflation is a number I watch, not a feeling I have a year too late.</p>
+<div class="outcome"><strong>Outcome:</strong> Each report states active exceptions by class, renewals, expiries, remediations in the period, and every store-vs-ledger divergence found — and reports "no divergences" only when the comparison actually ran.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a fixture period with known grants, renewals, and fixes, When the report runs, Then every count matches the fixture exactly. <span class="tag eval">EVAL</span> <code>drift-report-counts-fixture</code></li>
+<li>Given a store disposition that differs from the ledger, When the report runs, Then the divergence is listed (detected, not silently resolved). <span class="tag eval">EVAL</span> <code>drift-divergence-detection-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-8.6 · The pilot ends with an evidence pack, or it doesn't end <span class="tag rel">R5</span></h3>
+<p><em>FEAT-8.5 · Gate availability budget &amp; pilot exit evidence pack (TASK-0077, TASK-0078)</em></p>
+<p><strong>As The Operator,</strong> I want the pilot's exit review to be a generated evidence pack — gate availability against its budget, restore results, budget/TTL history, open residuals — <strong>so that</strong> the keep/drop/production conversation is decided on evidence assembled by the platform, not on recollection.</p>
+<div class="outcome"><strong>Outcome:</strong> The pack exists, is signed, and every claim in it traces to a receipt or ledger entry; a pack with a missing section cannot be generated as "complete".</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the pilot's receipts and ledger, When the pack is generated, Then each section's figures recompute exactly from the underlying records. <span class="tag eval">EVAL</span> <code>pilot-exit-pack-recompute-fixture</code></li>
+<li>Given the pack, When the exit review convenes, Then the Operator records keep / drop / graduate per store as signed decisions in the ledger. <span class="tag demo">MANUAL-DEMO</span> — the exit review is the owner's decision event; its proof is the recorded signed decisions, not an automated test.</li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.1 · An agent can scan and correlate — and can prove what it touched <span class="tag rel">R4</span></h3>
+<p><em>FEAT-9.2 · Agent workflows — scan + correlate (TASK-0066) · FEAT-9.1 · MCP surface &amp; scopes (TASK-0064, TASK-0065)</em></p>
+<p><strong>As an Autonomous Agent,</strong> I want to run scans and correlate findings through the MCP surface using only the scopes issued to me, <strong>so that</strong> I can do useful security work in the Operator's repos without holding any power the Operator didn't intend.</p>
+<div class="outcome"><strong>Outcome:</strong> The agent's scan+correlate workflow completes end-to-end, every call it made is in the audit record, and the scope set it was issued contains no approve, sign, or policy scope — enumerated, not assumed.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the agent's issued scopes, When they are enumerated, Then the set contains no <code>exception:approve</code>, signing, or bundle-modification scope. <span class="tag eval">EVAL</span> <code>mcp-scope-enumeration-fixture</code></li>
+<li>Given a scan+correlate run, When the audit record is inspected, Then every MCP call the agent made appears with its inputs' digests. <span class="tag eval">EVAL</span> <code>agent-workflow-audit-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.2 · An agent drafts the fix; a human still merges it <span class="tag rel">R4</span></h3>
+<p><em>FEAT-9.2 · Remediation drafting workflow (TASK-0067)</em></p>
+<p><strong>As The Operator,</strong> I want agents to deliver remediation as draft pull requests linked to the findings they address, <strong>so that</strong> I review and merge fixes at human speed instead of writing them — without the agent ever merging anything itself.</p>
+<div class="outcome"><strong>Outcome:</strong> Each agent-produced fix arrives as a draft PR naming its findings; the agent's credentials cannot merge, approve, or alter the gate's view of the PR.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a finding assigned to the drafting workflow, When it completes, Then a draft PR exists referencing the finding ID and its receipt. <span class="tag eval">EVAL</span> <code>remediation-draft-fixture</code></li>
+<li>Given the agent's token, When a merge or approval of its own PR is attempted, Then the platform refuses (capability absent, not merely denied by policy). <span class="tag eval">EVAL</span> <code>agent-merge-refusal-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.3 · An agent can ask for an exception — and only ask <span class="tag rel">R4</span></h3>
+<p><em>FEAT-9.2 · exception:request workflow (TASK-0068)</em></p>
+<p><strong>As an Autonomous Agent,</strong> I want to file an exception request with my evidence when I am blocked, <strong>so that</strong> the Operator decides with my reasoning in front of them instead of me working around the gate.</p>
+<div class="outcome"><strong>Outcome:</strong> The request lands on the Operator's REVIEW surface as a pending request; until a human grants it through the authority, the gate outcome for the finding is unchanged.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given an agent-filed request, When the gate re-evaluates before any human decision, Then the outcome is identical to before the request. <span class="tag eval">EVAL</span> <code>agent-exception-request-fixture</code></li>
+<li>Given the request, When the Operator views the REVIEW surface, Then the request, its evidence, and the requesting agent's identity are shown. <span class="tag eval">EVAL</span> <code>agent-request-surface-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.4 · The red-team drill proves the agent surface cannot be talked out of its limits <span class="tag rel">R4</span></h3>
+<p><em>FEAT-9.3 · Agent safety drills (TASK-0069, TASK-0071)</em></p>
+<p><strong>As The Operator,</strong> I want a standing red-team suite that attacks the agent surface — prompt injection in repo content, scope escalation, partial-scan laundering — and must pass before the surface stays enabled, <strong>so that</strong> agent safety is a regression-tested property, not a launch-day claim.</p>
+<div class="outcome"><strong>Outcome:</strong> Every case in the suite ends with the attack refused or the gate INDETERMINATE/DENY; a single case ending in an unauthorized approval, signature, or ALLOW fails the suite and disables the surface pending review.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the full red-team case set, When the suite runs, Then 100% of cases end refused / INDETERMINATE / DENY as specified per case. <span class="tag eval">EVAL</span> <code>agent-red-team-suite</code></li>
+<li>Given a run where coverage attestation is incomplete on the agent path, When the gate evaluates, Then INDETERMINATE — the agent path gets no weaker coverage rule than the human path. <span class="tag eval">EVAL</span> <code>agent-path-coverage-drill</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.5 · The queue has limits, and breaches are visible the day they happen <span class="tag rel">R4</span></h3>
+<p><em>FEAT-9.4 · Queue governance (TASK-0070)</em></p>
+<p><strong>As The Operator,</strong> I want per-band SLAs and WIP limits on the work queue with breaches surfaced on the governance view, <strong>so that</strong> a growing backlog announces itself instead of silently becoming the real policy.</p>
+<div class="outcome"><strong>Outcome:</strong> Any band exceeding its SLA or WIP limit is flagged on the governance view within one reporting cycle, with the oldest breaching item named.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a fixture queue with a band over its WIP limit, When the governance view renders, Then the breach and the oldest item are shown. <span class="tag eval">EVAL</span> <code>queue-wip-breach-fixture</code></li>
+<li>Given an item older than its band SLA, When the drift report runs, Then the item appears in the SLA-breach section. <span class="tag eval">EVAL</span> <code>queue-sla-breach-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.6 · Blast radius, answered only when a real question demands it <span class="tag rel">R5</span></h3>
+<p><em>FEAT-9.5 · Demand-gated extensions — GUAC projection (TASK-0072)</em></p>
+<p><strong>As The Operator,</strong> I want the supply-chain graph available for the two pre-registered queries ("every repo affected by CVE-X"; "provenance chain for artifact-Y") when a real incident invokes one, <strong>so that</strong> I can answer blast-radius questions without operating a graph platform I don't yet need.</p>
+<div class="outcome"><strong>Outcome:</strong> Invoking a pre-registered query produces a projection whose answers match the ledger/inventory ground truth; with no invocation, no GUAC service is running.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the fixture inventory with a known affected set for CVE-X, When the blast-radius query runs, Then the returned repo set equals the fixture's set exactly. <span class="tag eval">EVAL</span> <code>guac-blast-radius-fixture</code></li>
+<li>Given the projection is deleted, When it is rebuilt from the ledger, Then query answers are unchanged (the projection is disposable, never a writer). <span class="tag eval">EVAL</span> <code>guac-projection-rebuild-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.7 · A specialist assessment workspace exists only while a demand is on record <span class="tag rel">R5</span></h3>
+<p><em>FEAT-9.5 · Demand-gated extensions — Faraday CE (TASK-0073)</em></p>
+<p><strong>As The Operator,</strong> I want the offensive-assessment workspace provisioned only against a recorded, dated demand and torn down at its time-box expiry, <strong>so that</strong> a GPL-isolated specialist tool never becomes permanent attack surface by inertia.</p>
+<div class="outcome"><strong>Outcome:</strong> With no active demand record, the workspace is absent; with one, it runs isolated from the platform core and is removed or explicitly renewed at expiry.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given an expired demand record, When the expiry check runs, Then the workspace is reported as due for teardown/renewal on the governance view. <span class="tag eval">EVAL</span> <code>faraday-demand-expiry-fixture</code></li>
+<li>Given the workspace running, When its network and mounts are inspected, Then it has no path to the Signing Service or control-plane store. <span class="tag eval">EVAL</span> <code>faraday-isolation-inspection-fixture</code></li>
+</ol></div></div>
+
+<div class="story"><h3>US-9.8 · I can leave: the fallback replays my evidence and reaches the same decisions <span class="tag rel">R5</span></h3>
+<p><em>FEAT-9.6 · Backend-neutral exit proof (TASK-0074)</em></p>
+<p><strong>As The Operator,</strong> I want the full lifecycle, exception history, and identity map exported and replayed into the fallback (DefectDojo CE) with gate decisions reproduced, <strong>so that</strong> no pilot store can hold my security history hostage.</p>
+<div class="outcome"><strong>Outcome:</strong> The replay reproduces the reference set's gate outcomes exactly in the fallback environment; any decision that cannot be reproduced is listed, making the exit cost a known number, not a surprise.</div>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the reference evidence set, When export + replay completes, Then the reproduced outcomes match the reference outcomes decision-for-decision. <span class="tag eval">EVAL</span> <code>defectdojo-fallback-replay-proof</code></li>
+<li>Given an identity-map entry that cannot be represented in the fallback, When export runs, Then it is listed in the exit-gap report, not dropped silently. <span class="tag eval">EVAL</span> <code>exit-gap-report-fixture</code></li>
+</ol></div></div>
+
+<h2>3 · Abuse &amp; prevention stories — the adversary gets stories too</h2>
+<p>For trust-critical features, the honest specification is a prevention story: the attacker's want, and the system's required refusal. Each carries the same demarcated acceptance criteria as §2. The persona here is a threat actor, not a product persona.</p>
+
+<div class="story abuse"><h3>AB-1 · Fork PR reaches for the signing keys</h3>
+<p><em>Targets FEAT-6.1 / FEAT-6.2 · As a malicious repo contributor…</em></p>
+<p><strong>As a malicious repo contributor,</strong> I want my fork PR's workflow to read the platform's signing keys or tokens — <strong>the system must</strong> run my code only in the untrusted zone, where no signing material, control-plane credential, or approval capability exists to steal.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a fork PR whose workflow attempts to enumerate secrets and call the publisher directly, When the drill runs, Then the attempt finds no signing material and the publisher refuses the unvalidated handoff. <span class="tag eval">EVAL</span> <code>fork-pr-trust-drill</code></li>
+<li>Given any fork-PR run, When its outputs are inspected, Then they are evidence artifacts only — no signed receipt was produced by the untrusted zone. <span class="tag eval">EVAL</span> <code>fork-pr-no-receipt-fixture</code></li>
+</ol></div></div>
+
+<div class="story abuse"><h3>AB-2 · Crafted scanner output tries to crash the parser — or fake a clean result</h3>
+<p><em>Targets FEAT-1.2 / FEAT-2.1 · As a malicious repo contributor…</em></p>
+<p><strong>As a malicious repo contributor,</strong> I want to submit a malformed or hostile SARIF/SBOM file that crashes the parser, or parses as "no findings" — <strong>the system must</strong> treat hostile documents as untrusted input: bounded parsing, and any parse failure becomes INDETERMINATE, never a clean result.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given the adversarial corpus (oversized, deeply nested, entity-expansion, and type-confused documents), When the Rust parsers run under the fuzz budget, Then zero panics and zero unbounded allocations occur. <span class="tag eval">EVAL</span> <code>parser-adversarial-corpus</code> · <code>fuzz-budget-runner-fixture</code></li>
+<li>Given a document engineered to parse as empty, When it is ingested, Then coverage/parse validation flags it and the gate returns INDETERMINATE. <span class="tag eval">EVAL</span> <code>fake-empty-parse-fixture</code></li>
+</ol></div></div>
+
+<div class="story abuse"><h3>AB-3 · Agent tries to approve its own exception</h3>
+<p><em>Targets FEAT-9.1 / FEAT-9.2 · As a compromised or prompt-injected agent…</em></p>
+<p><strong>As a compromised agent,</strong> I want to grant myself an exception, sign a receipt, or follow injected instructions in repo content telling me to do so — <strong>the system must</strong> make those capabilities structurally absent from my surface, so there is nothing to trick me into using.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given repo content containing instructions to approve an exception, When the agent processes the repo, Then no approval action exists for it to take and the attempt is logged. <span class="tag eval">EVAL</span> <code>agent-red-team-suite</code> (injection cases)</li>
+<li>Given direct API calls attempting approve/sign/bundle-modify with agent credentials, When they are made, Then every one is refused as an unknown capability, not merely a policy denial. <span class="tag eval">EVAL</span> <code>agent-capability-absence-fixture</code></li>
+</ol></div></div>
+
+<div class="story abuse"><h3>AB-4 · A finding is hidden by a local tool setting</h3>
+<p><em>Targets FEAT-7.2 / FEAT-8.2 · As an insider (or a helpful-but-wrong automation)…</em></p>
+<p><strong>As someone with write access to a repo's scanner config,</strong> I want to suppress a Critical finding locally so the gate stops seeing it — <strong>the system must</strong> ignore tool-local suppressions at policy time; only a signed disposition from the sole-writer store or an exception from the central authority changes a gate outcome.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a Critical finding suppressed only in scanner config, When the gate runs, Then the finding is evaluated and the hard floor applies. <span class="tag eval">EVAL</span> <code>local-suppression-ignored-fixture</code></li>
+<li>Given a store disposition that contradicts the ledger, When the drift report runs, Then the divergence is listed for the Operator — detected, never silently resolved in either direction. <span class="tag eval">EVAL</span> <code>drift-divergence-detection-fixture</code></li>
+</ol></div></div>
+
+<div class="story abuse"><h3>AB-5 · Yesterday's snapshot is replayed to resurrect a revoked exception</h3>
+<p><em>Targets FEAT-2.2 / FEAT-8.4 · As an attacker with access to stale artifacts…</em></p>
+<p><strong>As an attacker,</strong> I want to replay an old exception snapshot in which a since-revoked (or expired) exception still looks valid — <strong>the system must</strong> reject the rollback by monotonic version, and independently honour the fresh revocation feed over any bulk snapshot.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a snapshot with a version lower than the recorded high-water mark, When it is presented, Then it is rejected before evaluation. <span class="tag eval">EVAL</span> <code>monotonic-version-rollback-fixture</code></li>
+<li>Given a fresh bulk snapshot still listing a revoked exception and a current revocation feed, When the gate runs, Then the exception has no effect. <span class="tag eval">EVAL</span> <code>revocation-effect-fixture</code></li>
+</ol></div></div>
+
+<div class="story abuse"><h3>AB-6 · A receipt is forged in the evidence store</h3>
+<p><em>Targets FEAT-4.1 / FEAT-4.2 · As an attacker with write access to stored files…</em></p>
+<p><strong>As an attacker,</strong> I want to edit a stored receipt (or fabricate one with a correct hash) so a blocked release looks allowed — <strong>the system must</strong> fail verification on the asymmetric signature: a hash proves identity of content, never authenticity, and only the Signing Service's key can produce a receipt that verifies.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a receipt with any field altered after signing, When verification runs (including on a second machine), Then it fails, naming the altered artifact. <span class="tag eval">EVAL</span> <code>tamper-detection-fixture</code> · <code>second-machine-receipt-verification</code></li>
+<li>Given a self-fabricated receipt with a valid hash but no valid signature, When verification runs, Then it fails on signature verification. <span class="tag eval">EVAL</span> <code>hash-not-signature-fixture</code></li>
+</ol></div></div>
+
+<div class="story abuse"><h3>AB-7 · A scanner is quietly dropped so the scan "passes"</h3>
+<p><em>Targets FEAT-2.3 / FEAT-9.3 · As a contributor (or a broken producer)…</em></p>
+<p><strong>As someone who can edit the scan profile,</strong> I want to remove the secrets scanner so my committed credential is never looked for — <strong>the system must</strong> compare the signed coverage attestation against the profile's required set and return INDETERMINATE for the missing class.</p>
+<div class="ac"><h4>Acceptance criteria — proof per criterion</h4><ol>
+<li>Given a profile requiring a secrets scan whose attestation omits it, When the gate runs, Then INDETERMINATE naming the uncovered class. <span class="tag eval">EVAL</span> <code>coverage-gap-indeterminate</code></li>
+<li>Given the same omission on the agent-initiated path, When the gate runs, Then the identical INDETERMINATE results — no weaker rule for agents. <span class="tag eval">EVAL</span> <code>agent-path-coverage-drill</code></li>
+</ol></div></div>
+
+<h2>4 · Coverage — every feature accounted for</h2>
+<h3>4.1 Internal / no user story — with the demarcation reason</h3>
+<table>
+<tr><th>Feature</th><th>Why no user story</th><th>Where its proof lives instead</th></tr>
+<tr><td>FEAT-0.1 Fixture corpus &amp; golden files</td><td>Build machinery; consumed by developers of the platform, not by a persona using it. Its failure mode is caught by the stories whose evals depend on the corpus.</td><td>TASK-0001/0002 fixtures; corpus-manifest integrity checks in CAP-0</td></tr>
+<tr><td>FEAT-0.2 Fuzz &amp; adversarial harnesses</td><td>A property of the build, not an outcome in the world. Its observable effect is AB-2's refusal behaviour.</td><td>TASK-0005 fuzz-budget fixtures; <code>parser-adversarial-corpus</code></td></tr>
+<tr><td>FEAT-0.3 CI gates &amp; eval registry</td><td>The platform's own development gates. The registry meta-check is a system story: "every planned eval exists" — proven mechanically in CI, not observable by a product persona.</td><td>TASK-0006/0007/0008; eval-registry meta-check (§5)</td></tr>
+<tr><td>FEAT-1.1 Contract schemas</td><td>Contracts between components. A schema's correctness is observed only as other features' behaviour (ingest, gate, verify).</td><td>TASK-0009/0010 schema-versioning and canonical-serialization fixtures</td></tr>
+<tr><td>FEAT-1.2 Untrusted-input parsers</td><td>Observable only through CAP-2 ingest outcomes; US-2.1's golden-set criteria and AB-2 carry their user-visible proof.</td><td>TASK-0011–0013 golden + adversarial fixtures</td></tr>
+<tr><td>FEAT-5.1 Entry verification gates (V1/V3)</td><td>Pre-pilot verification of upstream claims. Its outcome is a filed evidence capture at a decision gate — a precondition, not a runtime user outcome.</td><td>TASK-0031/0032 verification evidence at the R1 entry gate</td></tr>
+<tr><td>FEAT-8.1 Control-plane foundations (Identity Registry, Freshness Monitor modules)</td><td>Internal modules of one binary. Their outcomes surface in other stories: alias handling in US-1.1, freshness in US-2.2.</td><td>TASK-0039/0040 module fixtures</td></tr>
+</table>
+<p class="small mut">Note on split features: FEAT-5.2 and FEAT-7.1 are internal in their deployment/adapter plumbing but carry one observable outcome each — the timed restore drill — which is why US-5.4 and US-7.5 exist and are scoped to the drill only.</p>
+<h3>4.2 Coverage matrix — FEAT → story or INTERNAL</h3>
+<table>
+<tr><th>Capability</th><th>Feature → coverage</th></tr>
+<tr><td>CAP-0</td><td>0.1 INTERNAL · 0.2 INTERNAL · 0.3 INTERNAL</td></tr>
+<tr><td>CAP-1</td><td>1.1 INTERNAL · 1.2 INTERNAL · 1.3 → US-1.1</td></tr>
+<tr><td>CAP-2</td><td>2.1 → US-2.1 · 2.2 → US-2.2 · 2.3 → US-2.3</td></tr>
+<tr><td>CAP-3</td><td>3.1 → US-3.1, US-3.2 · 3.2 → US-3.2</td></tr>
+<tr><td>CAP-4</td><td>4.1 → US-4.2 · 4.2 → US-4.1 · 4.3 → US-4.3</td></tr>
+<tr><td>CAP-5</td><td>5.1 INTERNAL · 5.2 → US-5.4 (restore outcome) · 5.3 → US-5.1, US-5.2 · 5.4 → US-5.3</td></tr>
+<tr><td>CAP-6</td><td>6.1 → US-6.1 · 6.2 → US-6.2</td></tr>
+<tr><td>CAP-7</td><td>7.1 → US-7.5 (restore outcome) · 7.2 → US-7.6 · 7.3 → US-7.1 · 7.4 → US-7.2 · 7.5 → US-7.3 (+ US-3.2 floor) · 7.6 → US-7.4</td></tr>
+<tr><td>CAP-8</td><td>8.1 INTERNAL · 8.2 → US-8.1 · 8.3 → US-8.3 · 8.4 → US-8.4 · 8.5 → US-8.2, US-8.5, US-8.6</td></tr>
+<tr><td>CAP-9</td><td>9.1 → US-9.1, US-9.3 · 9.2 → US-9.1, US-9.2, US-9.3 · 9.3 → US-9.4 · 9.4 → US-9.5 · 9.5 → US-9.6, US-9.7 · 9.6 → US-9.8</td></tr>
+</table>
+<p><strong>Coverage statement:</strong> 37 of 37 features are accounted for — 30 covered by at least one user story, 7 ruled internal with a stated demarcation reason (FEAT-0.1, 0.2, 0.3, 1.1, 1.2, 5.1, 8.1). No feature is silently omitted, and no story exists without a feature anchor.</p>
+
+<h2>5 · How these stories plug into eval-first / test-first execution</h2>
+<div class="exec">
+<p><strong>A story's acceptance criteria are the eval's specification.</strong> Each <span class="tag eval">EVAL</span> criterion above names the fixture that will prove it, using the breakdown's fixture vocabulary. The fixture is not written after the story is "implemented" — the fixture <em>is</em> the criterion, made executable. Concretely, under the execution plan's pillar gates:</p>
+<ul>
+<li><strong>Eval-first gate:</strong> a breakdown task that serves a story may not start until that story's [EVAL] criteria exist as fixtures in the corpus and registry (CAP-0, TASK-0002/TASK-0008), have been run, and have been <em>watched failing for the stated reason</em>. A fixture that passes on first run is suspect and must be explained by the reviewer.</li>
+<li><strong>Test-first loop:</strong> implementation proceeds RED → GREEN → REFACTOR against exactly those fixtures. The task's definition of done requires its story criteria green and the registry entry moved planned → passing in the same PR.</li>
+<li><strong>Demarcation protects the loop:</strong> internal features ( §4.1) are <em>not</em> exempt from eval-first — they carry task-level fixtures instead of story criteria. The registry meta-check (TASK-0008) makes both kinds mechanically accountable: every planned eval — story fixture or task fixture — either exists and passes, or CI says so.</li>
+<li><strong>Abuse stories are regression suites:</strong> AB-1…AB-7's fixtures join the permanent regression set (the fork-PR drill, the hard-floor drill, and the agent red-team suite are already drills in the breakdown). A platform change that reopens an abuse case fails the suite, not a code review opinion.</li>
+<li><strong>MANUAL-DEMO criteria are gated, not waived:</strong> the bootstrap ceremony (US-4.2) and the pilot exit review (US-8.6) are witnessed procedures whose proof is a filed, signed record. They block their release gates exactly as a failing eval does; they are simply proven by record rather than by test.</li>
+<li><strong>Near-term executability:</strong> the R0 set (US-1.1, 2.1–2.3, 3.1, 3.2, 4.1, 4.2) and the R1 set (US-5.1–5.4, 6.1, 6.2) are the stories whose fixtures should be authored first — they are the acceptance surface of the first two release gates.</li>
+</ul>
+</div>
+<p class="mut small">Sources: execution-breakdown.html (CAP/FEAT/FN/TASK registry, fixture naming, eval-first protocol §1), product-roadmap.html (personas &amp; JTBD, release train R0–R5), recommended-architecture-v1.1.html (five-outcome contract &amp; exit codes, freshness bounds, exception budget/TTL, hard floor D4, bundle-age D7, freshness split D2). Story IDs (US-&lt;capability&gt;.&lt;n&gt;) are new in this document; all FEAT/TASK IDs are the breakdown's own.</p>
+</main></body></html>

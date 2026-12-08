@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execution Plan v2 — Autonomous Security Platform (Eval-first · TDD-first · Spec-driven · Subagent-driven · DDD)</title>
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--ink:#e8ecf4;--mut:#9aa7bd;--line:#2a3550;--acc:#5aa2ff;--bad:#ff6b6b;--warn:#ffb454;--ok:#4ade80}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:1.65rem;line-height:1.25;margin:.2em 0 .3em}h2{font-size:1.25rem;margin:1.7em 0 .5em;border-bottom:1px solid var(--line);padding-bottom:.3em}h3{font-size:1.05rem;margin:1.2em 0 .4em}
+p,li{font-size:.96rem}.mut{color:var(--mut)}.small{font-size:.86rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:12px 0}
+.exec{border-left:4px solid var(--acc)}.gate{border-left:4px solid var(--bad)}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.88rem}th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}th{background:#1e2740}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.87em}
+pre{background:#0b0f18;border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;font-size:.82rem;line-height:1.45}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:700}.p0{background:#4a1620;color:#ffb3b3}.ok{background:#14351f;color:#9be7ae}.warn{background:#4a3416;color:#ffd9a0}.ver{background:#16283f;color:#9cc8ff}
+ul{margin:.35em 0 .7em 1.2em;padding:0}li{margin:.25em 0}
+.task h3{margin-top:.2em}.meta{color:var(--mut);font-size:.84rem}
+</style></head><body><main>
+
+<p class="mut small">EXECUTION PLAN · v2 · 2026-12-08 · Governing spec: Recommended Target Architecture v1.1 (adopted by Pratik, pilot-only) · Task registry: Execution Breakdown v1 (PR #1, <code>docs/plans/2026-12-08-execution-breakdown.html</code>) · Repo: pratik-saptarshi/autonomous-security-platform (default branch: develop)</p>
+
+<h1>Execution Plan v2 — Eval-first · TDD-first · Spec-driven · Subagent-driven · Domain-Driven Design</h1>
+
+<div class="card exec">
+<p><strong>Method announcement (writing-plans).</strong> I'm using the <strong>writing-plans</strong> skill (Superpowers) to create this implementation plan, with <strong>subagent-driven-development</strong>, <strong>test-driven-development</strong>, and <strong>domain-modeling</strong> (DDD) as required sub-skills. Plan location follows the owner's standing rule — <code>docs/plans/</code> in the repo — overriding the Superpowers default (<code>docs/superpowers/plans/</code>).</p>
+<p><strong>Goal:</strong> Execute the v1 task registry (TASK-0001–0078) under five binding methodology pillars, with the platform's domain model made explicit <em>before</em> the code that must honour it.</p>
+<p><strong>Architecture (of the execution):</strong> Every task runs one loop (§4): spec excerpt → eval authored and watched failing → domain-model check → RED → GREEN → REFACTOR → fresh independent review → receipt. Domain modeling for a bounded context precedes that context's first implementation task (§6).</p>
+<p><strong>Tech stack:</strong> Go (kernel, control plane, signing, adapters, ACLs) · Rust (untrusted-input parsers, worker runner) · Shell as fail-closed shims only · Python prohibited for platform code (prime directive, decisions 2026-12-08).</p>
+</div>
+
+<h2>0 · Relationship to v1 — read this first</h2>
+<div class="card">
+<p><strong>v2 is the governing execution plan. v1's execution breakdown remains the task registry it amends.</strong> v2 does not renumber, delete, or contradict any v1 task: TASK-0001–0078, their IDs, dependencies, acceptance criteria, and traceability matrix all stand exactly as written. v2 adds three things on top of v1:</p>
+<ul>
+<li><strong>The core-requirements charter (§1)</strong> — five pillars restated as binding gates with enforcement, applying to <em>every</em> task in the registry, old and new.</li>
+<li><strong>The DDD domain model (§2)</strong> — bounded contexts, ubiquitous language, aggregates, invariants, and domain events for the whole platform.</li>
+<li><strong>19 new tasks, TASK-0079–0097 (§3)</strong>, under a new capability <strong>CAP-10 · Domain modeling &amp; methodology gates</strong>, inserted into v1's dependency graph at named points. Where a v2 task must complete before a v1 task starts, §6 states the insertion as an added predecessor — v1's own dependency lists are not edited.</li>
+<li><strong>A user-story layer</strong> (companion artifact: <code>user-stories.html</code>, produced by a parallel decomposition lane) now sits between Features and Functions as a spec input. Stories carry IDs <code>US-&lt;cap&gt;.&lt;n&gt;</code>, demarcated acceptance criteria, and documented outcomes; each acceptance criterion is tagged with the eval fixture that proves it. A task's <strong>spec anchor chain is CAP → FEAT → US (acceptance criteria) → TASK</strong> — the story's acceptance criteria are part of the spec excerpt in the task's brief, alongside its architecture v1.1 anchor. v2 references the story layer; it does not author or renumber the stories.</li>
+</ul>
+<p>Where v1 and v2 appear to conflict, the governing spec (architecture v1.1) is the binding authority, v2 is its argument about method, and v1 is the registry of work. A conflict that survives that ordering is a plan defect: it is ruled on in the SDD ledger, never silently resolved by an implementer.</p>
+</div>
+
+<h2>1 · Core-requirements charter — five pillars, five gates</h2>
+<p>Each pillar below is a <strong>gate</strong>, not a value statement. For each: the rule, the artifact that proves compliance, the check that enforces it, and the consequence of violation. A task that violates any pillar <strong>cannot be marked complete</strong>; a reviewer who approves a violating task has failed the review, and the completion is void on discovery.</p>
+
+<table>
+<tr><th style="width:13%">Pillar</th><th style="width:27%">The rule (binding)</th><th style="width:22%">Proof artifact</th><th style="width:20%">Enforcing check</th><th>On violation</th></tr>
+<tr>
+<td><strong>P-EVAL<br>Eval-first</strong></td>
+<td>No implementation begins until the task's eval case exists, is registered in the eval registry, and has been <em>watched failing for the stated reason</em>. An eval that passes on first run is suspect: it is investigated, not celebrated.<br><strong>Story-fixture rule:</strong> a task may not start until its user story's <code>[EVAL]</code> acceptance criteria exist as fixtures — the fixtures named by the story's AC tags are the eval cases this gate consumes; a story whose <code>[EVAL]</code> criteria have no fixture yet blocks every task anchored to it.</td>
+<td>Eval case file + registry entry (CAP-0 apparatus, TASK-0001–0008) + the recorded failing run (command, output, expected-reason match) in the task report.</td>
+<td>CI eval-registry meta-check (every planned eval accounted for); task reviewer verifies the failing-run record precedes the first implementation commit (commit timestamps + ledger).</td>
+<td>Task cannot be marked done. Code written before the eval is treated as TDD violation as well (see P-TDD): it is deleted or quarantined, never retro-fitted with an eval.</td>
+</tr>
+<tr>
+<td><strong>P-TDD<br>TDD-first</strong></td>
+<td>The Iron Law: <strong>no production code without a failing test first.</strong> RED (one behaviour, clear name, real code) → verify RED fails correctly → GREEN (minimal code) → verify GREEN (full suite, pristine output) → REFACTOR (behaviour unchanged). Tests-after are not TDD and are not accepted as substitutes.</td>
+<td>Test files committed in the RED commit before the implementation commit; implementer's report naming each test, its expected failure, and the full-suite result.</td>
+<td>Task reviewer checks commit order and that tests assert real behaviour, not mocks of the code under test; controller re-runs verification mechanically before completion (receipts, §4 step 10).</td>
+<td>Reviewer <strong>must reject</strong>. Code written before its test is deleted and rewritten from the test — "keep as reference" is a named red flag, not an option.</td>
+</tr>
+<tr>
+<td><strong>P-SPEC<br>Spec-driven</strong></td>
+<td>No task exists without a spec anchor (architecture v1.1 section, adopted decision, or verification gate), and no spec section ships without a task. The anchor is a chain, not a single link: <strong>CAP → FEAT → US (acceptance criteria, from <code>user-stories.html</code>) → TASK</strong> — a task anchored to a feature but to no story is unanchored for execution purposes until its story exists. Each task is executed against a <em>spec excerpt</em> — the exact clauses it implements, copied into its brief — not against an implementer's memory of the spec.</td>
+<td>Spec excerpt in the task brief; traceability matrix (v1 §10, extended by §5 of this plan) mapping spec ↔ task in both directions.</td>
+<td>Pre-flight plan scan (SDD setup) checks the matrix for orphans in both directions; task reviewer performs <strong>spec-compliance review first</strong>, before code quality.</td>
+<td>An unanchored task is removed or anchored by a spec change (§5) — never executed on vibes. An implementation that exceeds or contradicts its excerpt is a spec-review failure and enters the fix loop.</td>
+</tr>
+<tr>
+<td><strong>P-SDD<br>Subagent-driven</strong></td>
+<td>Fresh implementer subagent per task; fresh, <em>different</em> reviewer subagent per task; implementers never review their own work and never spawn their own reviewers. Fix loop: max 5 rounds (rounds 1–3 resume the implementer, 4–5 a fresh implementer on a more capable model), then adjudication with ledger rulings. A whole-branch review closes each release.</td>
+<td>SDD ledger (<code>progress.md</code> in the plan's SDD workspace) with per-task completion lines, fix-round lines, and every <code>Ruling:</code> entry; implementer report files; review packages (diff files).</td>
+<td>Controller (never the implementer) runs mechanical verification and validates receipts before appending any completion line; completion lines name base..head commits.</td>
+<td>A completion without an independent review verdict (spec ✅ <em>and</em> quality ✅) is not a completion. Controller-side fixes are forbidden — they skip review by construction.</td>
+</tr>
+<tr>
+<td><strong>P-DDD<br>Domain-Driven Design</strong></td>
+<td>Code is organised by the bounded contexts in §2, in the ubiquitous language of §2.2 — the glossary's terms are the type, event, and API names. Aggregate invariants (§2.3) are enforced inside the aggregate, never by caller convention. Upstream services' models are translated at an anti-corruption layer and <strong>never imported</strong> into our model.</td>
+<td>Per-context <code>GLOSSARY.md</code> + root <code>GLOSSARY-MAP.md</code>; ACL contract packages with translation fixtures; aggregate invariant eval fixtures (TASK-0090–0094).</td>
+<td>Domain-model check step in the per-task loop (§4 step 4); terminology lint (TASK-0096) in CI; task reviewer rejects glossary drift and invariant enforcement that lives outside the aggregate.</td>
+<td>Glossary drift, a leaked upstream type, or an invariant enforced by convention is a spec-review failure (the model <em>is</em> spec, anchored in §2). It enters the fix loop like any other defect.</td>
+</tr>
+</table>
+
+<p class="small mut">Global constraints inherited by every task (from the spec and the owner's decisions, verbatim values): exception budget <strong>max 3 active Critical/KEV, max 15 total</strong>, no repo-wide Critical exceptions · TTL <strong>30d Critical/KEV, 90d High and below, one renewal max</strong> · emergency exceptions <strong>max 72h</strong>, hardware-token two-step ceremony, cannot waive signing/evidence controls · freshness <strong>snapshot 4h / revocation feed 15 min</strong> · evidence retention <strong>3 years</strong> · pilot order <strong>Dependency-Track first, SecObserve second</strong> · Go/Rust only for platform code · production not authorized (pilot-only).</p>
+
+<h2>2 · DDD domain model</h2>
+<p>The architecture is domain-partitioned by construction — single writer per domain is a domain rule before it is a deployment fact. This section names the model the code must speak. It is built with the <strong>domain-modeling</strong> skill's discipline: terms are sharpened against concrete scenarios, the glossary is written down the moment a term crystallises, and each context gets its own <code>GLOSSARY.md</code> under a root <code>GLOSSARY-MAP.md</code> (the multi-context layout). Glossaries contain <em>no implementation details</em> — they are language, not spec.</p>
+
+<h3>2.1 Bounded-context map</h3>
+<table>
+<tr><th style="width:17%">Context</th><th style="width:12%">Kind</th><th>Responsibility — what this context owns, and nothing else</th><th style="width:24%">Maps to (v1 / v1.1)</th></tr>
+<tr><td><strong>Component Domain</strong></td><td>Core</td><td>Third-party component posture: SBOM inventory, component identity (PURL), vulnerability applicability for components, post-release CVE re-evaluation. Sole writer: the Dependency-Track adapter side of our core — Dependency-Track itself is upstream state we project, never our model.</td><td>CAP-5 · v1.1 component domain · pilot #1</td></tr>
+<tr><td><strong>Application Domain</strong></td><td>Core</td><td>First-party findings: SAST / secrets / IaC producer results, first-party finding lifecycle, deduplication, disposition of application findings. Sole writer: our SecObserve adapter side.</td><td>CAP-7 · v1.1 application domain · pilot #2</td></tr>
+<tr><td><strong>Exception Domain</strong></td><td>Core</td><td>Business exceptions to findings: grant, refusal, expiry, renewal, emergency grants. The <em>only</em> context that may turn a finding's business disposition to "accepted". VEX applicability statements are <em>not</em> exceptions and do not live here (they are evidence about a finding, owned by the finding's domain).</td><td>CAP-8 (FEAT-8.2/8.3) · §12, D1</td></tr>
+<tr><td><strong>Evidence Domain</strong></td><td>Core</td><td>Artifacts and their authenticity: original reports, signed manifests, receipts, snapshots as evidence objects, retention (3 years), verification — past and future. Hashing is identity; signing is authenticity; this context never confuses them.</td><td>CAP-4 · §09, P3</td></tr>
+<tr><td><strong>Policy Domain</strong></td><td>Core</td><td>The gate: OPA bundles, the five outcomes, the hard floor, freshness requirements as policy inputs, bundle authorship governance. Policy decides; it does not store findings, exceptions, or evidence — it consumes signed snapshots of them.</td><td>CAP-3 · §10, D2/D6/D7</td></tr>
+<tr><td><strong>Identity Domain</strong></td><td>Supporting</td><td>Who and what things are: the canonical entity key, alias mapping, quarantine of ambiguous identities, workload identity (OIDC) references. Every other context joins on this context's keys and on nothing else.</td><td>CAP-1 (FEAT-1.3) + CAP-8 (FEAT-8.1) · §08</td></tr>
+<tr><td><strong>Governance / Reporting</strong></td><td>Supporting</td><td>Read-side accountability: the REVIEW-outcome surface, drift/divergence reporting (detective only), exception-budget trend, gate availability accounting, pilot exit evidence pack. Owns no write model of its own; it projects the other contexts' events.</td><td>CAP-8 (FEAT-8.5) · §20 T2/T3/T7</td></tr>
+</table>
+
+<h3>2.1.1 Context relationships</h3>
+<pre>
+                        ┌────────────────────┐
+   upstream services    │  IDENTITY DOMAIN   │  (supporting; all contexts
+   (foreign models)     │  entity key, alias │   join on its keys)
+                        └─────────▲──────────┘
+                                  │ conformist (keys only)
+        ┌─────────────────────────┼─────────────────────────┐
+        │                         │                         │
+┌───────┴────────┐      ┌─────────┴───────┐      ┌──────────┴───────┐
+│ COMPONENT      │      │ APPLICATION     │      │ EXCEPTION        │
+│ DOMAIN (core)  │      │ DOMAIN (core)   │      │ DOMAIN (core)    │
+│ DT via ACL     │      │ SecObserve ACL  │      │ sole writer of   │
+└───────┬────────┘      └────────┬────────┘      │ business accepts │
+        │  FindingDispositioned  │               └──────────┬───────┘
+        │  events                │  events                  │ ExceptionGranted /
+        ▼                        ▼                          ▼ ExceptionExpired events
+┌──────────────────────────────────────────────────────────────────┐
+│ CANONICAL EVENT LEDGER (Evidence Domain transport; §2.4)         │
+└───────────────┬──────────────────────────────┬───────────────────┘
+                │ signed snapshots              │ events (projection)
+                ▼                               ▼
+        ┌───────────────┐               ┌────────────────────────┐
+        │ POLICY DOMAIN │               │ GOVERNANCE / REPORTING │
+        │ OPA gate      │               │ REVIEW surface, drift  │
+        │ (downstream,  │               │ report (downstream,    │
+        │  conformist   │               │  read-only projection) │
+        │  to snapshot  │               └────────────────────────┘
+        │  contracts)   │
+        └───────────────┘
+   EVIDENCE DOMAIN (core) wraps every flow: artifacts in, signed
+   receipts out; no context hands another an unsigned claim.
+</pre>
+<table>
+<tr><th style="width:26%">Relationship</th><th>Terms</th></tr>
+<tr><td>Dependency-Track → Component Domain</td><td><strong>Anti-corruption layer.</strong> Dependency-Track's Java/API model (projects, components, findings, its own VEX handling) is a foreign language. Our Go adapter translates it into Component Domain terms at the boundary; no Dependency-Track type, enum, or status string crosses the ACL untranslated. Same law, second instance: <strong>SecObserve → Application Domain</strong> via its own ACL.</td></tr>
+<tr><td>Component / Application → Policy</td><td><strong>Upstream/downstream with conformist downstream.</strong> Policy conforms to the signed snapshot contract exactly as published; it does not reach into either domain's store, and neither domain may shape data "for the gate" beyond the contract.</td></tr>
+<tr><td>Exception Domain → Policy</td><td><strong>Upstream/downstream.</strong> Policy consumes the exception snapshot + revocation feed as signed evidence. Policy can <em>refuse</em> a stale or unsigned snapshot (→ INDETERMINATE); it can never create, extend, or forgive an exception.</td></tr>
+<tr><td>All contexts → Identity</td><td><strong>Conformist on keys only.</strong> Contexts adopt the canonical entity key verbatim; alias resolution and quarantine are Identity's alone. A context that invents a local join key has forked the model — a P-DDD violation.</td></tr>
+<tr><td>All contexts → Evidence</td><td><strong>Shared transport discipline, not a shared kernel of domain logic.</strong> Everything that crosses a context boundary as a claim is an evidence object: hashed, signed, retained. Evidence owns authenticity, never meaning.</td></tr>
+<tr><td>Governance / Reporting ← all</td><td><strong>Downstream projection.</strong> Consumes domain events only. It may detect drift (a projection disagreeing with a signed snapshot) and must report it; it may never resolve drift by writing back.</td></tr>
+</table>
+
+<h3>2.2 Ubiquitous language — the glossary (canonical definitions)</h3>
+<p>These definitions match architecture v1.1 usage exactly. Where a common word tempts drift, the "not this" column names the confusion the panel already paid for once. Per-context <code>GLOSSARY.md</code> files may add context-local terms but may never redefine these.</p>
+<table>
+<tr><th style="width:16%">Term</th><th style="width:46%">Definition (canonical)</th><th>Not this</th></tr>
+<tr><td><strong>Finding</strong></td><td>A single, identified assertion that a specific thing (component version, or first-party code location) has a specific weakness, produced by a named producer, joined on the canonical entity key. A finding has exactly one home domain (Component or Application) and exactly one writer.</td><td>Not an "alert", "issue", or "vulnerability" in the abstract — a CVE is reference data; a finding is that CVE (or rule) <em>instantiated against an identified thing we own</em>.</td></tr>
+<tr><td><strong>Disposition</strong></td><td>The technical judgement recorded against a finding by its home domain's sole writer: e.g. confirmed, false-positive, not-applicable (with reason). The only thing that can clear the hard floor is a signed disposition from the sole-writer store (D4).</td><td>Not an exception. A disposition says "this is not (or is) a real problem"; an exception says "it is real and we accept it for a time". Conflating them was Brief A's suppression channel.</td></tr>
+<tr><td><strong>Exception</strong></td><td>A time-boxed, scoped, approved <em>business</em> acceptance of a confirmed finding, granted only by the Exception Domain, bounded by TTL and the exception budget. An expired exception does not exist, whatever any tool still displays.</td><td>Not a suppression, mute, or ignore flag in a scanner or store. Native-tool suppressions are advisory evidence only; the gate ignores them as exceptions by construction.</td></tr>
+<tr><td><strong>VEX statement</strong></td><td>A signed statement about a finding's <em>applicability</em> (e.g. component present but code path not reachable), with specificity: it names the product, the vulnerability, and the justification. Evidence, owned by the finding's home domain.</td><td>Not an exception and not a disposition shortcut. A specificity-less VEX statement is refused at assembly, with a named reason.</td></tr>
+<tr><td><strong>Receipt</strong></td><td>The signed, canonical-serialised record of one gate evaluation: outcome, reason codes, profile, bundle digest, input digests, snapshot versions, evaluation time, evidence ages, and any floor-clearing disposition. Byte-identical for identical inputs (determinism, P9).</td><td>Not a log line and not a scan report. A receipt is the <em>only</em> artifact that proves a gate decision happened as recorded.</td></tr>
+<tr><td><strong>Snapshot</strong></td><td>A signed, versioned, point-in-time assembly of one domain's state, in the canonical contract, consumed by Policy. Snapshots are monotonic: a consumer never accepts a version older than the newest it has seen.</td><td>Not a live query and not a database dump. If it isn't signed and versioned, it isn't a snapshot, and Policy must not eat it.</td></tr>
+<tr><td><strong>Revocation</strong></td><td>A signed, short-lived feed entry withdrawing something previously granted — an exception, a key, a disposition — effective inside its freshness bound (15 minutes) regardless of the bulk snapshot's age.</td><td>Not an edit and not a deletion. History is never rewritten; a revocation is a new fact that supersedes an old one.</td></tr>
+<tr><td><strong>Coverage Attestation</strong></td><td>A signed statement, produced per run, of which required producers ran, which produced parseable output, and which finding classes each covers. A required input to Policy: missing, failed, or uncovered ⇒ INDETERMINATE.</td><td>Not a scanner's exit code and not a green checkmark. A partial scan may not masquerade as a complete one by omitting what didn't run.</td></tr>
+<tr><td><strong>Hard Floor</strong></td><td>The non-tunable policy rule: a KEV-listed or unaccepted Critical finding blocks release regardless of any score, ordering, or exception-free path — clearable only by a signed sole-writer disposition (D4). There is no composite score anywhere in the platform; prioritisation is lexicographic.</td><td>Not a threshold on a score (there is no score), and not tunable by bundle edits outside policy governance (D6).</td></tr>
+</table>
+
+<h3>2.3 Aggregates &amp; invariants</h3>
+<p>Each aggregate is the consistency boundary for its invariants: the invariant is enforced <em>inside</em> the aggregate's own operations, so no caller — human, agent, or another context — can violate it by being careless. Invariant fixtures are eval cases (TASK-0090–0094), not documentation hopes.</p>
+<table>
+<tr><th style="width:19%">Context / Aggregate</th><th>Invariants (enforced inside the aggregate)</th></tr>
+<tr><td><strong>Exception Domain</strong><br>Aggregate: <em>Exception</em> (root) over a scope of findings</td><td>• Budget: a grant that would exceed <strong>3 active Critical/KEV or 15 total active</strong> exceptions is refused by the aggregate, not by a report. • No repo-wide Critical exception can be constructed. • TTL law: expiry = grant time + <strong>30d (Critical/KEV) / 90d (High and below)</strong>; at most <strong>one renewal</strong>; an expired exception evaluates as non-existent. • Every grant carries scope, rationale, compensating control, and approver; an incomplete grant cannot be persisted. • Emergency path: max <strong>72h</strong>, non-renewable, and the aggregate holds no operation that waives signing or evidence-integrity controls (the non-waivable set is unrepresentable, not merely refused).</td></tr>
+<tr><td><strong>Evidence Domain</strong><br>Aggregates: <em>Evidence Object</em>, <em>Receipt</em></td><td>• Hash + signature pairing: an evidence object cannot reach state <em>verified</em> without both a content hash and a valid signature over the canonical serialisation — "parsed" and "verified" are different states and no operation skips the second. • Receipts are content-addressed and immutable; a corrected decision is a new receipt, never an edit. • Retention clock (3 years) and verification-path preservation are properties of the store aggregate: an object whose verification path has been retired early cannot be represented as retained.</td></tr>
+<tr><td><strong>Component Domain</strong><br>Aggregate: <em>Component Finding</em></td><td>• Identity is the canonical entity key (PURL + version + vuln ID); a finding without a resolvable key is quarantined (Identity), never silently merged or dropped. • Applicability changes only via a disposition or a specific VEX statement recorded against the finding — re-delivered upstream pages are idempotent: no new finding, no disposition change.</td></tr>
+<tr><td><strong>Application Domain</strong><br>Aggregate: <em>Application Finding</em></td><td>• Same identity law, first-party form (repo + commit/digest + location/rule). • Deduplication is an aggregate operation: same finding from two producers = one finding, two provenance entries; corroboration is a data-quality flag, never a priority multiplier. • Dispositions are written only by this domain's sole writer.</td></tr>
+<tr><td><strong>Policy Domain</strong><br>Aggregate: <em>Policy Bundle</em>; value object: <em>Evaluation</em></td><td>• An evaluation consumes only signed, fresh-enough snapshots + a coverage attestation; any missing/stale/unverifiable required input yields INDETERMINATE — the aggregate has no "best effort" outcome. • Outcomes are exactly five (allow / deny / review / indeterminate / execution-error) with the v1.1 exit-code mapping. • Bundle lifecycle: author ≠ approver; age policy (warn &gt;90d, block evaluation &gt;180d) applies to evaluation only — verification of old evidence under old bundles never ages out.</td></tr>
+<tr><td><strong>Identity Domain</strong><br>Aggregate: <em>Entity Identity</em> (key + alias set + quarantine state)</td><td>• One canonical key per entity; aliases are mappings <em>to</em> the key, never alternative keys. • Ambiguous identity goes to quarantine and stays there until resolved by this context — consumers receive "quarantined", never a guess. • The high-water mark for snapshot versions is monotonic per consumer, including stateless CI (residual T4).</td></tr>
+<tr><td><strong>Governance / Reporting</strong><br>Projection, no write aggregate</td><td>• Read-only by construction: the projection holds no credentials capable of writing to any core context. • A detected divergence is reported as a governance defect; the projection contains no code path that repairs it.</td></tr>
+</table>
+
+<h3>2.4 Domain events — carried by the Canonical Event Ledger</h3>
+<p>The Ledger (v1 TASK-0060) is the transport and the record: append-only, signed events; replay reproduces a snapshot exactly. Events are named in the ubiquitous language, past tense, and are versioned contracts in the TASK-0009 contract set (event schemas are specified by TASK-0095).</p>
+<table>
+<tr><th style="width:19%">Context</th><th>Domain events</th></tr>
+<tr><td>Component</td><td><code>ComponentFindingRecorded</code> · <code>ComponentFindingDispositioned</code> · <code>VexStatementRecorded</code> · <code>ComponentSnapshotAssembled</code></td></tr>
+<tr><td>Application</td><td><code>ApplicationFindingRecorded</code> · <code>ApplicationFindingDispositioned</code> · <code>FindingsDeduplicated</code> · <code>ApplicationSnapshotAssembled</code></td></tr>
+<tr><td>Exception</td><td><code>ExceptionGranted</code> · <code>ExceptionRefused</code> (refusals are events too — an unrecorded refusal is a governance gap) · <code>ExceptionRenewed</code> · <code>ExceptionExpired</code> · <code>EmergencyExceptionGranted</code> · <code>ExceptionRevoked</code> · <code>ExceptionBudgetBreached</code></td></tr>
+<tr><td>Evidence</td><td><code>EvidenceObjectStored</code> · <code>EvidenceVerified</code> · <code>EvidenceVerificationFailed</code> · <code>ReceiptIssued</code> · <code>RetentionClockStarted</code></td></tr>
+<tr><td>Policy</td><td><code>PolicyBundlePublished</code> · <code>PolicyBundleApproved</code> (approver ≠ author, D6) · <code>GateEvaluated</code> (carries the receipt ID) · <code>HardFloorTriggered</code></td></tr>
+<tr><td>Identity</td><td><code>EntityKeyAssigned</code> · <code>AliasMapped</code> · <code>IdentityQuarantined</code> · <code>IdentityQuarantineResolved</code></td></tr>
+<tr><td>Governance</td><td><code>DriftDetected</code> · <code>ReviewOutcomeRecorded</code> (T2) · <code>GateAvailabilityBudgetConsumed</code> (T7) — emitted by the projection, about the other contexts</td></tr>
+</table>
+
+<h2>3 · New tasks — CAP-10 · Domain modeling &amp; methodology gates (TASK-0079–0097)</h2>
+<p>All 19 tasks follow the §4 loop; each card states only what is task-specific: anchor, acceptance criteria, the eval that must exist first, and the RED step. Sizes are T-shirt only. Language tags obey the prime directive (Go/Rust; modeling artifacts are Markdown in-repo, contract code is Go, parser-adjacent fixtures Rust where noted). "Precedes X" is an added predecessor recorded in §6 — v1's lists are untouched.</p>
+
+<div class="card task"><h3>TASK-0079 — Bounded-context map &amp; GLOSSARY-MAP (modeling foundation)</h3>
+<p class="meta">CAP-10 · FEAT-10.1 · Size M · Language Go (tooling) + Markdown · Milestone M0 · Release R0 · Depends on: TASK-0001 · Precedes: TASK-0080–0087</p>
+<p><strong>Spec anchor:</strong> v1.1 §05/§06 (logical architecture, one control-plane binary) + §2 of this plan. <strong>Acceptance:</strong> root <code>GLOSSARY-MAP.md</code> exists naming all 7 contexts of §2.1, their kind (core/supporting), and where each context's <code>GLOSSARY.md</code> will live; the context-map diagram in the repo matches §2.1.1 relationship-for-relationship (checked line by line at review); no context in the map lacks a v1 capability mapping.</p>
+<p><strong>Eval-first:</strong> a context-coverage eval (registry entry) that enumerates v1 CAP-0…CAP-9 and asserts each maps to ≥1 context — watched failing because the map does not yet exist. <strong>RED:</strong> the coverage eval fails with "no GLOSSARY-MAP" before any map content is written.</p></div>
+
+<div class="card task"><h3>TASK-0080 — Ubiquitous-language glossary publication</h3>
+<p class="meta">CAP-10 · FEAT-10.1 · Size M · Language Markdown + Go (checker stub) · M0 · R0 · Depends on: TASK-0079</p>
+<p><strong>Spec anchor:</strong> §2.2 of this plan; v1.1 usage throughout. <strong>Acceptance:</strong> per-context <code>GLOSSARY.md</code> files published with the 9 canonical terms defined exactly as §2.2 (verbatim definitions, "not this" column included), zero implementation details in any glossary (domain-modeling skill rule — a glossary entry naming a file, flag, or library fails review); every term used in v1 task cards resolves to a glossary entry or is added by this task with a recorded sharpening note.</p>
+<p><strong>Eval-first:</strong> glossary-completeness eval over the v1 registry text (terms extracted, coverage asserted) — failing first on the 9 canonical terms. <strong>RED:</strong> eval fails listing undefined canonical terms.</p></div>
+
+<div class="card task"><h3>TASK-0081 — Component Domain modeling session (workshop-as-task)</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size M · Language Markdown + Go (model sketches as types) · M1 · R0→R1 gate · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0031</p>
+<p><strong>Spec anchor:</strong> v1.1 component domain; decisions §6 (DT first). <strong>Acceptance:</strong> Component Domain model record: aggregate sketch (Component Finding), entity-key form, event list (§2.4 rows), and ≥6 concrete edge-case scenarios stress-tested in writing (re-delivered SBOM page, CVE re-scored upstream, component renamed, VEX without specificity, PURL alias collision, finding on a removed component) — each scenario ends in a stated model behaviour, not a question. Time-box: one session, one record file; the record is code-adjacent (lives with the adapter package), not a standalone design doc.</p>
+<p><strong>Eval-first:</strong> scenario eval list registered before the session; the session's output is judged against it. <strong>RED:</strong> the Component Finding type sketch fails to compile against the scenario fixtures (fixtures written first, from the scenarios).</p></div>
+
+<div class="card task"><h3>TASK-0082 — Application Domain modeling session</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size M · Language Markdown + Go · M1 · R2 gate · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0046</p>
+<p><strong>Spec anchor:</strong> v1.1 application domain; §2.3 Application Finding invariants. <strong>Acceptance:</strong> model record with aggregate sketch, dedup semantics stated as an aggregate operation, and ≥6 scenarios (same finding from two producers, rule renamed between scans, finding at a moved location, producer disabled mid-run, disposition by a non-writer tool, corroboration temptation — the scenario that must end "flag, not multiplier"). <strong>Eval-first / RED:</strong> as TASK-0081, against Application fixtures; dedup fixture fails first (two provenance entries collapse into two findings).</p></div>
+
+<div class="card task"><h3>TASK-0083 — Exception Domain modeling session</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size M · Language Markdown + Go · M4 · R3 gate · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0056</p>
+<p><strong>Spec anchor:</strong> v1.1 §12 + D1; decisions §5 (budget). <strong>Acceptance:</strong> model record for the Exception aggregate covering the full lifecycle (grant/refuse/renew/expire/revoke/emergency) with ≥6 scenarios: grant that would breach 3/15, second renewal attempt, repo-wide Critical request, emergency grant trying to waive a signing failure, exception on an expired finding, revocation racing a gate evaluation. Each scenario names the aggregate operation and the event emitted — including <code>ExceptionRefused</code> for refusals. <strong>Eval-first / RED:</strong> scenario fixtures registered first; budget-breach fixture fails against a sketch aggregate with no budget invariant.</p></div>
+
+<div class="card task"><h3>TASK-0084 — Evidence Domain modeling session</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size M · Language Markdown + Go · M3 · R0 · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0025</p>
+<p><strong>Spec anchor:</strong> v1.1 §09 + P3. <strong>Acceptance:</strong> model record distinguishing the states <em>stored / hashed / signed / verified</em> as a state machine with no skip transitions; ≥5 scenarios (hash-valid but unsigned artifact, signature over non-canonical bytes, receipt corrected after issuance, verification under a retired bundle, retention clock vs verification-path retirement). <strong>Eval-first / RED:</strong> state-machine fixture asserting "parsed ⇒ verified" is unrepresentable — fails against a two-state sketch.</p></div>
+
+<div class="card task"><h3>TASK-0085 — Policy Domain modeling session</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size M · Language Markdown + Go · M2 · R0 · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0020</p>
+<p><strong>Spec anchor:</strong> v1.1 §10 + D2/D6/D7. <strong>Acceptance:</strong> model record for Policy Bundle and Evaluation: five outcomes as an exhaustive type, input contract (signed snapshots + coverage attestation + explicit evaluation time), bundle lifecycle (author ≠ approver, age policy); ≥5 scenarios (stale snapshot, revoked exception inside a fresh snapshot, bundle older than 180d at evaluation vs at verification, floor finding with a tool-native suppression attached, missing attestation). <strong>Eval-first / RED:</strong> outcome-exhaustiveness fixture fails first (a sixth outcome / a "best effort" path representable in the sketch).</p></div>
+
+<div class="card task"><h3>TASK-0086 — Identity Domain modeling session</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size M · Language Markdown + Go + Rust (key parsing sketches) · M1 · R0 · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0014</p>
+<p><strong>Spec anchor:</strong> v1.1 §08. <strong>Acceptance:</strong> model record for Entity Identity: canonical key forms per domain, alias mapping law, quarantine states and who may resolve them; ≥5 scenarios (PURL with/without qualifiers, renamed repository, scanner rule ID reused, two entities claiming one alias, quarantined entity consumed downstream). <strong>Eval-first / RED:</strong> alias-collision fixture fails first (two canonical keys minted for one entity in the sketch).</p></div>
+
+<div class="card task"><h3>TASK-0087 — Governance / Reporting modeling session</h3>
+<p class="meta">CAP-10 · FEAT-10.2 · Size S · Language Markdown + Go · M4 · R3 gate · Depends on: TASK-0079, TASK-0080 · Precedes: TASK-0060, TASK-0062</p>
+<p><strong>Spec anchor:</strong> v1.1 §20 T2/T3/T7; §2.3 Governance invariants. <strong>Acceptance:</strong> model record proving the projection's read-only shape: the event-consumption list, the REVIEW-outcome record shape, drift-report semantics ("detected, reported, never repaired"); ≥4 scenarios (projection disagrees with a signed snapshot, REVIEW outcome recorded twice, availability budget exhausted mid-release, drift report generated during an upstream outage). <strong>Eval-first / RED:</strong> write-attempt fixture — a projection code path holding a write-capable handle fails the fixture; written first, against a sketch with a shared client.</p></div>
+
+<div class="card task"><h3>TASK-0088 — ACL contract: Dependency-Track → Component Domain</h3>
+<p class="meta">CAP-10 · FEAT-10.3 · Size L · Language Go · M5 · R1 · Depends on: TASK-0081, TASK-0009 · Precedes: TASK-0034</p>
+<p><strong>Spec anchor:</strong> §2.1.1 (ACL law); v1.1 §15 V1/V3. <strong>Acceptance:</strong> a Go ACL package that is the <em>only</em> importer of Dependency-Track API types in the codebase (enforced by an import-boundary test); translation table for every DT status/enum the adapter consumes, each with a Component Domain term or an explicit "quarantine — untranslatable" outcome; no DT type appears in any exported signature outside the ACL. <strong>Eval-first:</strong> golden translation fixtures from captured DT payloads (TASK-0031's evidence) registered before the package exists. <strong>RED:</strong> import-boundary test fails (adapter sketch imports DT types directly); translation goldens fail on unimplemented mappings.</p></div>
+
+<div class="card task"><h3>TASK-0089 — ACL contract: SecObserve → Application Domain</h3>
+<p class="meta">CAP-10 · FEAT-10.3 · Size L · Language Go · M5 · R2 · Depends on: TASK-0082, TASK-0009 · Precedes: TASK-0048</p>
+<p><strong>Spec anchor:</strong> §2.1.1; v1.1 §15 (SecObserve pass). <strong>Acceptance:</strong> as TASK-0088, for SecObserve: sole-importer ACL package, translation table incl. SecObserve lifecycle states → Disposition terms, with native suppressions translated to <em>advisory evidence</em> and provably incapable of emerging from the ACL as an Exception. <strong>Eval-first:</strong> goldens from TASK-0046's captured payloads first. <strong>RED:</strong> suppression-leak fixture fails first — a native suppression crosses the sketch ACL wearing exception semantics.</p></div>
+
+<div class="card task"><h3>TASK-0090 — Aggregate invariant eval fixtures: Exception aggregate</h3>
+<p class="meta">CAP-10 · FEAT-10.4 · Size M · Language Go · M4 · R3 · Depends on: TASK-0083 · Precedes: TASK-0056, TASK-0057, TASK-0058, TASK-0059</p>
+<p><strong>Spec anchor:</strong> §2.3 Exception invariants; decisions §3/§5. <strong>Acceptance:</strong> a registered fixture suite asserting, as executable cases: 4th Critical/KEV grant refused; 16th total grant refused; repo-wide Critical grant unconstructible; second renewal refused; expired exception evaluates as absent; emergency grant &gt;72h unconstructible; emergency grant cannot clear a signing failure. Fixtures are written against the aggregate's public operations only (no test-only back doors — TDD skill test-hygiene rule). <strong>Eval-first:</strong> this task <em>is</em> eval authorship — its own first step is the fixture list registered in the eval registry with expected refusal reasons. <strong>RED:</strong> every fixture fails against the pre-aggregate stub for its stated reason (missing invariant), recorded per fixture.</p></div>
+
+<div class="card task"><h3>TASK-0091 — Aggregate invariant eval fixtures: Evidence aggregate</h3>
+<p class="meta">CAP-10 · FEAT-10.4 · Size M · Language Go · M3 · R0 · Depends on: TASK-0084 · Precedes: TASK-0025, TASK-0028, TASK-0029</p>
+<p><strong>Spec anchor:</strong> §2.3 Evidence invariants; P3. <strong>Acceptance:</strong> fixtures asserting: unsigned-but-hashed object cannot reach <em>verified</em>; signature over non-canonical serialisation fails verification; receipt mutation invalidates content addressing; verification succeeds under a retired bundle for old evidence (D7 asymmetry); retention-shortened object cannot present as retained. <strong>Eval-first / RED:</strong> as TASK-0090 — fixtures first, each watched failing against the stub for the stated reason.</p></div>
+
+<div class="card task"><h3>TASK-0092 — Aggregate invariant eval fixtures: Finding &amp; Disposition (both core domains)</h3>
+<p class="meta">CAP-10 · FEAT-10.4 · Size M · Language Go + Rust (parser fixtures) · M1/M5 · R1–R2 · Depends on: TASK-0081, TASK-0082 · Precedes: TASK-0036, TASK-0048, TASK-0051</p>
+<p><strong>Spec anchor:</strong> §2.3 Component/Application invariants; D4. <strong>Acceptance:</strong> fixtures asserting: re-delivered page changes nothing (idempotence); specificity-less VEX refused with named reason; two-producer duplicate = one finding, two provenance entries; corroboration does not move priority; only a signed sole-writer disposition clears the hard floor (a tool-native suppression fixture must <em>not</em> clear it). <strong>Eval-first / RED:</strong> fixtures first; the suppression-floor fixture is the headline RED — it fails against any sketch where suppression and disposition share a type.</p></div>
+
+<div class="card task"><h3>TASK-0093 — Aggregate invariant eval fixtures: Identity aggregate</h3>
+<p class="meta">CAP-10 · FEAT-10.4 · Size M · Language Go + Rust · M1 · R0 · Depends on: TASK-0086 · Precedes: TASK-0014, TASK-0039</p>
+<p><strong>Spec anchor:</strong> §2.3 Identity invariants; §08/T4. <strong>Acceptance:</strong> fixtures asserting: one entity ⇒ one canonical key across alias permutations; ambiguous identity lands in quarantine and consumers receive "quarantined", never a guessed key; alias remapping never rewrites history (old events still resolve); snapshot high-water mark never moves backwards, including a stateless-CI consumer starting cold. <strong>Eval-first / RED:</strong> fixtures first; cold-start high-water fixture fails against an in-memory-only sketch.</p></div>
+
+<div class="card task"><h3>TASK-0094 — Aggregate invariant eval fixtures: Policy aggregate</h3>
+<p class="meta">CAP-10 · FEAT-10.4 · Size M · Language Go · M2 · R0 · Depends on: TASK-0085 · Precedes: TASK-0020, TASK-0021, TASK-0023</p>
+<p><strong>Spec anchor:</strong> §2.3 Policy invariants; §10/D6/D7. <strong>Acceptance:</strong> fixtures asserting: each of the five outcomes reachable and no sixth representable; missing/stale/unsigned required input ⇒ INDETERMINATE (three separate fixtures); floor finding blocks despite any ordering inputs; bundle authored and approved by the same identity is refused at publication; evaluation with a &gt;180d bundle is blocked while verification under the same bundle succeeds. <strong>Eval-first / RED:</strong> fixtures first; the author==approver fixture fails against a governance-free publication sketch.</p></div>
+
+<div class="card task"><h3>TASK-0095 — Domain-event schema set for the Canonical Event Ledger</h3>
+<p class="meta">CAP-10 · FEAT-10.3 · Size M · Language Go · M4 · R3 · Depends on: TASK-0081–0087 (all modeling sessions), TASK-0009 · Precedes: TASK-0060</p>
+<p><strong>Spec anchor:</strong> §2.4 event catalogue. <strong>Acceptance:</strong> every event in §2.4 has a versioned schema in the TASK-0009 contract set (name, fields in ubiquitous language, signing requirement, replay semantics); a schema-coverage eval enumerates §2.4 and the contract set and asserts the bijection; an event whose name or fields use a non-glossary term fails the eval. <strong>Eval-first:</strong> the coverage eval is registered and run against the empty schema set first. <strong>RED:</strong> coverage eval fails listing all §2.4 events as unimplemented.</p></div>
+
+<div class="card task"><h3>TASK-0096 — Ubiquitous-language lint (terminology gate in CI)</h3>
+<p class="meta">CAP-10 · FEAT-10.5 · Size S · Language Go + Shell-shim · M0 · R0 · Depends on: TASK-0080, TASK-0006</p>
+<p><strong>Spec anchor:</strong> P-DDD enforcement. <strong>Acceptance:</strong> a CI check that fails a change introducing a banned synonym for a canonical term (e.g. "alert" for Finding, "mute" for Exception, "signing" for a bare hash) in code identifiers, event names, or contract schemas — with an allowlist mechanism for upstream-facing strings inside ACL packages only; the check names the glossary term to use instead. Honest-SKIP semantics per the platform's gate convention: not configured ⇒ SKIP is reported as SKIP, never as PASS. <strong>Eval-first:</strong> lint fixtures (violating + clean samples) registered first. <strong>RED:</strong> violating sample passes the stub lint — watched failing.</p></div>
+
+<div class="card task"><h3>TASK-0097 — Pillar-gate wiring: model-check &amp; review templates in the SDD loop</h3>
+<p class="meta">CAP-10 · FEAT-10.5 · Size S · Language Go + Shell-shim · M0 · R0 · Depends on: TASK-0079, TASK-0008 · Precedes: every implementation task (method gate)</p>
+<p><strong>Spec anchor:</strong> §1 charter; §4 loop. <strong>Acceptance:</strong> the SDD workspace templates (implementer brief, task report, reviewer brief, ledger) carry the five pillar checks as mandatory fields — a brief cannot be generated without a spec excerpt + story anchor, a report cannot be filed without the eval failing-run record and RED/GREEN evidence, a review cannot be filed without separate spec-compliance and quality verdicts and the domain-model check result; the ledger completion helper refuses a completion line whose task lacks all three artifacts. <strong>Eval-first:</strong> template-conformance fixtures (complete + pillar-missing briefs/reports) first. <strong>RED:</strong> a brief missing its spec excerpt is accepted by the stub generator — watched failing.</p></div>
+
+<h2>4 · The per-task execution loop — specified once, referenced by every task</h2>
+<p>Every task in the registry (v1 TASK-0001–0078 and v2 TASK-0079–0097 alike) executes these ten steps in order. A step's output is the next step's input; skipping a step is a pillar violation, recorded as such, not a shortcut.</p>
+<table>
+<tr><th style="width:4%">#</th><th style="width:22%">Step</th><th>What happens, exactly</th></tr>
+<tr><td>1</td><td><strong>Spec excerpt</strong></td><td>The controller assembles the task brief: the v1/v2 task card, the exact spec clauses it implements (architecture v1.1 section + adopted decisions), and its story anchor — the <code>US-&lt;cap&gt;.&lt;n&gt;</code> story with its demarcated acceptance criteria from <code>user-stories.html</code>. Anchor chain: CAP → FEAT → US → TASK. Exact values (budgets, TTLs, bounds) appear only in the brief, verbatim from the spec.</td></tr>
+<tr><td>2</td><td><strong>Eval authored</strong></td><td>The task's eval cases — including every fixture named by the story's <code>[EVAL]</code>-tagged acceptance criteria — are written and registered in the eval registry (CAP-0 apparatus). No fixture named by a story AC may be substituted or deferred without a ledger ruling.</td></tr>
+<tr><td>3</td><td><strong>Eval watched failing</strong></td><td>The eval is run against the current tree and <em>fails for the stated reason</em> (feature absent / invariant missing — not a typo, not an error). The run (command, output, reason match) is recorded in the task report. A first-run pass is investigated before proceeding: it means the eval tests existing behaviour or nothing at all.</td></tr>
+<tr><td>4</td><td><strong>Domain-model check</strong></td><td>Before any code: does this task touch an aggregate invariant (§2.3), a glossary term (§2.2), a context boundary, or an ACL (§2.1.1)? The implementer states the answer in the report, naming the invariants in play. If the task needs a term or invariant the model doesn't have, work stops at the model: the glossary/model is updated first (domain-modeling discipline — capture the term when it crystallises), as its own reviewed change.</td></tr>
+<tr><td>5</td><td><strong>RED</strong></td><td>One minimal failing test per behaviour, clear name, real code, mocks only where unavoidable. Verify RED: fails, expected message, because the feature is missing.</td></tr>
+<tr><td>6</td><td><strong>GREEN</strong></td><td>Minimal code to pass — nothing beyond the test. Verify GREEN: the test passes, the <em>full project suite</em> passes, output pristine. A red test scrolled past unreported falsifies the report by omission.</td></tr>
+<tr><td>7</td><td><strong>REFACTOR</strong></td><td>Clean up under green: duplication out, names aligned to the ubiquitous language, helpers extracted. No behaviour change; the suite stays green throughout.</td></tr>
+<tr><td>8</td><td><strong>Fresh independent review</strong></td><td>A <em>different</em> subagent than the implementer reviews the review package (commit list, stat, full diff as a file) against the brief. Two verdicts, both required: <strong>spec compliance first</strong> (does it implement the excerpt + story ACs, nothing more, nothing less), then <strong>code quality</strong>. Implementer self-review never substitutes.</td></tr>
+<tr><td>9</td><td><strong>Fix loop, if needed</strong></td><td>Spec ❌, any Critical/Important finding, or a confirmed cross-task gap enters the loop: max <strong>5 rounds</strong> — rounds 1–3 resume the implementer, rounds 4–5 dispatch a fresh implementer on a more capable model; each round ends with a scoped re-review of the fix diff only. Minor findings are ledgered for the final whole-branch review, never looped. At the cap, the controller adjudicates each open finding with a written <code>Ruling:</code> — park, defer, or rule-and-continue. Silent discards are forbidden.</td></tr>
+<tr><td>10</td><td><strong>Receipt &amp; completion</strong></td><td>The controller — never the implementer — runs mechanical verification and validates the receipts chain; only then is the ledger completion line appended (<code>Task &lt;N&gt;: complete (commits &lt;base7&gt;..&lt;head7&gt;, review clean)</code>), naming the evidence: eval record, test results, both review verdicts, receipt ID.</td></tr>
+</table>
+
+<h3>4.1 Reviewer rejection criteria — tied to the pillars</h3>
+<p>The task reviewer <strong>must reject</strong> (spec ❌ or Critical) on any of these, and may not be instructed to overlook any of them:</p>
+<table>
+<tr><th style="width:14%">Pillar</th><th>Reject when…</th></tr>
+<tr><td>P-EVAL</td><td>The eval failing-run record is missing, post-dates the first implementation commit, or the failure reason doesn't match the stated reason; a story <code>[EVAL]</code> fixture is absent, substituted, or unwatched.</td></tr>
+<tr><td>P-TDD</td><td>Any production code lacks a preceding failing test; tests assert mock behaviour instead of real behaviour; test-only code leaked into production classes; the full suite was not run or its failures were unreported.</td></tr>
+<tr><td>P-SPEC</td><td>The diff implements less than the excerpt/story ACs (missing behaviour), more than them (unanchored scope), or contradicts a verbatim spec value (budget, TTL, bound, outcome set).</td></tr>
+<tr><td>P-SDD</td><td>Implementer and reviewer are the same agent; the implementer spawned its own reviewer (a defect to flag, not bonus assurance); verdicts are merged into one undifferentiated "looks good".</td></tr>
+<tr><td>P-DDD</td><td>An upstream (Dependency-Track / SecObserve) type or status string appears outside its ACL package; an aggregate invariant is enforced by caller convention, a comment, or a report instead of inside the aggregate; a name in code, events, or schemas drifts from the glossary; a context writes another context's domain state (sole-writer breach).</td></tr>
+</table>
+
+<h2>5 · Spec-driven mechanics — how the spec, the stories, and the plan change</h2>
+<ul>
+<li><strong>Current governing spec:</strong> architecture v1.1 (adopted 2026-12-08, pilot-only). It, the adopted decisions record, and the story layer (<code>user-stories.html</code>) together are "the spec" for P-SPEC purposes; in a conflict, architecture v1.1 outranks stories, and stories outrank task cards.</li>
+<li><strong>A spec change is a versioned act, never an edit-in-place.</strong> Changing a governing clause requires: (1) a new adopted spec version (owner's adoption, as v1.1 was adopted — a package decision, recorded in the decisions log); (2) a traceability-matrix update in the same change; (3) re-derivation of every affected task — its brief's excerpt is regenerated from the new version.</li>
+<li><strong>A task whose spec excerpt changes returns to eval-first.</strong> Its completion, if any, is voided for the changed clauses: new/changed eval cases are authored, watched failing against the old behaviour, and the task re-enters the §4 loop at step 2 for the delta. Unchanged clauses keep their evidence.</li>
+<li><strong>Story changes flow the same way, one level down:</strong> a changed acceptance criterion re-derives its tagged fixture first; a task anchored to a changed story is re-checked against the new ACs at its next review, or immediately if not yet complete.</li>
+<li><strong>Traceability rule (bidirectional, no orphans):</strong> no task exists without a spec anchor (CAP → FEAT → US → TASK, terminating in an architecture v1.1 section, decision, or gate), and no spec section, decision, or story AC exists without at least one task or an explicit, reasoned deferral recorded in the matrix. v1's matrix (§10) is <em>extended</em> by this plan — new rows for §2's contexts/invariants/events and for TASK-0079–0097 — never replaced or renumbered.</li>
+<li><strong>Model changes are spec changes at context scale:</strong> a new glossary term or a changed invariant follows the same flow (adopted in the context's modeling record, matrix updated, affected tasks re-derived), proportionate in ceremony to its blast radius — a term addition is a modeling-task review; an invariant change is a spec-version event.</li>
+</ul>
+
+<h2>6 · Sequencing update — where the DDD tasks sit</h2>
+<p><strong>Governing rule:</strong> domain modeling for a context precedes that context's first implementation task. Concretely, these predecessors are <em>added</em> to v1's critical path (v1 dependency lists unchanged; §3 cards state them as "Precedes"):</p>
+<table>
+<tr><th style="width:34%">Insertion</th><th>Effect on the critical path</th></tr>
+<tr><td>TASK-0079 → TASK-0080 → TASK-0096, TASK-0097</td><td>Method foundation lands inside R0 alongside CAP-0: the language gate and the pillar-gated templates exist <em>before</em> the first implementation task is briefed — not retrofitted onto a running loop.</td></tr>
+<tr><td>TASK-0086 + TASK-0093 → before TASK-0014</td><td>Identity modeling and its invariant fixtures gate the kernel's entity-key work (M1). Identity is the join key for everything; it is modeled first among the domain contexts.</td></tr>
+<tr><td>TASK-0084 + TASK-0091 → before TASK-0025</td><td>Evidence modeling gates the Signing Service (M3): the stored/hashed/signed/verified state machine exists before signing code does.</td></tr>
+<tr><td>TASK-0085 + TASK-0094 → before TASK-0020</td><td>Policy modeling gates the OPA gate core (M2): the five-outcome type and input contract are model decisions, taken before bundle code.</td></tr>
+<tr><td>TASK-0081 → before TASK-0031; TASK-0088 → before TASK-0034</td><td>Component modeling gates the Dependency-Track verification pass and its adapter (R1): the ACL contract is written before the adapter that must live behind it.</td></tr>
+<tr><td>TASK-0082 → before TASK-0046; TASK-0089 → before TASK-0048</td><td>Application modeling gates the SecObserve pass and adapter (R2), mirroring R1's shape — the second pilot reuses the pattern, it does not reinvent it.</td></tr>
+<tr><td>TASK-0083 + TASK-0090 → before TASK-0056; TASK-0087 + TASK-0095 → before TASK-0060</td><td>Exception and Governance modeling gate the control plane's governance chain (R3/M4): budget/TTL invariants are fixtures before the Authority is code.</td></tr>
+<tr><td>TASK-0092 → before TASK-0036 / TASK-0051</td><td>Finding/Disposition fixtures gate snapshot assembly and dedup — the D4 floor-clearing rule is proven as a fixture before it is relied on as a mechanism.</td></tr>
+</table>
+<p><strong>Parallel lanes (updated):</strong> v1's seven lanes stand; v2 adds a <strong>modeling lane</strong> that runs one context ahead of the code lanes — while the Go kernel lane builds context <em>n</em>'s implementation, the modeling lane (Markdown + type sketches + fixtures, cheap context) finalises context <em>n+1</em>'s model. The ACL tasks (0088/0089) join the existing adapter lane at its head. Modeling tasks are small, independent, and parallelisable across contexts — with one exception: TASK-0079/0080 (map + glossary) are on the critical path for everything and go first, alone.</p>
+<p><strong>Release gates unchanged:</strong> R0–R5 entry/exit gates remain exactly as v1 §9 defines them, including the owner's tap at each gate, OD-1 (pilot repo named at R1 entry), and the legitimate R4 outcome "MCP surface not enabled". v2 adds one entry condition per gate, mechanically checkable: <em>the modeling tasks and invariant fixtures for the release's contexts are complete</em> — a release whose contexts are unmodeled does not enter, however ready its code tasks look.</p>
+
+<h2>7 · Plan-level risks &amp; mitigations</h2>
+<table>
+<tr><th style="width:24%">Risk</th><th>Mitigations (≥2 each)</th></tr>
+<tr><td><strong>DDD over-modeling for a single-operator platform.</strong> Seven contexts, glossaries, and modeling sessions could become documents-for-documents — ceremony a one-person platform cannot afford and will quietly abandon.</td><td>(1) <em>Time-boxed, code-adjacent modeling:</em> each modeling task is one session producing one record that lives <em>with the code package</em> it governs (adapter, aggregate), in type sketches and scenario fixtures — not a standalone design document; a modeling record longer than the code it precedes is a review finding. (2) <em>Modeling is pulled, not pushed:</em> a context is modeled only when its first implementation task is next in sequence (§6) — no speculative modeling of R4/R5 contexts during R0. (3) The glossary is the only standing document, and it is deliberately implementation-free and short; everything else earns its place as a fixture or it isn't kept.</td></tr>
+<tr><td><strong>Pillar-gate friction slows delivery.</strong> Five gates per task (eval record, TDD commit order, spec excerpt, independent review, model check) add fixed cost to every task, including trivial ones; under schedule pressure the gates are what gets skipped.</td><td>(1) <em>Mechanise the gates so they're cheap:</em> TASK-0096/0097 turn the checks into CI and templates — a gate that is a command costs seconds; a gate that is a judgement call costs a meeting. (2) <em>Batch small same-shape work</em> (SDD rule): repeated one-shape edits go in one dispatch with one review, so the per-task fixed cost is paid once per batch, not per line. (3) <em>Make violation expensive instead:</em> a voided completion costs more than the gate ever did — the economics are stated in §1 precisely so skipping is never the cheap option.</td></tr>
+<tr><td><strong>Spec-change churn.</strong> A living spec (v1.1 → v1.2 → …) plus a story layer means excerpts change; naive re-derivation could void completed work wholesale and stall the critical path.</td><td>(1) <em>Delta-scoped re-derivation (§5):</em> only the changed clauses' evidence is voided; unchanged clauses keep their receipts — a spec change re-opens tasks at step 2 <em>for the delta</em>, not from zero. (2) <em>Versioned adoption, batched:</em> spec changes accumulate into adopted versions at release gates (the owner's package-adoption pattern that produced v1.1), not as a continuous drip — mid-release, the spec is frozen except for safety-critical corrections. (3) The traceability matrix makes blast radius computable before adoption: a proposed change lists its affected tasks as part of the adoption decision, so churn is priced before it is bought.</td></tr>
+<tr><td><strong>Two registries drift (v1 tasks vs v2 method).</strong> v2 amends v1 without editing it; over time the pair could diverge — new work following v1 alone, or v2's insertions forgotten.</td><td>(1) v2 is declared governing in exactly one place (§0) and the SDD ledger for every execution names both files; a brief generated from v1 alone fails TASK-0097's template gate (no spec excerpt, no story anchor, no model check). (2) The §6 insertions are stated as added predecessors in the sequencing record the controller works from — execution reads the merged graph, never v1's lists raw.</td></tr>
+</table>
+
+<h2>8 · Self-review &amp; handoff</h2>
+<div class="card">
+<p><strong>Writing-plans self-review (run by the author, per the skill):</strong></p>
+<ul>
+<li><strong>Spec coverage:</strong> every element the owner mandated maps to a section — 5 pillars as gates (§1), DDD model with contexts/relationships/glossary/aggregates/events (§2), new tasks continuing the v1 sequence with anchors, eval-first steps, TDD steps, language tags, and dependencies on existing IDs (§3), the per-task loop + pillar-tied rejection criteria (§4), spec-change mechanics + bidirectional traceability (§5), sequencing insertions + unchanged gates (§6), the three named risks with ≥2 mitigations each (§7), v1 relationship stated explicitly (§0). The parallel lane's story layer is integrated at §0, P-EVAL, P-SPEC, and §4 step 1–2 without authoring any story.</li>
+<li><strong>ID/type consistency:</strong> new tasks are TASK-0079–0097 (19 tasks, no collision with v1's 0001–0078); every dependency cites an existing v1 ID or an earlier v2 ID; glossary terms, event names, and aggregate names are used identically across §2, §3, and §4.</li>
+<li><strong>Step scan:</strong> §3 cards state acceptance criteria and the specific RED/eval for each task; shared mechanics are specified once in §4 rather than repeated — a step an implementer could read two ways was rewritten or pointed at §4.</li>
+<li><strong>Proportion:</strong> this plan specifies method, model, and 19 tasks; it does not re-specify v1's 78 tasks — it references them. Length is proportionate to a delta plan, not a re-plan.</li>
+</ul>
+<p><strong>Execution handoff:</strong> execution method was supplied by the owner in advance — <strong>subagent-driven development</strong> is a core requirement of this plan (P-SDD), not a choice to re-offer. First executable step on the owner's tap: merge plan PR #1's successor (this plan ships to <code>docs/plans/</code> alongside v1), then begin R0 with TASK-0079/0080 and CAP-0, in the §6 order.</p>
+<p class="mut small">End of Execution Plan v2 · Companion artifacts: Execution Breakdown v1 (task registry) · Recommended Target Architecture v1.1 (governing spec) · user-stories.html (story layer, parallel lane) · decisions-2026-12-08.md (adopted decisions).</p>
+</div>
+
+</main></body></html>
