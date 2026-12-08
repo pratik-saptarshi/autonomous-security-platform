@@ -190,7 +190,7 @@
 <div class="task">
 <h3>TASK-0102 — Gate-independence proof: the gate never calls memory</h3>
 <p><span class="tag">Size S</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0099 · Precedes: R4 exit gate</p>
-<p><strong>Spec anchor:</strong> §21.1, §21.5; v1.1 §10. <strong>Acceptance:</strong> the full gate fixture suite produces byte-identical outcomes and receipts with the memory backend (a) healthy, (b) absent, (c) killed mid-evaluation; a static check confirms the gate package has no dependency path to the memory client. <strong>Eval-first:</strong> fixture <code>gate-independent-of-memory</code>. <strong>RED:</strong> the harness cannot yet run the suite with the store absent — watched failing.</p>
+<p><strong>Spec anchor:</strong> §21.1, §21.5; v1.1 §10. <strong>Acceptance:</strong> the full gate fixture suite produces byte-identical outcomes and receipts with the memory backend (a) healthy, (b) absent, (c) killed mid-evaluation (receipts compared byte-exactly, per TASK-0003's byte-exact mode as TASK-0022 specifies — canonicalizing comparison does not discharge this); a static check confirms the gate package has no dependency path to the memory client. <strong>Eval-first:</strong> fixture <code>gate-independent-of-memory</code>. <strong>RED:</strong> the harness cannot yet run the suite with the store absent — watched failing.</p>
 </div>
 
 <div class="task">
