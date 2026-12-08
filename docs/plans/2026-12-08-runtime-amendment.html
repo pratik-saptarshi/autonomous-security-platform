@@ -163,7 +163,7 @@
 
 <div class="task">
 <h3>TASK-0098 — NeuroStrata MCP client core: sanctioned route + namespace discipline</h3>
-<p><span class="tag">Size M</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: M4 context-pack contract (TASK-0103’s contract half) · Precedes: TASK-0099, TASK-0100</p>
+<p><span class="tag">Size M</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0009 (contract set) — specifically the M4 context-pack contract artifact registered in that set · Precedes: TASK-0099, TASK-0100</p>
 <p><strong>Spec anchor:</strong> §21.2, §21.6. <strong>Acceptance:</strong> the client (module in the kernel/control-plane binary) performs status-check → call → verify sequencing for every operation and refuses any read/write outside namespace <code>asp</code> and its seven subkeys; refusal is an error in the client, not a log line. <strong>Eval-first:</strong> fixture <code>asp-namespace-discipline</code> — a write addressed outside <code>asp</code> against a stub store must be refused before any network call. <strong>RED:</strong> the stub client passes the out-of-namespace write through — watched failing.</p>
 </div>
 
