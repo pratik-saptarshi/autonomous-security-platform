@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runtime Amendment A1 — NeuroStrata as Runtime Memory Backend · Autonomous Security Platform</title>
+<style>
+  :root{--ink:#1a2332;--mut:#5a6a82;--line:#d7dee9;--bg:#f6f8fb;--card:#fff;--acc:#2050a0;--warn:#8a5a00;--bad:#a02020;--ok:#1e6b34}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  main{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:28px;line-height:1.25;margin:0 0 6px}
+  h2{font-size:21px;margin:36px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+  h3{font-size:17px;margin:22px 0 6px}
+  p,li{max-width:75ch}
+  .sub{color:var(--mut);margin:0 0 4px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 20px;margin:14px 0}
+  .callout{border-left:4px solid var(--acc);background:#eef3fb;padding:12px 16px;margin:14px 0;border-radius:0 6px 6px 0}
+  .callout.warn{border-color:var(--warn);background:#fdf6e3}
+  table{border-collapse:collapse;width:100%;margin:12px 0;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;font-size:14.5px}
+  th{background:#eef2f8}
+  code{background:#eef2f8;padding:1px 5px;border-radius:4px;font-size:.92em}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;background:#e3ebf8;color:var(--acc);margin-right:4px}
+  .tag.eval{background:#e2f2e6;color:var(--ok)}
+  .task{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 18px;margin:12px 0}
+  .task h3{margin-top:4px}
+  .small{font-size:13.5px;color:var(--mut)}
+  ul{margin:6px 0 10px}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Runtime Amendment A1 — NeuroStrata as the Runtime Memory Backend</h1>
+<p class="sub">Amendment to the Recommended Architecture v1.1 · Adopted by Pratik, 2026-12-08 · Status: <strong>adopted, pilot-only</strong> (production not authorized)</p>
+<p class="sub">Amends: <em>recommended-architecture-v1.1.html</em> (adds §21), <em>product-roadmap.html</em> and <em>architecture-roadmap.html</em> (phasing deltas, §4 here), <em>execution-breakdown / execution-plan-v2</em> (new tasks TASK-0098–0105 and story US-9.9, §5 here). This document does not edit those artifacts; it ships as its own plan doc (<code>docs/plans/</code>) and is applied to them at adoption into the repo.</p>
+
+<div class="callout">
+<strong>Why this amendment exists.</strong> The adopted plan used the phrase “durable task manager / record” without pinning it, and a full-text check of all six planning artifacts found <strong>zero mentions of NeuroStrata</strong> — despite the standing rule that NeuroStrata is the primary memory system for this runtime and that any adopted platform integrates with it rather than substituting its own memory. The owner’s clarification (2026-12-08 02:05 CST, recorded in <code>decisions-2026-12-08.md</code>) scopes the term to the <strong>active runtime only</strong>. This amendment pins the terminology (§1), specifies the runtime integration (§2–§3), and phases it (§4–§5).
+</div>
+
+<h2>1 · Terminology disambiguation — three stores, three jobs, no blur</h2>
+<p>“Task manager,” “record,” and “memory” each name exactly one thing in this platform from this amendment forward. Any document, task brief, or receipt that uses these terms outside these definitions is defective and is corrected on sight.</p>
+<table>
+<tr><th style="width:22%">Term</th><th style="width:30%">What it is</th><th style="width:26%">Scope</th><th style="width:22%">Explicitly NOT</th></tr>
+<tr>
+<td><strong>(a) SDLC planning store</strong></td>
+<td>GitHub Project #6 (“Autonomous Security Platform — Planning”) plus the plan documents in the repo under <code>docs/plans/</code>.</td>
+<td>Project management: capabilities → features → functions → user stories → tasks → subtasks, decisions, release gates R0–R5. The SDLC plan of record.</td>
+<td>Not a runtime component. The running platform never reads it, writes it, or depends on it.</td>
+</tr>
+<tr>
+<td><strong>(b) Runtime task record</strong></td>
+<td>The platform’s <strong>Canonical Event Ledger + Evidence store</strong> (architecture v1.1 §06/§08): signed, hash-chained, written by the control plane and the Signing Service.</td>
+<td>Runtime tasks only: agent runs, one-shot worker runs, gate evaluations, exception events, pending-inscription events. <strong>The execution record of truth</strong> — what a runtime task did, in order, provably.</td>
+<td>Not project management. Not a knowledge base. Nothing is “learned” into the ledger; it records facts, not conclusions.</td>
+</tr>
+<tr>
+<td><strong>(c) Runtime memory backend</strong></td>
+<td><strong>NeuroStrata</strong>, namespace <code>asp</code>, reached through its MCP surface.</td>
+<td>What the platform <em>knows</em>: context retrieval at run start, and inscription of outcomes, decisions, and learnings at run close. <strong>The memory of record.</strong></td>
+<td>Not evidence. Nothing in NeuroStrata is signed platform evidence, and no gate outcome may cite it as evidence.</td>
+</tr>
+</table>
+
+<div class="callout warn">
+<strong>Conflict rule (binding).</strong> For what a runtime task <em>did</em>, the <strong>ledger governs</strong>. For what the platform <em>knows or learned</em>, <strong>NeuroStrata governs</strong>. Neither store silently overwrites, edits, or “corrects” the other: the ledger is append-only and signed; NeuroStrata entries carry <em>pointers</em> to ledger receipts (receipt ID + hash), never copies of signed evidence, so a memory entry can be checked against the execution fact it claims to summarize — and a divergence is reported as a governance finding (TASK-0105), never resolved by rewriting either side quietly.
+</div>
+
+<h2>2 · The amendment — architecture v1.2 §21 (drop-in text)</h2>
+<p>The following is written ready to drop into the architecture document as new <strong>§21 · Runtime memory (NeuroStrata)</strong>, renumbering nothing in v1.1.</p>
+
+<div class="card">
+<h3>§21.1 · Role and boundary</h3>
+<p>NeuroStrata is the platform’s runtime memory backend. It is a <em>product feature of the runtime</em>: the kernel/control-plane binary ships a NeuroStrata MCP client (Go) used by agent runs and worker runs while the platform operates. It holds no authority: memory cannot create, clear, or alter a finding, a disposition, an exception, or a gate outcome. The gate (§10) evaluates signed evidence and policy only.</p>
+
+<h3>§21.2 · The sanctioned route (only route)</h3>
+<p>All contact with NeuroStrata goes through its MCP surface, under the standing sanctioned-route discipline:</p>
+<ul>
+<li><strong>Status check first.</strong> Every run that intends to retrieve or inscribe checks store status before any other call. A failed or ambiguous status check is treated as “unavailable” (§21.5), never retried blindly.</li>
+<li><strong>Dedupe-search before inscription.</strong> No entry is inscribed until a search for an existing equivalent entry has run; inscription updates or supersedes the found entry instead of duplicating it.</li>
+<li><strong>Verify retrievable after.</strong> An inscription is not complete until the entry is read back through the same MCP surface. An unverifiable inscription is a failed inscription (§21.5).</li>
+<li>No direct database, file, or daemon-internal access. The MCP surface is the contract; if it is not reachable, memory is unavailable — there is no side channel.</li>
+</ul>
+
+<h3>§21.3 · Retrieval at run start — the context pack</h3>
+<ul>
+<li>At the start of an agent run or worker run, the client retrieves a <strong>context pack</strong>: prior outcomes, decisions, and learnings relevant to the run’s repo, domain, and task type, drawn from the <code>asp</code> namespace (§21.6).</li>
+<li>The run’s <strong>receipt records the context pack as hashes and pointers only</strong> — entry IDs and content hashes of what was retrieved — never as a content dump. The receipt proves <em>which</em> memory informed the run without embedding memory content into signed evidence.</li>
+<li>Retrieved memory is <strong>context, not instruction and not evidence</strong>: scanner output, repository text, and retrieved learnings are all data the run reasons over; none of them can authorize an action, satisfy a control, or clear the hard floor (only a signed disposition does, per D4).</li>
+<li>The context pack is size-bounded per run profile; truncation is recorded on the receipt when it occurs.</li>
+</ul>
+
+<h3>§21.4 · Inscription at run close</h3>
+<ul>
+<li>At run close, the client inscribes: the run’s <strong>outcome</strong>, any <strong>decisions</strong> taken or requested, and <strong>learnings</strong> (what a future run should do differently), each in the lesson-entry shape (cue + lesson + evidence pointer).</li>
+<li>Every inscription carries <strong>pointers to ledger receipts</strong> (receipt ID + hash) as its evidence link — never a copy of the signed evidence itself. Memory summarizes; the ledger proves.</li>
+<li>Inscription follows §21.2: dedupe-search first, verify-retrievable after. A run is not “closed clean” until inscription is verified or explicitly queued (§21.5) — the receipt states which.</li>
+</ul>
+
+<h3>§21.5 · Failure semantics</h3>
+<p>See §3 of this amendment, which is part of §21’s normative text.</p>
+
+<h3>§21.6 · Namespace discipline</h3>
+<ul>
+<li>All platform memory lives in the single NeuroStrata namespace <code>asp</code>. The client refuses to read or write outside it (enforced in the client, fixture-tested — not a convention).</li>
+<li>Per-domain subkeys inside <code>asp</code> mirror the DDD contexts: <code>asp/component</code> (Dependency-Track domain), <code>asp/application</code> (SecObserve domain), <code>asp/exception</code>, <code>asp/evidence</code>, <code>asp/policy</code>, <code>asp/identity</code>, <code>asp/governance</code>. Retrieval defaults to the run’s own subkey plus <code>asp/governance</code>; cross-domain retrieval is explicit and recorded.</li>
+<li>Entries are tagged with repo, run type, and receipt pointer, so retrieval can be scoped and audited.</li>
+</ul>
+
+<h3>§21.7 · The daemon-contact rule is unchanged</h3>
+<p>This integration is a feature of the <em>shipped runtime</em>. It does not relax the build-time rule: <strong>SDLC campaign/implementation subagents still never touch the live production store while doing repo work</strong> (one daemon per store; worktree code ≠ live binary; repo-directed daemon use is an injection surface). Build lanes interact with NeuroStrata only as in §4 of this amendment — manual inscription of lane learnings via the existing sanctioned owner-directed route, starting at R0 — and the client’s own tests run against fixtures and a throwaway store, never the live store.</p>
+</div>
+
+<h2>3 · Failure semantics — memory degrades visibly; the gate never depends on it</h2>
+<table>
+<tr><th style="width:26%">Failure</th><th style="width:40%">Behavior</th><th>Recorded where</th></tr>
+<tr>
+<td>NeuroStrata unavailable at <strong>retrieval</strong> (status check fails)</td>
+<td>The run <strong>proceeds without memory</strong>, carrying an explicit <code>NO-CONTEXT</code> marker. Degraded is a visible state, never a silent one: the run announces the marker in its output, and downstream consumers of the run can see that no prior context informed it.</td>
+<td><code>NO-CONTEXT</code> marker + status-check failure detail on the run’s receipt.</td>
+</tr>
+<tr>
+<td>NeuroStrata unavailable at <strong>inscription</strong> (or verify-retrievable fails)</td>
+<td>The inscription is <strong>queued in the Canonical Event Ledger as a <code>pending-inscription</code> event</strong> (payload hash + intended subkey + receipt pointer), and retried by the control plane until it lands and verifies. The queue is drained in order; a permanently failing inscription surfaces as a governance finding, not a dropped entry.</td>
+<td><code>pending-inscription</code> ledger event; the run’s receipt states “inscription pending,” and the later successful inscription references the original run receipt.</td>
+</tr>
+<tr>
+<td>NeuroStrata unavailable during a <strong>gate evaluation</strong></td>
+<td><strong>Nothing changes.</strong> The gate never calls NeuroStrata. Gate outcomes (ALLOW / REVIEW / DENY / INDETERMINATE / EXECUTION_ERROR) are computed from signed evidence, policy bundle, and freshness-bounded snapshots only — exactly as in v1.1.</td>
+<td>Nothing to record; independence is proven by fixture (<code>gate-independent-of-memory</code>, TASK-0102), not asserted per run.</td>
+</tr>
+</table>
+
+<div class="callout">
+<strong>Why this does not violate fail-closed.</strong> Fail-closed in this platform has a precise object: <em>evidence and policy freshness on the safety path</em> — stale, missing, or unverifiable required evidence returns INDETERMINATE and blocks release (v1.1). Memory is not evidence and is not on the safety path: no control is satisfied by a learning, no exception is granted by a retrieved note, no floor is cleared by context. Making the gate depend on memory availability would put a non-safety system on the safety critical path and create a new way to block (or, under pressure, to bypass) releases — the failure mode fail-closed exists to prevent. So the rule is asymmetric by design: <strong>safety inputs fail closed; memory fails visible</strong> — degraded runs are marked, pending inscriptions are queued in the signed ledger, and nothing about memory’s state is ever silent.
+</div>
+
+<h2>4 · Phasing deltas — product roadmap (R0–R5) and architecture roadmap (M0–M7)</h2>
+<p><strong>Recommendation in one line:</strong> the inscription <em>discipline</em> starts manually at R0; the context-pack contract is defined at M4 with the ledger; the Go MCP client (retrieve + inscribe) ships with the R4 agent surface at M7 — memory arrives exactly when the agents who use it do, and not before there is anything worth remembering.</p>
+<h3>4.1 Product roadmap deltas (exit-criteria changes only; everything else unchanged)</h3>
+<ul>
+<li><strong>R0 · Foundations</strong> — <em>changed (discipline, no code):</em> build lanes inscribe closed-task learnings, decisions, and gate outcomes into <code>asp</code> <strong>manually</strong>, via the existing sanctioned route (status check → dedupe-search → inscribe → verify), from R0 onward. New exit bullet: “Every R0 task closed in the lane ledger has a corresponding verified <code>asp</code> inscription or an explicit no-learning note.” This builds the corpus the R4 client will retrieve, and pressure-tests the inscription shape for four releases before automating it.</li>
+<li><strong>R1 · Component-domain pilot</strong> — no change. (Pilot runs predate the client; their outcomes are inscribed manually under the R0 discipline.)</li>
+<li><strong>R2 · Application-domain pilot</strong> — no change.</li>
+<li><strong>R3 · Exceptions &amp; governance</strong> — no change to exit criteria; note only: exception decisions and emergency-ceremony post-hoc reviews are inscribed manually under the R0 discipline, under <code>asp/exception</code> and <code>asp/governance</code>.</li>
+<li><strong>R4 · Agent surface</strong> — <em>changed (the client lands):</em> new exit bullets: “Runs retrieve a context pack at start and inscribe outcome/decisions/learnings at close (§21), with receipt pointers-not-content verified by fixture; <code>NO-CONTEXT</code> and pending-inscription drills pass; the gate suite passes with the memory backend absent (<code>gate-independent-of-memory</code>).”</li>
+<li><strong>R5 · Demand-gated extensions</strong> — no change. (GUAC remains a derived projection of the ledger; memory is not a demand-gated extension and GUAC gains no write path to either store.)</li>
+</ul>
+<h3>4.2 Architecture roadmap deltas</h3>
+<ul>
+<li><strong>M3 · Signing &amp; evidence store</strong> — no change.</li>
+<li><strong>M4 · Control plane</strong> — <em>changed:</em> the ledger schema gains the <code>pending-inscription</code> event type, and the <strong>context-pack contract</strong> (retrieval request/response shape, receipt pointer fields, size bounds) is specified alongside the ledger contracts — contracts before client, per the roadmap’s dependency order.</li>
+<li><strong>M5 · Domain adapters + pilot stores</strong> — no change.</li>
+<li><strong>M6 · Worker runners + GitHub-native surface</strong> — no change; worker-run receipts gain the context-pack pointer fields defined at M4 (schema only, populated from R4).</li>
+<li><strong>M7 · Agent surface + demand-gated GUAC projection</strong> — <em>changed:</em> the NeuroStrata MCP client (new FEAT-9.7, §5) is delivered inside this milestone, as a module of the kernel/control-plane binary — not a new deployed component (per D5, the Signing Service remains the only separate deployment).</li>
+<li><strong>M0–M2</strong> — no change.</li>
+</ul>
+
+<h2>5 · New work — TASK-0098–0105 and story US-9.9</h2>
+<p>All tasks: <span class="tag">CAP-9</span> <span class="tag">FEAT-9.7 · Runtime memory (NeuroStrata)</span> <span class="tag">Language Go</span> unless stated. Spec anchor chain: CAP-9 → FEAT-9.7 → US-9.9 → TASK, plus architecture v1.2 §21. Eval-first per pillar P-EVAL: the named fixture is registered and watched failing for the stated reason before implementation begins.</p>
+
+<div class="task">
+<h3>TASK-0098 — NeuroStrata MCP client core: sanctioned route + namespace discipline</h3>
+<p><span class="tag">Size M</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: M4 context-pack contract (TASK-0103’s contract half) · Precedes: TASK-0099, TASK-0100</p>
+<p><strong>Spec anchor:</strong> §21.2, §21.6. <strong>Acceptance:</strong> the client (module in the kernel/control-plane binary) performs status-check → call → verify sequencing for every operation and refuses any read/write outside namespace <code>asp</code> and its seven subkeys; refusal is an error in the client, not a log line. <strong>Eval-first:</strong> fixture <code>asp-namespace-discipline</code> — a write addressed outside <code>asp</code> against a stub store must be refused before any network call. <strong>RED:</strong> the stub client passes the out-of-namespace write through — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0099 — Run-start retrieval: context pack with pointers-not-content receipts</h3>
+<p><span class="tag">Size M</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0098 · Precedes: TASK-0066, TASK-0067, TASK-0068 (agent workflows consume the pack)</p>
+<p><strong>Spec anchor:</strong> §21.3; US-9.9. <strong>Acceptance:</strong> a run retrieves a size-bounded context pack scoped to its domain subkey + <code>asp/governance</code>; its receipt records entry IDs + content hashes only; when the status check fails, the run proceeds with the <code>NO-CONTEXT</code> marker on the receipt and in its output. <strong>Eval-first:</strong> fixtures <code>receipt-pointer-not-content</code> (a receipt containing any retrieved content bytes fails verification) and <code>neurostrata-unavailable-no-context-marker</code> (store down at run start ⇒ run completes, receipt carries <code>NO-CONTEXT</code>, no silent empty pack). <strong>RED:</strong> the stub run embeds retrieved text in the receipt / omits the marker — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0100 — Run-close inscription: dedupe-first, verify-retrievable</h3>
+<p><span class="tag">Size M</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0098 · Precedes: TASK-0101</p>
+<p><strong>Spec anchor:</strong> §21.2, §21.4. <strong>Acceptance:</strong> close-out inscription (outcome, decisions, learnings; cue + lesson + receipt-pointer shape) always runs dedupe-search first — a second close-out for the same run supersedes rather than duplicates — and is incomplete until read-back verification succeeds; inscriptions contain receipt pointers, never evidence copies. <strong>Eval-first:</strong> fixture <code>dedupe-before-inscribe</code> — two close-outs for one run against a stub store yield exactly one current entry, and an inscription attempted without a preceding search call is rejected by the client. <strong>RED:</strong> duplicate entries accumulate — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0101 — Pending-inscription queue: ledger event + retry</h3>
+<p><span class="tag">Size M</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0100; the Canonical Event Ledger tasks under FEAT-8.4 (incl. the M4 <code>pending-inscription</code> event type, §4.2)</p>
+<p><strong>Spec anchor:</strong> §21.5. <strong>Acceptance:</strong> a failed inscription writes a signed <code>pending-inscription</code> event (payload hash, subkey, receipt pointer) to the ledger and marks the run receipt “inscription pending”; the control-plane retry drains the queue in order once the store verifies healthy, and the landed inscription references the original run receipt; an inscription that can never land raises a governance finding. <strong>Eval-first:</strong> fixture <code>pending-inscription-retry</code> — store down at close, up before the next run: exactly one queued event, exactly one landed inscription, receipt chain intact. <strong>RED:</strong> the failed inscription is dropped silently — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0102 — Gate-independence proof: the gate never calls memory</h3>
+<p><span class="tag">Size S</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0099 · Precedes: R4 exit gate</p>
+<p><strong>Spec anchor:</strong> §21.1, §21.5; v1.1 §10. <strong>Acceptance:</strong> the full gate fixture suite produces byte-identical outcomes and receipts with the memory backend (a) healthy, (b) absent, (c) killed mid-evaluation; a static check confirms the gate package has no dependency path to the memory client. <strong>Eval-first:</strong> fixture <code>gate-independent-of-memory</code>. <strong>RED:</strong> the harness cannot yet run the suite with the store absent — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0103 — Context-pack contract + R0 manual inscription discipline</h3>
+<p><span class="tag">Size S</span><span class="tag">M4 (contract) · M0 (discipline)</span><span class="tag">R0 / R4</span> Depends on: TASK-0097 (pillar-gate wiring) · Precedes: TASK-0098</p>
+<p><strong>Spec anchor:</strong> §21.3, §21.6; §4 of this amendment. <strong>Acceptance:</strong> (i) the context-pack contract and receipt pointer fields are specified with the M4 ledger contracts; (ii) from R0, the SDD lane templates carry a mandatory close-out field — verified <code>asp</code> inscription ID or explicit no-learning note — and the ledger completion helper refuses a completion line without one, exactly as TASK-0097 wired the other pillar fields. <strong>Eval-first:</strong> fixture <code>manual-inscription-lane-checklist</code> — a completion line lacking the inscription field is refused by the helper. <strong>RED:</strong> the stub helper accepts the incomplete line — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0104 — Context-pack bounds and cross-domain retrieval audit</h3>
+<p><span class="tag">Size S</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0099</p>
+<p><strong>Spec anchor:</strong> §21.3, §21.6. <strong>Acceptance:</strong> pack size bounds per run profile are enforced (truncation recorded on the receipt); retrieval outside the run’s subkey + <code>asp/governance</code> requires an explicit cross-domain request, which is recorded on the receipt with its reason. <strong>Eval-first:</strong> fixture <code>context-pack-bounds</code> — an oversized stub corpus yields a bounded, truncation-marked pack, and an unrecorded cross-domain read is impossible in the harness. <strong>RED:</strong> the stub returns the full corpus unmarked — watched failing.</p>
+</div>
+
+<div class="task">
+<h3>TASK-0105 — Memory↔ledger divergence reporting</h3>
+<p><span class="tag">Size S</span><span class="tag">M7</span><span class="tag">R4</span> Depends on: TASK-0100, TASK-0101 · Adjacent: FEAT-8.5 governance reporting</p>
+<p><strong>Spec anchor:</strong> §1 conflict rule. <strong>Acceptance:</strong> a periodic governance check verifies that every <code>asp</code> inscription’s receipt pointer resolves to a ledger receipt whose hash matches; unresolvable or mismatched pointers are reported as governance findings (drift/divergence report), and neither store is modified by the check. <strong>Eval-first:</strong> fixture <code>memory-ledger-divergence-report</code> — a stub inscription pointing at a tampered receipt is flagged, and the check leaves both stores byte-identical. <strong>RED:</strong> the tampered pointer passes unnoticed — watched failing.</p>
+</div>
+
+<div class="card">
+<h3>US-9.9 · Prior run context, retrieved at run start</h3>
+<p><span class="tag">CAP-9</span><span class="tag">FEAT-9.7</span><span class="tag">R4</span> (TASK-0099, TASK-0100, TASK-0104)</p>
+<p><strong>As the Operator</strong>, I want an agent run to begin by retrieving what the platform already knows about this repo and domain from NeuroStrata, so that runs stop re-learning settled lessons and I can see exactly which memory informed each run.</p>
+<p><strong>Outcome:</strong> Every agent run either starts with a context pack whose contents are provably identified on its receipt (entry IDs + hashes), or starts visibly marked <code>NO-CONTEXT</code> — there is no third, silent state.</p>
+<p><strong>Acceptance criteria — proof per criterion</strong></p>
+<ul>
+<li>Given the memory backend is healthy and holds entries for this repo/domain, When a run starts, Then the run’s receipt lists the retrieved entries’ IDs and content hashes and no retrieved content bytes. <span class="tag eval">EVAL receipt-pointer-not-content</span></li>
+<li>Given the memory backend is unavailable at run start, When the run proceeds, Then its receipt and output carry the <code>NO-CONTEXT</code> marker and the run’s outcome is otherwise unaffected. <span class="tag eval">EVAL neurostrata-unavailable-no-context-marker</span></li>
+<li>Given a run has closed, When I inspect its inscription, Then it records outcome, decisions, and learnings with pointers to the run’s ledger receipts, and re-closing the same run does not create a duplicate entry. <span class="tag eval">EVAL dedupe-before-inscribe</span></li>
+<li>Given inscription failed at close, When the backend recovers, Then the queued inscription lands exactly once and references the original run receipt. <span class="tag eval">EVAL pending-inscription-retry</span></li>
+</ul>
+</div>
+
+<h2>6 · What this amendment does NOT change</h2>
+<ul>
+<li><strong>The SDLC planning store.</strong> Project #6 + <code>docs/plans/</code> remain the project-management layer, exactly as before. NeuroStrata is not a project tracker and gains no SDLC role.</li>
+<li><strong>Ledger primacy for execution facts.</strong> The Canonical Event Ledger + Evidence store remain the runtime execution record of truth — signed, hash-chained, append-only. Memory never substitutes for evidence, in either direction.</li>
+<li><strong>Gate independence.</strong> The OPA gate’s inputs, outcomes, exit codes, and freshness rules (snapshot 4 h / revocation 15 min) are untouched. Memory is not a gate input.</li>
+<li><strong>The exception regime.</strong> Budget (3 Critical/KEV, 15 total), TTLs (30 d / 90 d, one renewal), the D1 hardware-token ceremony, and D4’s signed-disposition rule are untouched; memory cannot grant, extend, or clear an exception.</li>
+<li><strong>Component count.</strong> The client is a module of the existing kernel/control-plane binary (D5); the Signing Service remains the only separately deployed component.</li>
+<li><strong>Language policy.</strong> The client is Go (MCP client in the kernel/control-plane binary). No Python is introduced; NeuroStrata itself is an upstream system consumed through its MCP surface, not platform code.</li>
+<li><strong>Pilot-only posture.</strong> Nothing here authorizes production. R4 still starts only on the owner’s tap at the R3 exit gate, and this amendment’s R0 discipline is a build-lane practice, not a runtime deployment.</li>
+<li><strong>The daemon-contact rule.</strong> Build/repo work still never touches the live store; §21.7 carries the rule into the architecture verbatim.</li>
+</ul>
+
+<p class="small">Provenance: gap found by full-text check of the six planning artifacts (zero NeuroStrata mentions), 2026-12-08; scope narrowed by the owner’s disambiguation (decisions-2026-12-08.md, 02:05 CST); amendment adopted by the owner’s tap, 2026-12-08. Precedent: replay-core charter — execution store in-product, NeuroStrata the memory of record.</p>
+
+</main>
+</body>
+</html>
