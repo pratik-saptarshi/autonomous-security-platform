@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan Amendments — Validated Finding Fixes F1–F5, N1–N4 · Autonomous Security Platform</title>
+<style>
+  :root{--ink:#1a2332;--mut:#5a6a82;--line:#d7dee9;--bg:#f6f8fb;--card:#fff;--acc:#2050a0;--warn:#8a5a00;--bad:#a02020;--ok:#1e6b34}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  main{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:28px;line-height:1.25;margin:0 0 6px}
+  h2{font-size:21px;margin:36px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+  h3{font-size:17px;margin:22px 0 6px}
+  p,li{max-width:75ch}
+  .sub{color:var(--mut);margin:0 0 4px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 20px;margin:14px 0}
+  .callout{border-left:4px solid var(--acc);background:#eef3fb;padding:12px 16px;margin:14px 0;border-radius:0 6px 6px 0}
+  .callout.warn{border-color:var(--warn);background:#fdf6e3}
+  table{border-collapse:collapse;width:100%;margin:12px 0;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;font-size:14.5px}
+  th{background:#eef2f8}
+  code{background:#eef2f8;padding:1px 5px;border-radius:4px;font-size:.92em}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;background:#e3ebf8;color:var(--acc);margin-right:4px}
+  .small{font-size:13.5px;color:var(--mut)}
+  ul{margin:6px 0 10px}
+  blockquote{margin:12px 0;padding:10px 16px;border-left:4px solid var(--ok);background:#eef7f0;border-radius:0 6px 6px 0}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Plan Amendments — Validated Finding Fixes F1–F5, N1–N4</h1>
+<p class="sub">Amendment record for the execution breakdown (PR #1) and execution plan v2 · Adopted by Pratik, 2026-12-08 · Status: <strong>adopted</strong></p>
+<p class="sub">Sources: Codex review findings F1–F5 on PRs #1/#2, each validated red-first against the plan text (5 × VALID); the self-reference census (<code>census_self_reference.py</code>), which mechanically confirmed F2/F3/F5 and found four further cycles of the same classes, N1–N4. No fix in this record was applied before its finding validated.</p>
+
+<h2>1 · The uniform entry-gate disposition (standing rule)</h2>
+<div class="callout">
+<strong>Entry gates may cite only prior-release artifacts or adopted documents. A release's own verification tasks are its EXIT criteria, not its entry conditions.</strong>
+</div>
+<p>The census showed the §9.3 entry-gate table systematically naming each release's <em>own</em> verification tasks as entry conditions — F3 (R0), N1 (R1), N2 (R2), N3 (R4) are one class defect, not four typos. The owner adopted the class-level disposition above rather than four site fixes. The rule is written into the breakdown §9.3 as a standing rule and cross-referenced from execution plan v2 §6. One bootstrap mechanic accompanies it: the CAP-0 tasks TASK-0001–TASK-0008 — which build the apparatus the R0 gate presupposes — execute exempt from the R0 entry gate, and SUB-0008.2 (pre-registration of every R0/R1 eval as "planned") gates everything after them.</p>
+
+<h2>2 · F1 — architecture v1.2 §09 delta (revocation anchor)</h2>
+<p>F1 [P1] is a spec defect, not a plan typo: v1.1 §09 honoured a revoked key's signatures for receipts "verifiably created before" the revocation timestamp but never defined the mechanism, and the plan's only operationalization (SUB-0027.2) compared against the receipt's own signer-asserted signed time — asserted by the very key whose compromise is the scenario. The plan-side fix is landed (SUB-0027.2 rewritten; TASK-0027 gains the fixture <em>backdated receipt with no pre-revocation anchor → rejected</em>). The following text is the adopted §09 delta, verbatim-ready for architecture v1.2:</p>
+<blockquote>
+<p><strong>§09 (v1.2) — "Verifiably created" defined.</strong> A receipt is <em>verifiably created before</em> a revocation timestamp if and only if the receipt's digest is anchored in the Canonical Event Ledger or in the evidence-store ingest record, and that anchor record's <code>received_at</code> precedes the revocation timestamp. A timestamp asserted by the signing key itself (the receipt's signed time) is never sufficient evidence of creation time: a compromised key can backdate. An external timestamp authority (e.g. an RFC 3161 TSA) countersignature over the receipt digest, issued before the revocation timestamp, is an acceptable alternative anchor. Verification that cannot consult an anchor treats the receipt as post-revocation for a revoked key: rejected, never INDETERMINATE-by-default.</p>
+</blockquote>
+
+<h2>3 · Self-reference census — before / after (standing check)</h2>
+<p><code>census_self_reference.py</code> parses both plan documents, extracts every Depends-on / Precedes / entry-condition statement, builds the ordering graph three ways (declared; declared + entry gates; combined, adding subtask consumption edges), and reports strongly connected components. It is the standing check for this defect class: <strong>it re-runs at every plan amendment</strong>, and a clean census — no SCC of size &gt; 1, no self-loop in any of the three graphs, no entry gate requiring the output of a task inside the release it gates — is a precondition for calling an amended plan consistent.</p>
+<table>
+<tr><th style="width:22%"></th><th>Before (2026-12-08, pre-fix)</th><th>After (this amendment)</th></tr>
+<tr><td><strong>Statements enumerated</strong></td><td>213 (151 depends-on, 34 precedes, 1 precedes-universal, 5 entry-condition, 22 implicit)</td><td>280 (151 depends-on, 104 precedes — TASK-0097's scoped range fully expanded, 25 implicit, 0 entry-condition output-requirements)</td></tr>
+<tr><td><strong>Declared graph</strong></td><td>SCC {TASK-0001, 0002, 0008, 0079, 0097} (F5) + 1 universal-precedes conflict (TASK-0097 vs TASK-0008)</td><td><strong>0 cycles</strong>, 0 conflicts</td></tr>
+<tr><td><strong>Declared + entry gates</strong></td><td>4 SCCs: GATE-R0 set (F3+F5), GATE-R1 {0031, 0032} (N1), GATE-R2 {0046, 0082} (N2), GATE-R4 {0064} (N3)</td><td><strong>0 cycles</strong>; all six entry gates cite zero same-release task outputs</td></tr>
+<tr><td><strong>Combined graph</strong></td><td>7 SCCs, additionally {TASK-0017, 0018} (F2) and {TASK-0020, 0021, 0022} (N4)</td><td><strong>0 cycles</strong></td></tr>
+</table>
+<p class="small">Modelling notes. (i) Three subtask texts were rephrased so the machine check reads the flow direction the census had already determined by hand — SUB-0031.1 (digest flows TASK-0031 → TASK-0033), SUB-0033.3 (record flows TASK-0033 → TASK-0045), SUB-0059.3 (output flows TASK-0059 → TASK-0063). No semantics changed; each now states its consumer explicitly ("consumed by"). (ii) N4 is modelled the same way: the bundle digest is produced by TASK-0020 and consumed by TASK-0022, while the explicit subtask-level dependency (SUB-0020.3's receipt-side verification waits on TASK-0022) is stated in TASK-0020's definition of done, where the census does not mistake it for an artifact-flow edge.</p>
+
+<h2>4 · Disposition table</h2>
+<table>
+<tr><th style="width:6%">ID</th><th style="width:34%">Finding</th><th>Disposition &amp; where fixed</th></tr>
+<tr><td><strong>F1</strong></td><td>[P1] Revocation check rested on signer-asserted time; backdated receipts from a compromised key verify. Spec-level (§09 undefined).</td><td>Anchor definition adopted (§2 above, for v1.2 §09). Plan-side: SUB-0027.2 rewritten to the ledger/ingest <code>received_at</code> anchor; TASK-0027 eval gains the no-anchor backdated-receipt fixture. <em>Breakdown, PR #1 branch.</em></td></tr>
+<tr><td><strong>F2</strong></td><td>[P2] TASK-0017 ↔ TASK-0018 dependency cycle (SUB-0017.3 consumes the high-water store; TASK-0018 depended on TASK-0017).</td><td>TASK-0018 Depends-on → TASK-0016 (it needs the snapshot version contract, not completed assembly); TASK-0017 states "SUB-0017.3 additionally depends on TASK-0018" explicitly. <em>Breakdown, PR #1 branch.</em></td></tr>
+<tr><td><strong>F3</strong></td><td>[P2] R0 entry gate required TASK-0008's pre-registration output; TASK-0008 is an R0 task.</td><td>Subsumed by the uniform rule (§1): R0 entry gate is now "architecture v1.1 adopted; this plan approved"; CAP-0 TASK-0001–TASK-0008 named the bootstrap set in §9.3, exempt from the gate, with SUB-0008.2 gating everything after them. <em>Breakdown, PR #1 branch.</em></td></tr>
+<tr><td><strong>F4</strong></td><td>[P2] v2's story-anchor gate made the 7 INTERNAL features unexecutable (no story exists by design); v2 never imported the stories doc's exemption.</td><td>P-SPEC gains the INTERNAL exception (CAP → FEAT → TASK; task-level fixtures stand in for story criteria), mirrored in §4 step 1 and TASK-0097's acceptance criteria. <em>Execution plan v2, amendments PR.</em></td></tr>
+<tr><td><strong>F5</strong></td><td>[P2] TASK-0097 "precedes every implementation task" while depending on TASK-0079 and TASK-0008 — a cycle through its own prerequisites.</td><td>"Precedes" scoped to TASK-0009–0078; the bootstrap set (TASK-0079, TASK-0080, CAP-0 TASK-0001–TASK-0008) executes under the bootstrap protocol (§6 of v2: eval-first + TDD in full, controller-run receipts, pillar templates applied retroactively at TASK-0097 completion, gaps filed as defects). <em>Execution plan v2, amendments PR.</em></td></tr>
+<tr><td><strong>N1</strong></td><td>[census] R1 entry gate required TASK-0031/0032 evidence; both are R1 tasks.</td><td>Uniform rule: the evidence requirement moved to the R1 <b>exit</b> gate. <em>Breakdown §9.3, PR #1 branch.</em></td></tr>
+<tr><td><strong>N2</strong></td><td>[census] R2 entry gate required TASK-0046 evidence (an R2 task), interlocked with v2 TASK-0082's "Precedes: TASK-0046" in a cross-document loop.</td><td>TASK-0046 evidence moved to the R2 <b>exit</b> gate (DefectDojo fallback decision with it). TASK-0082's precedes restated under the new classification — it still precedes TASK-0046, whose evidence is now an exit criterion, so no loop remains; v2 §6 cross-references the rule. <em>Breakdown §9.3 + execution plan v2, both PRs.</em></td></tr>
+<tr><td><strong>N3</strong></td><td>[census] R4 entry gate required TASK-0064 evidence (an R4 task); the "or MCP surface not enabled" escape satisfied the gate only by ending the release.</td><td>TASK-0064 evidence moved to the R4 <b>exit</b> gate; the escape now reads as an R4 closing outcome ("R4 closes with the MCP surface disabled"), not an entry precondition. <em>Breakdown §9.3, PR #1 branch.</em></td></tr>
+<tr><td><strong>N4</strong></td><td>[census] SUB-0020.3 silently forward-consumed TASK-0022's receipt artifact, two declared steps downstream (F2 class).</td><td>F2-style, made explicit: SUB-0020.3 restated (digest emitted by TASK-0020, consumed by TASK-0022, which records it verbatim); the subtask-level dependency is stated in TASK-0020's definition of done — SUB-0020.3's receipt-side verification completes only after TASK-0022 lands, and TASK-0020 completes when its remaining subtasks complete. No silent forward reference remains. <em>Breakdown, PR #1 branch.</em></td></tr>
+</table>
+
+<h2>5 · What this amendment does not change</h2>
+<ul>
+<li>No task's scope, size, fixtures, or release assignment changes; only ordering statements, gate placement, and the two anchor texts (SUB-0027.2, §09 delta) move.</li>
+<li>PR #1 and this amendments PR remain unmerged and unarmed — merging is the owner's per-PR tap. No review-thread replies are posted by this amendment; the PRs carry the evidence.</li>
+<li>Amendment A1 (NeuroStrata runtime memory backend) is unaffected and ships in the same amendments PR as its own document.</li>
+</ul>
+
+</main>
+</body>
+</html>
