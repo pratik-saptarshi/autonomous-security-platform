@@ -502,3 +502,7 @@ FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.868s
 FAIL
 ```
+
+### Fix round (PR #8): GREEN
+Fix: verify now runs `checkTree` first. Every fixed directory it reads or walks (`skills`, `skills/aep`, `lib`, `index`, `NOTICES`, `.claude`, `.claude/skills`, the master directory) must be a real directory by `Lstat`, and every fixed file (MANIFEST.json, routing.tsv, licenses.tsv, SOURCES.md, index/*.md, the two NOTICES files, master SKILL.md) a regular file; failures read `<path>: not a real directory ...` or `<path>: not a regular file ...`, and nothing beneath a failed entry is read (`readSafe`/`underBad`). Build refuses to write MANIFEST.json or SOURCES.md over an existing symlink/non-regular entry (checked before anything is removed or written) and refuses a symlinked licenses.tsv. Other instances found and fixed: all of the above, including a symlinked master directory and master SKILL.md. Not changed: the user-supplied `-src`, `-routing` and `-out` roots and the `verify -root` path itself may be symlinks (they are operator input; `-src` is already resolved and confined), and the lib walk's own handling of nested symlinks is unchanged.
+Gates: `go run ./cmd/skillindex verify` ok; `go vet ./...` clean; `gofmt -l .` empty; `go test -count=1 -race ./internal/...` ok; a clean build from the AEP checkout into a scratch copy is byte-identical to the committed `skills/aep` (`diff -r` empty). Mutation: checkTree off fails 19 tests; build pre-check off fails 3.

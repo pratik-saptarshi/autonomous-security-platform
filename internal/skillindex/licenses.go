@@ -56,7 +56,11 @@ func ParseLicenseOverrides(data []byte) ([]OverrideRow, error) {
 
 // readOverrides reads dir/licenses.tsv; a missing file means no overrides.
 func readOverrides(dir string) (map[string]OverrideRow, error) {
-	b, err := os.ReadFile(filepath.Join(dir, LicensesFile))
+	p := filepath.Join(dir, LicensesFile)
+	if fi, err := os.Lstat(p); err == nil && !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file (symlink or special); refusing to read it", LicensesFile)
+	}
+	b, err := os.ReadFile(p)
 	if os.IsNotExist(err) {
 		return map[string]OverrideRow{}, nil
 	}

@@ -3,9 +3,11 @@ package skillindex
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,6 +17,7 @@ import (
 type verifier struct {
 	root, aep string
 	fails     map[string]bool
+	bad       map[string]bool // root-relative paths that are not what they must be
 }
 
 func (v *verifier) fail(format string, a ...any) { v.fails[fmt.Sprintf(format, a...)] = true }
@@ -23,7 +26,8 @@ func (v *verifier) fail(format string, a ...any) { v.fails[fmt.Sprintf(format, a
 // root/skills/aep, master at root/.claude/skills). It is offline, never reads
 // the AEP source, and returns every failure, sorted and de-duplicated.
 func Verify(root string) []string {
-	v := &verifier{root: root, aep: filepath.Join(root, "skills", "aep"), fails: map[string]bool{}}
+	v := &verifier{root: root, aep: filepath.Join(root, "skills", "aep"), fails: map[string]bool{}, bad: map[string]bool{}}
+	v.checkTree()
 	m := v.loadManifest()
 	routes := v.loadRouting()
 	rmap := map[string]RouteEntry{}
@@ -52,7 +56,7 @@ func Verify(root string) []string {
 }
 
 func (v *verifier) loadManifest() *Manifest {
-	b, err := os.ReadFile(filepath.Join(v.aep, "MANIFEST.json"))
+	b, err := v.readSafe("skills/aep/MANIFEST.json")
 	if err != nil {
 		if os.IsNotExist(err) {
 			v.fail("MANIFEST.json: missing")
@@ -76,7 +80,7 @@ func (v *verifier) loadManifest() *Manifest {
 }
 
 func (v *verifier) loadRouting() []RouteEntry {
-	b, err := os.ReadFile(filepath.Join(v.aep, "routing.tsv"))
+	b, err := v.readSafe("skills/aep/routing.tsv")
 	if err != nil {
 		v.fail("routing.tsv: missing or unreadable")
 		return nil
@@ -184,6 +188,9 @@ func (v *verifier) checkLib(m *Manifest, rmap map[string]RouteEntry) {
 		}
 	}
 	lib := filepath.Join(v.aep, "lib")
+	if v.underBad("skills/aep/lib") {
+		return
+	}
 	// manifest entries must have their files on disk
 	for key, set := range expected {
 		for inner := range set {
@@ -283,7 +290,7 @@ func (v *verifier) checkIndexes(m *Manifest, rmap map[string]RouteEntry) {
 	for _, ph := range Phases {
 		name := "index/" + ph + ".md"
 		known[ph+".md"] = true
-		b, err := os.ReadFile(filepath.Join(v.aep, "index", ph+".md"))
+		b, err := v.readSafe("skills/aep/index/" + ph + ".md")
 		if err != nil {
 			v.fail("%s: missing", name)
 			continue
@@ -307,7 +314,7 @@ func (v *verifier) checkIndexes(m *Manifest, rmap map[string]RouteEntry) {
 			v.fail("%s: differs from regenerated", name)
 		}
 	}
-	if ents, err := os.ReadDir(filepath.Join(v.aep, "index")); err == nil {
+	if ents, err := os.ReadDir(filepath.Join(v.aep, "index")); err == nil && !v.underBad("skills/aep/index") {
 		for _, e := range ents {
 			if !known[e.Name()] {
 				v.fail("index/%s: unexpected file", e.Name())
@@ -317,6 +324,9 @@ func (v *verifier) checkIndexes(m *Manifest, rmap map[string]RouteEntry) {
 }
 
 func (v *verifier) checkClaudeSkills() {
+	if v.underBad(".claude/skills") {
+		return
+	}
 	ents, err := os.ReadDir(filepath.Join(v.root, ".claude", "skills"))
 	if err != nil {
 		return // reported by the master check
@@ -346,13 +356,7 @@ func mentionsID(text, id string) bool {
 }
 
 func (v *verifier) checkMaster(m *Manifest) {
-	p := filepath.Join(v.root, ".claude", "skills", MasterName, "SKILL.md")
-	fi, err := os.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
-		v.fail("master SKILL.md: missing")
-		return
-	}
-	b, err := os.ReadFile(p)
+	b, err := v.readSafe(".claude/skills/" + MasterName + "/SKILL.md")
 	if err != nil {
 		v.fail("master SKILL.md: missing")
 		return
@@ -483,9 +487,8 @@ func (v *verifier) checkRecompute(m *Manifest) {
 	var tot Totals
 	for _, s := range m.Skills {
 		if validID(s.ID) {
-			p := filepath.Join(v.aep, "lib", s.ID, "SKILL.md")
-			if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
-				if b, err := os.ReadFile(p); err == nil {
+			{
+				if b, err := v.readSafe("skills/aep/lib/" + s.ID + "/SKILL.md"); err == nil {
 					est := estTokens(len(b))
 					if s.Bytes != len(b) {
 						v.fail("manifest: skill %s: bytes %d != actual %d", s.ID, s.Bytes, len(b))
@@ -531,7 +534,7 @@ func (v *verifier) checkRecompute(m *Manifest) {
 // ids, licence cells (with the unverified marker), the pin and the footnote
 // are checked.
 func (v *verifier) checkSources(m *Manifest) {
-	b, err := os.ReadFile(filepath.Join(v.aep, "SOURCES.md"))
+	b, err := v.readSafe("skills/aep/SOURCES.md")
 	if err != nil {
 		v.fail("SOURCES.md: missing")
 		return
@@ -583,15 +586,13 @@ func (v *verifier) checkNotices(m *Manifest) {
 		mit = mit || s.License == "MIT"
 	}
 	if apache {
-		p := filepath.Join(v.aep, "NOTICES", "apache-2.0.LICENSE")
-		fi, err := os.Lstat(p)
+		b, err := v.readSafe("skills/aep/NOTICES/apache-2.0.LICENSE")
 		switch {
-		case err != nil || !fi.Mode().IsRegular():
+		case err != nil:
 			v.fail("NOTICES/apache-2.0.LICENSE: missing")
-		case fi.Size() == 0:
+		case len(b) == 0:
 			v.fail("NOTICES/apache-2.0.LICENSE: empty")
 		default:
-			b, _ := os.ReadFile(p)
 			for _, need := range []string{"Apache License", "Version 2.0"} {
 				if !strings.Contains(string(b), need) {
 					v.fail("NOTICES/apache-2.0.LICENSE: does not contain %q", need)
@@ -600,7 +601,7 @@ func (v *verifier) checkNotices(m *Manifest) {
 		}
 	}
 	if mit {
-		if fi, err := os.Lstat(filepath.Join(v.aep, "NOTICES", "README.md")); err != nil || !fi.Mode().IsRegular() {
+		if _, err := v.readSafe("skills/aep/NOTICES/README.md"); err != nil {
 			v.fail("NOTICES/README.md: missing")
 		}
 	}
@@ -608,6 +609,9 @@ func (v *verifier) checkNotices(m *Manifest) {
 
 // checkMasterDir requires the master directory to hold exactly SKILL.md.
 func (v *verifier) checkMasterDir() {
+	if v.underBad(".claude/skills/" + MasterName) {
+		return
+	}
 	dir := filepath.Join(v.root, ".claude", "skills", MasterName)
 	ents, err := os.ReadDir(dir)
 	if err != nil {
@@ -621,5 +625,72 @@ func (v *verifier) checkMasterDir() {
 			continue // missing/not regular is reported by the master check
 		}
 		v.fail("master SKILL.md: unexpected entry %q in the master directory", e.Name())
+	}
+}
+
+var errUnsafePath = errors.New("path is not a plain file under plain directories")
+
+// underBad reports whether rel, or any ancestor of it, failed checkTree.
+func (v *verifier) underBad(rel string) bool {
+	for p := rel; p != "." && p != "" && p != "/"; p = path.Dir(p) {
+		if v.bad[p] {
+			return true
+		}
+	}
+	return false
+}
+
+// readSafe reads a root-relative file only if no ancestor failed the tree
+// check and the file itself is a regular file (Lstat, never following links).
+func (v *verifier) readSafe(rel string) ([]byte, error) {
+	if v.underBad(rel) {
+		return nil, errUnsafePath
+	}
+	p := filepath.Join(v.root, filepath.FromSlash(rel))
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, errUnsafePath
+	}
+	return os.ReadFile(p)
+}
+
+// checkTree enforces that every fixed directory verify reads or walks is a
+// real directory and every fixed file is a regular file, judged by Lstat, so
+// a symlink can never stand in for a checked tree. Failed entries are
+// recorded in v.bad and nothing beneath them is read.
+func (v *verifier) checkTree() {
+	master := ".claude/skills/" + MasterName
+	dirs := []string{"skills", "skills/aep", "skills/aep/lib", "skills/aep/index", "skills/aep/NOTICES",
+		".claude", ".claude/skills", master}
+	files := []string{"skills/aep/MANIFEST.json", "skills/aep/routing.tsv", "skills/aep/licenses.tsv",
+		"skills/aep/SOURCES.md", "skills/aep/NOTICES/apache-2.0.LICENSE", "skills/aep/NOTICES/README.md",
+		master + "/SKILL.md"}
+	for _, ph := range Phases {
+		files = append(files, "skills/aep/index/"+ph+".md")
+	}
+	check := func(rel string, wantDir bool) {
+		if v.underBad(rel) {
+			return
+		}
+		fi, err := os.Lstat(filepath.Join(v.root, filepath.FromSlash(rel)))
+		if err != nil {
+			return // absence is reported by the check that needs the entry
+		}
+		if wantDir && !fi.IsDir() {
+			v.bad[rel] = true
+			v.fail("%s: not a real directory (symlink or not a directory)", rel)
+		} else if !wantDir && !fi.Mode().IsRegular() {
+			v.bad[rel] = true
+			v.fail("%s: not a regular file (symlink or special)", rel)
+		}
+	}
+	for _, d := range dirs {
+		check(d, true)
+	}
+	for _, f := range files {
+		check(f, false)
 	}
 }

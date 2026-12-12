@@ -155,6 +155,11 @@ func Build(o BuildOptions) error {
 	}
 	sources := renderSources(m, table)
 
+	for _, name := range []string{"MANIFEST.json", "SOURCES.md"} {
+		if fi, err := os.Lstat(filepath.Join(o.Out, name)); err == nil && !fi.Mode().IsRegular() {
+			return fmt.Errorf("refusing to write %s: existing entry is a symlink or not a regular file", name)
+		}
+	}
 	// All checks passed: write.
 	for _, d := range []string{"lib", "index"} {
 		if err := os.RemoveAll(filepath.Join(o.Out, d)); err != nil {
