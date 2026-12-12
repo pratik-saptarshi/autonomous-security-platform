@@ -28,12 +28,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -109,8 +111,14 @@ func ParseIndex(data []byte) (*Index, error) {
 	if len(data) > MaxIndexBytes {
 		return nil, fmt.Errorf("index: too large (%d bytes, max %d)", len(data), MaxIndexBytes)
 	}
+	if !utf8.Valid(data) {
+		return nil, errors.New("index: document is not valid UTF-8")
+	}
 	if err := rejectDuplicateKeys(data); err != nil {
 		return nil, fmt.Errorf("index: %w", err)
+	}
+	if err := rejectUnknownKeysCaseSensitive(data); err != nil {
+		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -125,6 +133,74 @@ func ParseIndex(data []byte) (*Index, error) {
 		return nil, err
 	}
 	return &idx, nil
+}
+
+var (
+	indexKeys = map[string]bool{"schema_version": true, "entries": true}
+	entryKeys = map[string]bool{"task": true, "path": true, "runner": true, "asserts": true,
+		"release": true, "status": true, "files": true, "fixtures": true}
+)
+
+// rejectUnknownKeysCaseSensitive closes the gap left by encoding/json, which
+// matches keys case-insensitively: "TASK" next to "task" would otherwise
+// decode silently. Structural errors are left to the typed decode.
+func rejectUnknownKeysCaseSensitive(data []byte) error {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return nil
+	}
+	for k := range top {
+		if !indexKeys[k] {
+			return fmt.Errorf("index: unknown field %q (keys are case-sensitive)", k)
+		}
+	}
+	var entries []map[string]json.RawMessage
+	if json.Unmarshal(top["entries"], &entries) != nil {
+		return nil
+	}
+	for _, e := range entries {
+		for k := range e {
+			if !entryKeys[k] {
+				return fmt.Errorf("index: unknown field %q (keys are case-sensitive)", k)
+			}
+		}
+	}
+	return nil
+}
+
+func badText(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
+			return true
+		}
+	}
+	return false
+}
+
+// lstatUnder Lstats rel (slash-separated, already validated) below root one
+// component at a time. A symlink or non-directory in any parent position is
+// an error; the final component is returned as is (callers check its mode).
+func lstatUnder(root, rel string) (fs.FileInfo, error) {
+	parts := strings.Split(rel, "/")
+	cur := root
+	var fi fs.FileInfo
+	for i, part := range parts {
+		cur = filepath.Join(cur, part)
+		var err error
+		if fi, err = os.Lstat(cur); err != nil {
+			return nil, err
+		}
+		if i == len(parts)-1 {
+			break
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("path component %q is a symlink", strings.Join(parts[:i+1], "/"))
+		}
+		if !fi.IsDir() {
+			return nil, fmt.Errorf("path component %q is not a directory", strings.Join(parts[:i+1], "/"))
+		}
+	}
+	return fi, nil
 }
 
 func validRepoRel(p string) bool {
@@ -154,6 +230,9 @@ func (idx *Index) validate() error {
 		}
 		if strings.TrimSpace(e.Asserts) == "" {
 			return fmt.Errorf("index: %s: empty asserts", e.Path)
+		}
+		if badText(e.Runner) || badText(e.Asserts) {
+			return fmt.Errorf("index: %s: runner or asserts contains a control character or U+FFFD", e.Path)
 		}
 		if !releaseRe.MatchString(e.Release) {
 			return fmt.Errorf("index: %s: invalid release %q", e.Path, e.Release)
@@ -200,10 +279,12 @@ func CheckIndex(root string, idx *Index, m *Manifest) []error {
 			continue
 		}
 		for _, f := range e.Files {
-			fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(f)))
+			fi, err := lstatUnder(root, f)
 			switch {
-			case err != nil:
+			case errors.Is(err, os.ErrNotExist):
 				addf("%s: %s: file of %s eval %s is missing on disk", f, e.Path, e.Status, e.Task)
+			case err != nil:
+				addf("%s: %s: %v", f, e.Path, err)
 			case !fi.Mode().IsRegular():
 				addf("%s: %s: not a regular file", f, e.Path)
 			}
@@ -212,32 +293,18 @@ func CheckIndex(root string, idx *Index, m *Manifest) []error {
 
 	// Filesystem -> index: every eval dir is registered; nothing stray.
 	evalDir := filepath.Join(root, "eval")
-	if tops, err := os.ReadDir(evalDir); err == nil {
-		for _, top := range tops {
-			rel := "eval/" + top.Name()
-			if !top.IsDir() {
-				if rel != IndexFile {
-					addf("%s: unexpected file under eval/", rel)
-				}
-				continue
-			}
-			subs, err := os.ReadDir(filepath.Join(evalDir, top.Name()))
-			if err != nil {
-				addf("%s: %v", rel, err)
-				continue
-			}
-			for _, s := range subs {
-				srel := rel + "/" + s.Name()
-				switch {
-				case !s.IsDir():
-					addf("%s: unexpected file (eval fixtures are directories eval/<area>/<name>)", srel)
-				case !registered[srel]:
-					addf("%s: eval fixture directory has no index entry", srel)
-				}
-			}
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		addf("eval: %v", err)
+	evalInfo, evalErr := os.Lstat(evalDir)
+	switch {
+	case evalErr != nil && !errors.Is(evalErr, os.ErrNotExist):
+		addf("eval: %v", evalErr)
+	case evalErr != nil:
+		// no eval/ directory: nothing to scan
+	case evalInfo.Mode()&os.ModeSymlink != 0:
+		addf("eval: is a symlink; the eval directory must be a real directory")
+	case !evalInfo.IsDir():
+		addf("eval: not a directory")
+	default:
+		scanEvalDir(evalDir, registered, addf)
 	}
 
 	// Manifest <-> index.
@@ -263,4 +330,37 @@ func CheckIndex(root string, idx *Index, m *Manifest) []error {
 		addf("index references unknown manifest fixture %q", id)
 	}
 	return problems
+}
+
+// scanEvalDir reports unregistered eval directories and stray entries under a
+// verified real eval/ directory. DirEntry types are Lstat-based, so a symlink
+// at eval/<area> or eval/<area>/<name> is never treated as a directory.
+func scanEvalDir(evalDir string, registered map[string]bool, addf func(string, ...any)) {
+	if tops, err := os.ReadDir(evalDir); err == nil {
+		for _, top := range tops {
+			rel := "eval/" + top.Name()
+			if !top.IsDir() {
+				if rel != IndexFile || !top.Type().IsRegular() {
+					addf("%s: unexpected file under eval/ (the index must be a regular file)", rel)
+				}
+				continue
+			}
+			subs, err := os.ReadDir(filepath.Join(evalDir, top.Name()))
+			if err != nil {
+				addf("%s: %v", rel, err)
+				continue
+			}
+			for _, s := range subs {
+				srel := rel + "/" + s.Name()
+				switch {
+				case !s.IsDir():
+					addf("%s: unexpected file (eval fixtures are directories eval/<area>/<name>)", srel)
+				case !registered[srel]:
+					addf("%s: eval fixture directory has no index entry", srel)
+				}
+			}
+		}
+	} else {
+		addf("eval: %v", err)
+	}
 }

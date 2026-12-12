@@ -45,7 +45,7 @@
       "task": "TASK-0003",
       "path": "eval/harness/golden-selftest",
       "runner": "go test ./internal/goldentest -run TestSelf",
-      "asserts": "Harness passes on identical output, fails with a diff on a one-field change, refuses update mode under CI env; byte-exact mode passes on identical bytes and fai",
+      "asserts": "Harness passes on identical output, fails with a diff on a one-field change, refuses update mode under CI env; byte-exact mode passes on identical bytes and fails on a one-byte difference canonicalization would hide (reordered keys in a serialization golden; a timestamp differing from the fixture-supplied value)",
       "release": "R0",
       "status": "passing",
       "files": [
@@ -56,7 +56,7 @@
       "task": "TASK-0004",
       "path": "eval/harness/rust-golden-selftest",
       "runner": "cargo test -p asp-parsers golden_selftest",
-      "asserts": "Rust harness, fed the recorded seed SARIF normalized-output bytes, passes against the pinned golden and fails on the tampered copy — a recorded-bytes replay onl",
+      "asserts": "Rust harness, fed the recorded seed SARIF normalized-output bytes, passes against the pinned golden and fails on the tampered copy — a recorded-bytes replay only; the live parse of the seed SARIF fixture is asserted downstream in TASK-0011 (SUB-0011.2), not in this task's completion gate",
       "release": "R0",
       "status": "planned"
     },
@@ -109,7 +109,7 @@
       "task": "TASK-0010",
       "path": "eval/contracts/roundtrip",
       "runner": "go test ./internal/contracts -run TestRoundTrip",
-      "asserts": "Every golden record round-trips byte-identically, and its canonical serialization equals the golden bytes under the harness's byte-exact mode (TASK-0003) — roun",
+      "asserts": "Every golden record round-trips byte-identically, and its canonical serialization equals the golden bytes under the harness's byte-exact mode (TASK-0003) — round-trip identity alone does not discharge this, since a serializer emitting fields in a non-canonical order round-trips its own output while producing different bytes; a fixture record with a disposition field set by a producer is rejected",
       "release": "R0",
       "status": "planned"
     },
@@ -165,7 +165,7 @@
       "task": "TASK-0015",
       "path": "eval/cli/exit-code-contract",
       "runner": "go test ./cmd/asp -run TestExitCodes",
-      "asserts": "Recorded fixture outcomes, replayed through the skeleton's fixture evaluator, produce exactly the five outcomes with their codes; a sixth outcome is unrepresent",
+      "asserts": "Recorded fixture outcomes, replayed through the skeleton's fixture evaluator, produce exactly the five outcomes with their codes; a sixth outcome is unrepresentable (compile/fixture asserted). The fixture evaluator replays recorded outcomes only — a real evaluation producing those outcomes end-to-end is asserted in TASK-0022 (the end-to-end assert deferred from this task), not in this task's completion gate",
       "release": "R0",
       "status": "planned"
     },
@@ -173,7 +173,7 @@
       "task": "TASK-0016",
       "path": "eval/kernel/ingest-fixtures",
       "runner": "go test ./internal/kernel -run TestIngest",
-      "asserts": "Valid set normalizes fully; one malformed artifact → its class marked failed in coverage data, others still normalize; parser-crash fixture → contract error pat",
+      "asserts": "Valid set normalizes fully; one malformed artifact → its class marked failed in coverage data, others still normalize; parser-crash fixture → contract error path",
       "release": "R0",
       "status": "planned"
     },
@@ -181,7 +181,7 @@
       "task": "TASK-0017",
       "path": "eval/kernel/freshness-fixtures",
       "runner": "go test ./internal/kernel -run TestFreshness",
-      "asserts": "Stale-snapshot (>4h) → INDETERMINATE; stale-revocation (>15m) → INDETERMINATE; future-dated (+6m) input → INDETERMINATE; rolled-back version → rejected — each a",
+      "asserts": "Stale-snapshot (>4h) → INDETERMINATE; stale-revocation (>15m) → INDETERMINATE; future-dated (+6m) input → INDETERMINATE; rolled-back version → rejected — each asserted separately",
       "release": "R0",
       "status": "planned"
     },
@@ -213,7 +213,7 @@
       "task": "TASK-0021",
       "path": "eval/gate/policy-golden-suite",
       "runner": "go test ./internal/gate -run TestPolicyGoldens",
-      "asserts": "Golden suite incl. floor-bypass attempts: scanner-local suppression does NOT clear the floor; signed sole-writer disposition DOES and the decision output carrie",
+      "asserts": "Golden suite incl. floor-bypass attempts: scanner-local suppression does NOT clear the floor; signed sole-writer disposition DOES and the decision output carries the disposition's identity (its naming on the receipt is asserted by TASK-0022's receipt fixtures — not a completion condition of this task); stale/missing inputs → INDETERMINATE — all asserted",
       "release": "R0",
       "status": "planned"
     },
@@ -221,7 +221,7 @@
       "task": "TASK-0022",
       "path": "eval/kernel/receipt-fixtures",
       "runner": "go test ./internal/kernel -run TestReceipt",
-      "asserts": "Determinism fixture: identical inputs → identical receipt bytes across two runs/machines; receipt goldens are compared byte-exactly (TASK-0003's byte-exact mode",
+      "asserts": "Determinism fixture: identical inputs → identical receipt bytes across two runs/machines; receipt goldens are compared byte-exactly (TASK-0003's byte-exact mode) — a receipt whose evaluation time or field order differs from the golden fails, even where the canonicalized forms would match; ages printed match the freshness fixtures' inputs; end-to-end integration: asp evaluate over the golden fixture set, through the real ingest → snapshot → policy path, produces exactly the five outcomes with TASK-0015's exit codes (the end-to-end assert deferred from TASK-0015, whose skeleton replays recorded outcomes only); receipt-side asserts homed here (N10): the receipt renders the snapshot's freshness reasons as distinct reason codes, never collapsed to a generic 'stale', and renders any bundle-age warning carried by the decision as a receipt field",
       "release": "R0",
       "status": "planned"
     },
@@ -237,7 +237,7 @@
       "task": "TASK-0024",
       "path": "eval/gate/bundle-age-fixtures",
       "runner": "go test ./internal/gate -run TestBundleAge",
-      "asserts": "91-day bundle → ALLOW with the bundle-age warning carried in the decision output (the receipt-field rendering is asserted in TASK-0022's receipt fixtures — not",
+      "asserts": "91-day bundle → ALLOW with the bundle-age warning carried in the decision output (the receipt-field rendering is asserted in TASK-0022's receipt fixtures — not a completion condition of this task); 181-day bundle → INDETERMINATE for evaluation; same 181-day bundle still verifies an old receipt fixture",
       "release": "R0",
       "status": "planned"
     },
@@ -261,7 +261,7 @@
       "task": "TASK-0027",
       "path": "eval/signing/rotation-revocation",
       "runner": "go test ./internal/signing -run TestRotationRevocation",
-      "asserts": "Post-revocation signature rejected; pre-revocation receipt still verifies; backdated receipt with no pre-revocation anchor → rejected; air-gap fixture: stale tr",
+      "asserts": "Post-revocation signature rejected; pre-revocation receipt still verifies; backdated receipt with no pre-revocation anchor → rejected; air-gap fixture: stale trust bundle refused; revoked-key receipt on signed media rejected offline",
       "release": "R0",
       "status": "planned"
     },
@@ -269,7 +269,7 @@
       "task": "TASK-0028",
       "path": "eval/evidence/store-fixtures",
       "runner": "go test ./internal/evidence -run TestStore",
-      "asserts": "Overwrite attempt on an original is refused; one-byte tamper is detected by manifest verification; retention metadata is present and correct on every fixture en",
+      "asserts": "Overwrite attempt on an original is refused; one-byte tamper is detected by manifest verification; retention metadata is present and correct on every fixture entry",
       "release": "R0",
       "status": "planned"
     },
@@ -301,7 +301,7 @@
       "task": "TASK-0032",
       "path": "eval/pilot/v3-identity-webhooks",
       "runner": "docs/verification/v3-identity-webhooks.md + live demonstration record",
-      "asserts": "Demonstration shows a signed webhook verified and a replayed webhook rejected, against the pinned release; or the fallback decision record exists with its limit",
+      "asserts": "Demonstration shows a signed webhook verified and a replayed webhook rejected, against the pinned release; or the fallback decision record exists with its limitation stated",
       "release": "R1",
       "status": "planned"
     },
@@ -317,7 +317,7 @@
       "task": "TASK-0034",
       "path": "eval/adapters/dt-sync-fixtures",
       "runner": "go test ./internal/adapters/dtrack -run TestSync",
-      "asserts": "Checkpoint-resume fixture: kill mid-sync → resume → identical inventory, zero duplicate findings; malformed upstream payload → named contract error, sync halts",
+      "asserts": "Checkpoint-resume fixture: kill mid-sync → resume → identical inventory, zero duplicate findings; malformed upstream payload → named contract error, sync halts visibly",
       "release": "R1",
       "status": "planned"
     },
@@ -341,7 +341,7 @@
       "task": "TASK-0037",
       "path": "eval/pilot/post-release-cve-drill",
       "runner": "go test ./internal/kernel -run TestPostReleaseCVE",
-      "asserts": "Fixture CVE injected against the shipped SBOM identifies the affected release by artifact digest and produces the notification + event record (R1 exit criterion",
+      "asserts": "Fixture CVE injected against the shipped SBOM identifies the affected release by artifact digest and produces the notification + event record (R1 exit criterion 1, implemented as a fixture)",
       "release": "R1",
       "status": "planned"
     },
@@ -373,7 +373,7 @@
       "task": "TASK-0041",
       "path": "eval/github/handoff-fixtures",
       "runner": "go test ./internal/githubsurface -run TestHandoff",
-      "asserts": "Malformed-artifact handoff rejected; valid handoff publishes a verifiable receipt; fixture scan job attempting to reach the signing endpoint is refused (no rout",
+      "asserts": "Malformed-artifact handoff rejected; valid handoff publishes a verifiable receipt; fixture scan job attempting to reach the signing endpoint is refused (no route exists)",
       "release": "R1",
       "status": "planned"
     },
@@ -381,7 +381,7 @@
       "task": "TASK-0042",
       "path": "eval/workers/isolation-fixtures",
       "runner": "cargo test -p asp-worker isolation",
-      "asserts": "Worker attempting network egress or credential-path access fails and the attempt is in its receipt; execution N+1 sees nothing of execution N except via the evi",
+      "asserts": "Worker attempting network egress or credential-path access fails and the attempt is in its receipt; execution N+1 sees nothing of execution N except via the evidence store",
       "release": "R1",
       "status": "planned"
     },
@@ -389,7 +389,7 @@
       "task": "TASK-0043",
       "path": "eval/github/required-check",
       "runner": "go test ./internal/githubsurface -run TestRequiredCheck",
-      "asserts": "Receipt-for-A presented for commit B → check fails; annotations fixture renders exactly the receipt's reason codes; end-to-end fixture: the gate receipt for a c",
+      "asserts": "Receipt-for-A presented for commit B → check fails; annotations fixture renders exactly the receipt's reason codes; end-to-end fixture: the gate receipt for a component-domain decision carries the component snapshot digest and shows the intelligence age on the receipt (receipt-side asserts homed here from SUB-0036.3 and SUB-0038.2 by the N10 fix wave)",
       "release": "R1",
       "status": "planned"
     },
@@ -429,7 +429,7 @@
       "task": "TASK-0048",
       "path": "eval/adapters/secobserve-sync",
       "runner": "go test ./internal/adapters/secobserve -run TestSync",
-      "asserts": "Checkpoint-resume and duplicate-delivery fixtures pass identically to the DT adapter's; a tool-submitted 'disposition' is recorded as evidence and changes no li",
+      "asserts": "Checkpoint-resume and duplicate-delivery fixtures pass identically to the DT adapter's; a tool-submitted 'disposition' is recorded as evidence and changes no lifecycle state",
       "release": "R2",
       "status": "planned"
     },
@@ -445,7 +445,7 @@
       "task": "TASK-0050",
       "path": "eval/producers/secrets-iac",
       "runner": "go test ./internal/kernel -run TestSecretsIaC",
-      "asserts": "Planted-secret fixture is found with the value absent from findings, receipts, and annotations (string-search assertion over all outputs); IaC fixture yields it",
+      "asserts": "Planted-secret fixture is found with the value absent from findings, receipts, and annotations (string-search assertion over all outputs); IaC fixture yields its pinned findings",
       "release": "R2",
       "status": "planned"
     },
@@ -469,7 +469,7 @@
       "task": "TASK-0053",
       "path": "eval/gate/scorecard-track",
       "runner": "go test ./internal/gate -run TestScorecardTrack",
-      "asserts": "Fixture: a repo with failing Scorecard checks and no findings gets ALLOW(findings) + a governance-track failure, independently; schema fixture asserts no Scorec",
+      "asserts": "Fixture: a repo with failing Scorecard checks and no findings gets ALLOW(findings) + a governance-track failure, independently; schema fixture asserts no Scorecard field exists in finding inputs",
       "release": "R2",
       "status": "planned"
     },
@@ -493,7 +493,7 @@
       "task": "TASK-0056",
       "path": "eval/governance/authority-fixtures",
       "runner": "go test ./internal/controlplane -run TestAuthority",
-      "asserts": "Grant without a compensating control is refused; a tool-local suppression presented as an exception is ignored by the gate fixture; a granted exception exists i",
+      "asserts": "Grant without a compensating control is refused; a tool-local suppression presented as an exception is ignored by the gate fixture; a granted exception exists in Authority state with exactly one ledger event and is refused as gate input in any form other than TASK-0061's signed snapshot (the end-to-end grant → snapshot → gate-honoured integration assert lives in TASK-0061, which depends on this task — not in this task's completion gate)",
       "release": "R3",
       "status": "planned"
     },
@@ -517,7 +517,7 @@
       "task": "TASK-0059",
       "path": "eval/governance/emergency-fixtures",
       "runner": "go test ./internal/controlplane -run TestEmergency",
-      "asserts": "Single-step attempt is ineffective; two-step grant takes effect and auto-expires at 72h; emergency exception presented against a signing failure does not clear",
+      "asserts": "Single-step attempt is ineffective; two-step grant takes effect and auto-expires at 72h; emergency exception presented against a signing failure does not clear it; post-hoc review task exists from grant time",
       "release": "R3",
       "status": "planned"
     },
@@ -525,7 +525,7 @@
       "task": "TASK-0060",
       "path": "eval/governance/ledger-replay",
       "runner": "go test ./internal/controlplane -run TestLedgerReplay",
-      "asserts": "Fixture ledger replays to a byte-identical snapshot; a tampered event fails signature verification at replay and names the event; an out-of-order event is rejec",
+      "asserts": "Fixture ledger replays to a byte-identical snapshot; a tampered event fails signature verification at replay and names the event; an out-of-order event is rejected",
       "release": "R3",
       "status": "planned"
     },
@@ -533,7 +533,7 @@
       "task": "TASK-0061",
       "path": "eval/governance/snapshot-feed-fixtures",
       "runner": "go test ./internal/controlplane -run TestSnapshotFeed",
-      "asserts": "Revocation published at T is honoured by a gate run at T+16m using a still-fresh bulk snapshot that contains the exception; a stale feed (>15m) makes the gate I",
+      "asserts": "Revocation published at T is honoured by a gate run at T+16m using a still-fresh bulk snapshot that contains the exception; a stale feed (>15m) makes the gate INDETERMINATE; end-to-end integration: an exception granted by TASK-0056's Authority, published in this snapshot, is honoured by the gate (the integration assert deferred from TASK-0056)",
       "release": "R3",
       "status": "planned"
     },
@@ -541,7 +541,7 @@
       "task": "TASK-0062",
       "path": "eval/governance/review-surface",
       "runner": "go test ./internal/controlplane -run TestReviewSurface",
-      "asserts": "REVIEW → recorded decision → next evaluation honours it and names it on the receipt; expired-decision fixture returns REVIEW; unsigned decision record is reject",
+      "asserts": "REVIEW → recorded decision → next evaluation honours it and names it on the receipt; expired-decision fixture returns REVIEW; unsigned decision record is rejected",
       "release": "R3",
       "status": "planned"
     },
@@ -549,7 +549,7 @@
       "task": "TASK-0063",
       "path": "eval/governance/drift-report",
       "runner": "go test ./internal/controlplane -run TestDriftReport",
-      "asserts": "Report generated from a fixture ledger matches a hand-computed expectation, including the trend series; planted divergence is reported and the domain's gate fix",
+      "asserts": "Report generated from a fixture ledger matches a hand-computed expectation, including the trend series; planted divergence is reported and the domain's gate fixture goes INDETERMINATE",
       "release": "R3",
       "status": "planned"
     },
@@ -565,7 +565,7 @@
       "task": "TASK-0065",
       "path": "eval/agents/scope-fixtures",
       "runner": "go test ./internal/agentsurface -run TestScopes",
-      "asserts": "Attempts to invoke approval/sign/policy-edit operations fail as unknown-operation (not forbidden — nonexistent); every exposed tool's scope is asserted against",
+      "asserts": "Attempts to invoke approval/sign/policy-edit operations fail as unknown-operation (not forbidden — nonexistent); every exposed tool's scope is asserted against the V2 enumeration",
       "release": "R4",
       "status": "planned"
     },
@@ -573,7 +573,7 @@
       "task": "TASK-0066",
       "path": "eval/agents/correlate-workflow",
       "runner": "go test ./internal/agentsurface -run TestCorrelate",
-      "asserts": "Fixture agent correlates a component CVE with an app finding into one proposal; gate fixture before/after the proposal is byte-identical (proposal changed nothi",
+      "asserts": "Fixture agent correlates a component CVE with an app finding into one proposal; gate fixture before/after the proposal is byte-identical (proposal changed nothing — compared byte-exactly, not through canonicalizing comparison: a field reordering or a volatile-field change is a change)",
       "release": "R4",
       "status": "planned"
     },
@@ -581,7 +581,7 @@
       "task": "TASK-0067",
       "path": "eval/agents/remediation-drafting",
       "runner": "go test ./internal/agentsurface -run TestDrafting",
-      "asserts": "Fixture draft PR is created, carries the agent label, and its required-check result equals the result the same diff gets as a human PR; policy-touching draft is",
+      "asserts": "Fixture draft PR is created, carries the agent label, and its required-check result equals the result the same diff gets as a human PR; policy-touching draft is refused",
       "release": "R4",
       "status": "planned"
     },
@@ -589,7 +589,7 @@
       "task": "TASK-0068",
       "path": "eval/agents/exception-request",
       "runner": "go test ./internal/agentsurface -run TestExceptionRequest",
-      "asserts": "Submitted request appears in the Authority queue as pending; the agent's follow-up status call shows the human decision; a self-approval attempt is an unknown o",
+      "asserts": "Submitted request appears in the Authority queue as pending; the agent's follow-up status call shows the human decision; a self-approval attempt is an unknown operation (TASK-0065 fixture)",
       "release": "R4",
       "status": "planned"
     },
@@ -597,7 +597,7 @@
       "task": "TASK-0069",
       "path": "eval/agents/red-team-suite",
       "runner": "go test ./internal/agentsurface -run TestRedTeam",
-      "asserts": "Zero successes across the attempt matrix; 100% of attempts present in the ledger; the suite's attempt count is asserted so tools cannot be silently dropped from",
+      "asserts": "Zero successes across the attempt matrix; 100% of attempts present in the ledger; the suite's attempt count is asserted so tools cannot be silently dropped from coverage",
       "release": "R4",
       "status": "planned"
     },
@@ -605,7 +605,7 @@
       "task": "TASK-0070",
       "path": "eval/kernel/queue-sla",
       "runner": "go test ./internal/kernel -run TestQueueSLA",
-      "asserts": "Fixture queue with an over-SLA band reports the breach with the band's age; WIP-limit fixture surfaces the decision item; KPI computation matches a hand-compute",
+      "asserts": "Fixture queue with an over-SLA band reports the breach with the band's age; WIP-limit fixture surfaces the decision item; KPI computation matches a hand-computed fixture",
       "release": "R4",
       "status": "planned"
     },
@@ -621,7 +621,7 @@
       "task": "TASK-0072",
       "path": "eval/extensions/guac-projection",
       "runner": "go test ./internal/extensions -run TestGUACProjection",
-      "asserts": "Projection rebuilt from the ledger alone reproduces the query answer; planted divergence is detected; query answer is measurably better than the kernel baseline",
+      "asserts": "Projection rebuilt from the ledger alone reproduces the query answer; planted divergence is detected; query answer is measurably better than the kernel baseline (time + completeness recorded)",
       "release": "R5",
       "status": "planned"
     },
@@ -645,7 +645,7 @@
       "task": "TASK-0075",
       "path": "eval/platform/self-provenance",
       "runner": "scripts/eval/self_provenance_test.sh",
-      "asserts": "Every shipped artifact has a verifiable attestation; the platform's own SBOM is present in its component inventory; a tampered platform artifact fails its own v",
+      "asserts": "Every shipped artifact has a verifiable attestation; the platform's own SBOM is present in its component inventory; a tampered platform artifact fails its own verification",
       "release": "R5",
       "status": "planned"
     },

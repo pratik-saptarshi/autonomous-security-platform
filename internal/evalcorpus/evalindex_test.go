@@ -499,3 +499,15 @@ func TestEvalIndexAssertsAndRunnersMatchBreakdown(t *testing.T) {
 	}
 	t.Logf("mismatches: %d", bad)
 }
+
+func TestEvalIndexSymlinkedIndexFileFails(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "elsewhere.json", string(validDoc(nil)))
+	if err := os.MkdirAll(filepath.Join(root, "eval"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "elsewhere.json"), filepath.Join(root, "eval", "index.json")); err != nil {
+		t.Skip("symlink unsupported")
+	}
+	expectProblem(t, CheckIndex(root, mustIndex(t, validDoc(nil)), emptyManifest()), "eval/index.json")
+}
