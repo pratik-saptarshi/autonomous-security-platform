@@ -1,0 +1,383 @@
+package skillindex
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+type verifier struct {
+	root, aep string
+	fails     map[string]bool
+}
+
+func (v *verifier) fail(format string, a ...any) { v.fails[fmt.Sprintf(format, a...)] = true }
+
+// Verify checks a committed repository tree (root = repo root, library at
+// root/skills/aep, master at root/.claude/skills). It is offline, never reads
+// the AEP source, and returns every failure, sorted and de-duplicated.
+func Verify(root string) []string {
+	v := &verifier{root: root, aep: filepath.Join(root, "skills", "aep"), fails: map[string]bool{}}
+	m := v.loadManifest()
+	routes := v.loadRouting()
+	rmap := map[string]RouteEntry{}
+	for _, r := range routes {
+		rmap[r.ID] = r
+	}
+	if m != nil {
+		v.checkManifest(m, rmap, routes)
+		v.checkLib(m, rmap)
+		v.checkIndexes(m, rmap)
+	}
+	v.checkClaudeSkills()
+	v.checkMaster(m)
+	out := make([]string, 0, len(v.fails))
+	for f := range v.fails {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (v *verifier) loadManifest() *Manifest {
+	b, err := os.ReadFile(filepath.Join(v.aep, "MANIFEST.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			v.fail("MANIFEST.json: missing")
+		} else {
+			v.fail("MANIFEST.json: unreadable")
+		}
+		return nil
+	}
+	var m Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		v.fail("MANIFEST.json: invalid JSON: %v", err)
+		return nil
+	}
+	if canon, err := MarshalCanonical(&m); err != nil || !bytes.Equal(canon, b) {
+		v.fail("MANIFEST.json: not in canonical form")
+	}
+	if m.Schema != SchemaVersion {
+		v.fail("MANIFEST.json: schema %d unsupported (want %d)", m.Schema, SchemaVersion)
+	}
+	return &m
+}
+
+func (v *verifier) loadRouting() []RouteEntry {
+	b, err := os.ReadFile(filepath.Join(v.aep, "routing.tsv"))
+	if err != nil {
+		v.fail("routing.tsv: missing or unreadable")
+		return nil
+	}
+	r, err := ParseRouting(b)
+	if err != nil {
+		v.fail("routing.tsv: %v", err)
+	}
+	return r
+}
+
+func strsEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (v *verifier) checkManifest(m *Manifest, rmap map[string]RouteEntry, routes []RouteEntry) {
+	seen := map[string]bool{}
+	for _, s := range m.Skills {
+		if !validID(s.ID) {
+			v.fail("manifest: invalid skill id %q", s.ID)
+			continue
+		}
+		if seen[s.ID] {
+			v.fail("manifest: duplicate skill %s", s.ID)
+		}
+		seen[s.ID] = true
+		if !allowedLicen[s.License] {
+			v.fail("manifest: skill %s: license %q not allowed", s.ID, s.License)
+		}
+		if s.Path != "lib/"+s.ID+"/SKILL.md" {
+			v.fail("manifest: skill %s: path %q is not lib/%s/SKILL.md", s.ID, s.Path, s.ID)
+		}
+		if s.Tier == "W" {
+			v.fail("manifest: skill %s: W-tier skill must not be vendored", s.ID)
+		}
+		if r, ok := rmap[s.ID]; !ok || r.Tier == "W" {
+			v.fail("manifest: skill %s not in routing", s.ID)
+		} else {
+			if r.Tier != s.Tier {
+				v.fail("manifest: skill %s: tier %q differs from routing %q", s.ID, s.Tier, r.Tier)
+			}
+			if !strsEqual(r.Phases, s.Phases) {
+				v.fail("manifest: skill %s: phases differ from routing", s.ID)
+			}
+			if !strsEqual(r.Roles, s.Roles) {
+				v.fail("manifest: skill %s: roles differ from routing", s.ID)
+			}
+		}
+		for _, f := range s.Files {
+			if !safeRel(f.Path) {
+				v.fail("manifest: skill %s: invalid path %q", s.ID, f.Path)
+			}
+		}
+	}
+	for _, r := range routes {
+		if r.Tier != "W" && !seen[r.ID] {
+			v.fail("routing: id %s has no manifest entry", r.ID)
+		}
+	}
+	for _, a := range m.Attribution {
+		if !validID(a.Name) {
+			v.fail("manifest: invalid attribution name %q", a.Name)
+		}
+		for _, f := range a.Files {
+			if !safeRel(f.Path) {
+				v.fail("manifest: attribution %s: invalid path %q", a.Name, f.Path)
+			}
+		}
+	}
+}
+
+func (v *verifier) checkLib(m *Manifest, rmap map[string]RouteEntry) {
+	// expected[key] = inner path -> sha256; key is "<id>" or "_attribution/<name>"
+	expected := map[string]map[string]string{}
+	label := map[string]string{}
+	add := func(key, lbl string, files []FileEntry, withSkillMD *ManifestSkill) {
+		set := map[string]string{}
+		if withSkillMD != nil {
+			set["SKILL.md"] = withSkillMD.SHA256
+		}
+		for _, f := range files {
+			if safeRel(f.Path) {
+				set[f.Path] = f.SHA256
+			}
+		}
+		expected[key], label[key] = set, lbl
+	}
+	for i := range m.Skills {
+		s := &m.Skills[i]
+		if validID(s.ID) {
+			add(s.ID, "skill "+s.ID, s.Files, s)
+		}
+	}
+	for _, a := range m.Attribution {
+		if validID(a.Name) {
+			add("_attribution/"+a.Name, "attribution "+a.Name, a.Files, nil)
+		}
+	}
+	lib := filepath.Join(v.aep, "lib")
+	// manifest entries must have their files on disk
+	for key, set := range expected {
+		for inner := range set {
+			fi, err := os.Lstat(filepath.Join(lib, filepath.FromSlash(key+"/"+inner)))
+			if err != nil || !fi.Mode().IsRegular() {
+				if err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+					continue // reported as a symlink by the walk
+				}
+				v.fail("manifest: %s: lib/%s/%s missing", label[key], key, inner)
+			}
+		}
+	}
+	// W-tier skills must not be present
+	wset := map[string]bool{}
+	for id, r := range rmap {
+		if r.Tier == "W" {
+			wset[id] = true
+		}
+	}
+	for _, w := range m.Withheld {
+		wset[w.ID] = true
+	}
+	for id := range wset {
+		if validID(id) {
+			if _, err := os.Lstat(filepath.Join(lib, id)); err == nil {
+				v.fail("lib/%s: W-tier skill present under lib/", id)
+			}
+		}
+	}
+	noEntryReported := map[string]bool{}
+	_ = filepath.WalkDir(lib, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == lib {
+			return nil
+		}
+		rel, _ := filepath.Rel(lib, p)
+		rel = filepath.ToSlash(rel)
+		if d.Type()&fs.ModeSymlink != 0 {
+			v.fail("lib/%s: symlink not allowed", rel)
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			v.fail("lib/%s: not a regular file", rel)
+			return nil
+		}
+		if ok, _ := classify(rel); !ok {
+			v.fail("lib/%s: disallowed file extension", rel)
+		}
+		parts := strings.Split(rel, "/")
+		key, innerAt := parts[0], 1
+		if key == "_attribution" && len(parts) > 2 {
+			key, innerAt = "_attribution/"+parts[1], 2
+		}
+		if len(parts) <= innerAt {
+			v.fail("lib/%s: file not in manifest", rel)
+			return nil
+		}
+		set, known := expected[key]
+		if !known {
+			if !wset[key] && !noEntryReported[key] {
+				noEntryReported[key] = true
+				if strings.HasPrefix(key, "_attribution/") {
+					v.fail("lib/%s: attribution has no manifest entry", key)
+				} else {
+					v.fail("lib/%s: skill has no manifest entry", key)
+				}
+			}
+			return nil
+		}
+		want, inManifest := set[strings.Join(parts[innerAt:], "/")]
+		if !inManifest {
+			v.fail("lib/%s: file not in manifest", rel)
+			return nil
+		}
+		data, rerr := os.ReadFile(p)
+		if rerr != nil || sha256Hex(data) != want {
+			v.fail("lib/%s: sha256 mismatch (hash drift)", rel)
+		}
+		return nil
+	})
+}
+
+func (v *verifier) checkIndexes(m *Manifest, rmap map[string]RouteEntry) {
+	tier := map[string]string{}
+	for id, r := range rmap {
+		tier[id] = r.Tier
+	}
+	for _, s := range m.Skills {
+		tier[s.ID] = s.Tier
+	}
+	for _, w := range m.Withheld {
+		tier[w.ID] = "W"
+	}
+	known := map[string]bool{}
+	for _, ph := range Phases {
+		name := "index/" + ph + ".md"
+		known[ph+".md"] = true
+		b, err := os.ReadFile(filepath.Join(v.aep, "index", ph+".md"))
+		if err != nil {
+			v.fail("%s: missing", name)
+			continue
+		}
+		if len(b) > MaxIndexBytes {
+			v.fail("%s: %d bytes exceeds budget of %d bytes", name, len(b), MaxIndexBytes)
+		}
+		for _, line := range splitLines(string(b)) {
+			if !strings.HasPrefix(line, "| ") {
+				continue
+			}
+			cells := strings.SplitN(line[2:], " |", 2)
+			if t := tier[strings.TrimSpace(cells[0])]; t == "R" || t == "W" {
+				v.fail("%s: lists %s skill %s", name, t, strings.TrimSpace(cells[0]))
+			}
+		}
+		want, rerr := RenderIndex(ph, m.Skills)
+		if rerr != nil {
+			v.fail("%s: cannot regenerate: %v", name, rerr)
+		} else if want != string(b) {
+			v.fail("%s: differs from regenerated", name)
+		}
+	}
+	if ents, err := os.ReadDir(filepath.Join(v.aep, "index")); err == nil {
+		for _, e := range ents {
+			if !known[e.Name()] {
+				v.fail("index/%s: unexpected file", e.Name())
+			}
+		}
+	}
+}
+
+func (v *verifier) checkClaudeSkills() {
+	ents, err := os.ReadDir(filepath.Join(v.root, ".claude", "skills"))
+	if err != nil {
+		return // reported by the master check
+	}
+	for _, e := range ents {
+		if e.Name() != MasterName || !e.IsDir() {
+			v.fail(".claude/skills: unexpected entry %q", e.Name())
+		}
+	}
+}
+
+func mentionsID(text, id string) bool {
+	isID := func(c byte) bool {
+		return c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for i := 0; ; {
+		j := strings.Index(text[i:], id)
+		if j < 0 {
+			return false
+		}
+		s, e := i+j, i+j+len(id)
+		if (s == 0 || !isID(text[s-1])) && (e == len(text) || !isID(text[e])) {
+			return true
+		}
+		i = s + 1
+	}
+}
+
+func (v *verifier) checkMaster(m *Manifest) {
+	p := filepath.Join(v.root, ".claude", "skills", MasterName, "SKILL.md")
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() {
+		v.fail("master SKILL.md: missing")
+		return
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		v.fail("master SKILL.md: missing")
+		return
+	}
+	if n := countLines(b); n > MaxMasterLines {
+		v.fail("master SKILL.md: %d lines exceeds %d", n, MaxMasterLines)
+	}
+	if n := estTokens(len(b)); n > MaxMasterTokens {
+		v.fail("master SKILL.md: est_tokens %d exceeds %d", n, MaxMasterTokens)
+	}
+	kv, _ := ParseFrontmatter(b)
+	if kv["name"] != MasterName {
+		v.fail("master SKILL.md: frontmatter name %q != %q", kv["name"], MasterName)
+	}
+	switch n := utf8.RuneCountInString(strings.TrimSpace(kv["description"])); {
+	case n == 0:
+		v.fail("master SKILL.md: description is empty")
+	case n > MaxMasterDesc:
+		v.fail("master SKILL.md: description has %d runes (max %d)", n, MaxMasterDesc)
+	}
+	text := string(b)
+	for _, need := range []string{"AGENTS.md", "skills/aep/index/"} {
+		if !strings.Contains(text, need) {
+			v.fail("master SKILL.md: does not contain %q", need)
+		}
+	}
+	if m != nil {
+		for _, s := range m.Skills {
+			if contains(s.Flags, "owner_gated") && !mentionsID(text, s.ID) {
+				v.fail("master SKILL.md: does not mention owner_gated skill %s", s.ID)
+			}
+		}
+	}
+}

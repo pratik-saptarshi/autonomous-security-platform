@@ -1,0 +1,228 @@
+# TASK-0112 report (run 1)
+
+## Domain-model check
+Build-lane tooling (Amendment A3 section 6). Touches no glossary term, bounded context or gate invariant. Relevant invariants honoured by design: P3 (hashes give identity only; the manifest is not a signature and nothing here is evidence), P4/P5 (verify and build fail closed), P7 (withheld copyleft and non-Go/Rust code), P9-style determinism (no timestamps, sorted output). No domain terms introduced beyond the brief.
+
+## RED record
+Stubs (`internal/skillindex/stub.go`: Build returns "not implemented", Verify returns one "not implemented" failure, ParseFrontmatter returns nil,false, Run returns 99) compile; `go vet ./internal/skillindex ./cmd/skillindex` is clean.
+
+Command: `go test -count=1 ./internal/skillindex`
+
+Failure reason: matches the brief. Every failure is an assertion on the stub's not-implemented result (for example `Build failed: not implemented`, `ok = false, want true`, `Verify = [not implemented], want failure containing ...`), not a compile error or panic. No test passes by accident except negative-only sub-cases listed in the output as absent from FAIL lines (e.g. ParseFrontmatter "no fence", "empty" cases, which legitimately expect ok=false; the stub agrees by coincidence, and are covered by the positive cases failing).
+
+Verbatim output:
+
+```
+--- FAIL: TestParseFrontmatter (0.00s)
+    --- FAIL: TestParseFrontmatter/scalar (0.00s)
+        skillindex_test.go:218: ok = false, want true
+    --- FAIL: TestParseFrontmatter/quotes (0.00s)
+        skillindex_test.go:218: ok = false, want true
+    --- FAIL: TestParseFrontmatter/folded (0.00s)
+        skillindex_test.go:218: ok = false, want true
+    --- FAIL: TestParseFrontmatter/literal (0.00s)
+        skillindex_test.go:218: ok = false, want true
+    --- FAIL: TestParseFrontmatter/comment (0.00s)
+        skillindex_test.go:218: ok = false, want true
+    --- FAIL: TestParseFrontmatter/unknown_keys_kept_harmlessly (0.00s)
+        skillindex_test.go:218: ok = false, want true
+    --- FAIL: TestParseFrontmatter/crlf (0.00s)
+        skillindex_test.go:218: ok = false, want true
+--- FAIL: TestBuildManifestContent (0.01s)
+    skillindex_test.go:231: Build failed: not implemented
+--- FAIL: TestIndexContents (0.00s)
+    skillindex_test.go:348: Build failed: not implemented
+--- FAIL: TestBuildDeterministic (0.00s)
+    skillindex_test.go:395: Build failed: not implemented
+--- FAIL: TestBuildRemovesStaleOutput (0.00s)
+    skillindex_test.go:418: Build failed: not implemented
+--- FAIL: TestBuildRejects (0.06s)
+    --- FAIL: TestBuildRejects/gpl_licence_in_readme (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "license"
+    --- FAIL: TestBuildRejects/missing_licence_everywhere (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "license"
+    --- FAIL: TestBuildRejects/frontmatter_gpl_with_no_readme_row (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "license"
+    --- FAIL: TestBuildRejects/id_path_traversal (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "invalid skill id"
+    --- FAIL: TestBuildRejects/id_with_slash (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "invalid skill id"
+    --- FAIL: TestBuildRejects/unknown_tier (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "tier"
+    --- FAIL: TestBuildRejects/unknown_phase (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "phase"
+    --- FAIL: TestBuildRejects/duplicate_routing_id (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "duplicate"
+    --- FAIL: TestBuildRejects/routing_id_missing_in_source (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "ghost"
+    --- FAIL: TestBuildRejects/source_skill_not_in_routing (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "stray"
+    --- FAIL: TestBuildRejects/symlink_escaping_src (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "escapes"
+    --- FAIL: TestBuildRejects/relative_symlink_escaping_src (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "escapes"
+    --- FAIL: TestBuildRejects/symlinked_skill_dir_escaping (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "escapes"
+    --- FAIL: TestBuildRejects/short_pin (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "pin"
+    --- FAIL: TestBuildRejects/uppercase_pin (0.00s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "pin"
+    --- FAIL: TestBuildRejects/index_over_budget (0.03s)
+        skillindex_test.go:506: error = "not implemented", want it to contain "budget"
+--- FAIL: TestBuildNeverReadsOutsideOrExecutes (0.00s)
+    skillindex_test.go:524: Build with fifo: not implemented
+--- FAIL: TestBuildMalformedFrontmatterNoPanic (0.01s)
+    skillindex_test.go:542: case 0: Build: not implemented
+    skillindex_test.go:542: case 1: Build: not implemented
+    skillindex_test.go:542: case 2: Build: not implemented
+    skillindex_test.go:542: case 3: Build: not implemented
+    skillindex_test.go:542: case 4: Build: not implemented
+    skillindex_test.go:542: case 5: Build: not implemented
+--- FAIL: TestDescriptionTruncation (0.00s)
+    skillindex_test.go:552: Build failed: not implemented
+--- FAIL: TestVerifyClean (0.00s)
+    skillindex_test.go:565: Build failed: not implemented
+--- FAIL: TestVerifyFailures (0.07s)
+    --- FAIL: TestVerifyFailures/hash_drift (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/hash_drift_companion (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/skill_dir_without_manifest_entry (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/manifest_entry_without_files (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/vendored_file_not_in_manifest (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/disallowed_extension (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/disallowed_extension_upper_case (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/disallowed_extension_even_if_in_manifest (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/symlink_in_lib (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/W_tier_present (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/licence_not_allowed (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/licence_missing (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/index_missing (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/index_too_big (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/index_lists_R_skill (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/index_lists_W_skill (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/index_differs_from_regenerated (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/manifest_not_canonical (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/manifest_compact (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/extra_auto-listed_skill_dir (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/extra_file_in_.claude/skills (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_missing (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_too_many_lines (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_too_many_tokens (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_wrong_name (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_empty_description (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_long_description (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_no_frontmatter (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_lacks_AGENTS.md (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_lacks_index_path (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_omits_owner_gated_skill (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/master_mentions_owner_gated_id_only_as_substring (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/routing_id_without_manifest_entry (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/manifest_skill_not_in_routing (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/routing_tier_differs_from_manifest (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/manifest_absent (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+    --- FAIL: TestVerifyFailures/manifest_path_traversal (0.00s)
+        skillindex_test.go:723: Build failed: not implemented
+--- FAIL: TestVerifyListsEveryFailure (0.00s)
+    skillindex_test.go:744: Build failed: not implemented
+--- FAIL: TestRunCLI (0.00s)
+    skillindex_test.go:762: build exit = 99, stderr = 
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.168s
+FAIL
+```
+
+## Tests and expected failures (RED)
+All tests in `internal/skillindex/skillindex_test.go` (synthetic `t.TempDir()` fixtures only; nothing from the AEP checkout was read or run): TestParseFrontmatter, TestBuildManifestContent, TestIndexContents, TestBuildDeterministic, TestBuildRemovesStaleOutput, TestBuildRejects (licence x3, id traversal x2, tier, phase, duplicate, missing/stray ids, three symlink-escape forms, short/uppercase pin, over-budget index; each also asserts no output left behind), TestBuildNeverReadsOutsideOrExecutes (FIFO must not block), TestBuildMalformedFrontmatterNoPanic, TestDescriptionTruncation, TestVerifyClean (source deleted before verify), TestVerifyFailures (one case per verify rule 1-9 plus variants, each asserting the specific message, deterministic and sorted), TestVerifyListsEveryFailure, TestRunCLI. All failed in RED for the stated reason (stub returned not-implemented). The one RED edit after the stub run was correcting an expected line count in the test (506 to 508) before the RED commit.
+
+## Mutation proof (run after GREEN, each reverted)
+- case-sensitive extension compare: 1 test fails
+- index renders R/W skills: 3 fail
+- hash comparison disabled: hash-drift cases fail
+- symlink-escape check disabled in walk: 3 fail
+- verify index size check disabled: 2 fail
+- RenderIndex budget check disabled: 2 fail
+- owner_gated id matched as bare substring: `master_mentions_owner_gated_id_only_as_substring` fails
+- licence check disabled: 4 fail
+- `.claude/skills` check disabled: 4 fail
+- vendor-everything (classification bypassed): 3 fail
+
+## GREEN output
+`go test -count=1 -v ./internal/skillindex` (also clean under `-race`; `go vet` and `gofmt -l` clean):
+
+```
+--- PASS: TestParseFrontmatter (0.00s)
+--- PASS: TestBuildManifestContent (0.01s)
+--- PASS: TestIndexContents (0.00s)
+--- PASS: TestBuildDeterministic (0.01s)
+--- PASS: TestBuildRemovesStaleOutput (0.00s)
+--- PASS: TestBuildRejects (0.07s)
+--- PASS: TestBuildNeverReadsOutsideOrExecutes (0.00s)
+--- PASS: TestBuildMalformedFrontmatterNoPanic (0.02s)
+--- PASS: TestDescriptionTruncation (0.00s)
+--- PASS: TestVerifyClean (0.00s)
+--- PASS: TestVerifyFailures (0.23s)
+--- PASS: TestVerifyListsEveryFailure (0.01s)
+--- PASS: TestRunCLI (0.01s)
+PASS
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.381s
+```
+
+Real repository: `go run ./cmd/skillindex verify` currently exits 1 with `MANIFEST.json: missing` and `master SKILL.md: missing`. Expected: the library and master do not exist yet (TASK-0113/0114). The new CI job `skills-verify` will therefore fail on this branch until the controller commits them; verify was not weakened.
+
+## Design notes
+- Domain: no glossary term touched. Manifest hashes give identity only (P3); nothing here is evidence or signing.
+- Layout: `-out` default `skills/aep`; verify root default `.` reads `<root>/skills/aep/{MANIFEST.json,routing.tsv,lib,index}` and `<root>/.claude/skills`. Build never writes or deletes `routing.tsv`; it removes only `<out>/lib` and `<out>/index` just before writing, after everything validated in memory (a failed build leaves prior output untouched).
+- Paths: manifest `files` and `withheld_files` paths are relative to the skill (or attribution) directory.
+- Licence source: README table row (Skill | Source | License | Notes; header-detected, id may be backticked or a link), else frontmatter `license`.
+- Extra verify checks beyond the brief: manifest schema, `path` shape, routing phases/roles equality, unexpected files under `index/`, non-regular files under `lib/`, unsafe manifest paths.
+
+## Commits
+fb2b56c ci(skillindex): wire skillindex eval into bootstrap and add skills-verify job
+84a3f96 feat(skillindex): build and verify the vendored AEP skill library
+b61c2f0 test(skillindex): RED tests and not-implemented stubs for TASK-0112
+(plus the final report commit)
+
+## Not verified / honest gaps
+- The real library has not been built; no real AEP checkout was read. Behaviour on the real 142-skill tree (README table shape, real phase index sizes against the 10,000-byte budget, licence strings such as variant spellings of Apache-2.0) is unproven. Any README licence spelling other than exactly `MIT` or `Apache-2.0` will fail the build by design.
+- Frontmatter parser handles only the documented subset; inline `# comments` after a value are NOT stripped (only full-line comments), quoted-string escapes are not interpreted, nested YAML maps are flattened into their key's value.
+- Symlinks inside `-src` that do not leave it are recorded as withheld `other`, never followed. Hard links, case-insensitive filesystem collisions and files over 8 MiB (build error) are only lightly handled.
+- `est_tokens` is bytes/4; "heavy" threshold per brief.
+- Verify reads `routing.tsv` from `<root>/skills/aep/` (committed alongside); if the controller places it elsewhere, verify must be told.
+- CLI exit code for build failure is 1 and usage errors 2 (brief only specified verify).
+- The new CI job has not run; the workflow file was only edited by pattern from existing jobs.
+- Independent review not performed (implementer only).
