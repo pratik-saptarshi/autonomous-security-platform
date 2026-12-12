@@ -87,7 +87,8 @@ if [ "$SNAP" = "$AFTER" ] && [ "$BEFORE" != "$AFTER" ]; then pass "verify leaves
 echo "-- generate is deliberate, never from CI"
 fresh; rm "$WORK/tree.sha256"
 if CI=true "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 || [ -e "$WORK/tree.sha256" ]; then fail "generate must refuse under CI=true and write nothing"; else pass "generate refused under CI=true"; fi
-if env -u CI "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 && cmp -s "$WORK/tree.sha256" "$ROOT/$FIX/tree.sha256"; then pass "generate reproduces the committed fixture manifest byte-for-byte"; else fail "generate output differs from sha256sum-built fixture manifest"; fi
+if GITHUB_ACTIONS=true env -u CI "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 || [ -e "$WORK/tree.sha256" ]; then fail "generate must refuse under GITHUB_ACTIONS=true and write nothing"; else pass "generate refused under GITHUB_ACTIONS=true"; fi
+if env -u CI -u GITHUB_ACTIONS "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 && cmp -s "$WORK/tree.sha256" "$ROOT/$FIX/tree.sha256"; then pass "generate reproduces the committed fixture manifest byte-for-byte"; else fail "generate output differs from sha256sum-built fixture manifest"; fi
 
 echo "-- real vendored tree(s)"
 if out=$("$BIN" verify -root "$ROOT" -all 2>&1); then pass "all registered manifests under .github/vendor verify (skills/aep)"; else fail "vendorpin verify -all"; printf '%s\n' "$out" | sed 's/^/    | /'; fi
@@ -98,6 +99,14 @@ echo "-- byte-exact checkout (no EOL translation) for pinned trees"
 for p in skills/aep/SOURCES.md eval/vendor/broken-pin/tree/a.txt .github/vendor/skills__aep.sha256; do
   if [ "$(git check-attr text -- "$p")" = "$p: text: unset" ]; then pass ".gitattributes -text applies to $p"; else fail ".gitattributes does not unset text for $p"; fi
 done
+
+echo "-- .gitignore: /vendor/ is anchored (TASK-0007 Minor b)"
+# --no-index: ask about the pattern only, whether or not the path is tracked.
+if git check-ignore -q --no-index -- vendor/x.go; then pass "root vendor/ is ignored"; else fail "root vendor/x.go is not ignored (pattern matches nothing)"; fi
+for p in .github/vendor/skills__aep.sha256 eval/vendor/broken-pin/tree.sha256 skills/aep/vendor/x; do
+  if git check-ignore -q --no-index -- "$p"; then fail "$p is wrongly ignored"; else pass "$p is not ignored"; fi
+done
+if grep -n '^vendor/' .gitignore | grep -q '#'; then fail ".gitignore vendor line has a trailing comment (literal pattern)"; else pass ".gitignore vendor line has no trailing comment"; fi
 
 echo "-- Dependabot scoping (vacuous while no config exists)"
 if [ -e .github/dependabot.yml ] || [ -e .github/dependabot.yaml ]; then fail "a Dependabot config now exists: re-check that vendored trees are out of scope"; else pass "no Dependabot config (vendored trees out of scope by omission)"; fi

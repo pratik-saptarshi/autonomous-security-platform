@@ -586,6 +586,7 @@ func TestFreshnessWithNoManifestsFailsClosed(t *testing.T) {
 func TestRunExitCodes(t *testing.T) {
 	f := newFx(t)
 	t.Setenv("CI", "")
+	t.Setenv("GITHUB_ACTIONS", "")
 	run := func(args ...string) (int, string, string) {
 		var o, e bytes.Buffer
 		c := Run(args, &o, &e)
@@ -622,6 +623,7 @@ func TestRunGenerateIsDeliberateAndRefusedInCI(t *testing.T) {
 		t.Fatal("manifest was written under CI=true")
 	}
 	t.Setenv("CI", "")
+	t.Setenv("GITHUB_ACTIONS", "")
 	o.Reset()
 	e.Reset()
 	if c := Run([]string{"generate", "-root", f.root, "-tree", demoTree, "-manifest", demoManifest}, &o, &e); c != 0 {
@@ -640,6 +642,7 @@ func TestRunGenerateIsDeliberateAndRefusedInCI(t *testing.T) {
 func TestRunGenerateRefusesSymlinkedManifestTarget(t *testing.T) {
 	f := newFx(t)
 	t.Setenv("CI", "")
+	t.Setenv("GITHUB_ACTIONS", "")
 	b, _ := os.ReadFile(f.p(demoManifest))
 	write(t, f.root, "victim.txt", "precious")
 	os.Remove(f.p(demoManifest))
@@ -653,5 +656,93 @@ func TestRunGenerateRefusesSymlinkedManifestTarget(t *testing.T) {
 	}
 	if v, _ := os.ReadFile(f.p("victim.txt")); string(v) != "precious" {
 		t.Fatal("generate wrote through a symlink")
+	}
+}
+
+// TASK-0006 carried from TASK-0007: every PROVENANCE.md must sit in a registered tree.
+
+func TestVerifyAllRejectsUnregisteredProvenance(t *testing.T) {
+	f := newFx(t)
+	write(t, f.root, "third_party/other/PROVENANCE.md", goodProv)
+	write(t, f.root, "third_party/other/x.txt", "x\n")
+	anyHas(t, VerifyAll(f.root), "third_party/other/PROVENANCE.md", "unregistered")
+}
+
+func TestVerifyAllRejectsUnregisteredProvenanceCaseVariant(t *testing.T) {
+	f := newFx(t)
+	write(t, f.root, "third_party/other/Provenance.MD", goodProv)
+	anyHas(t, VerifyAll(f.root), "third_party/other/Provenance.MD", "unregistered")
+}
+
+func TestVerifyAllRejectsSymlinkNamedProvenance(t *testing.T) {
+	f := newFx(t)
+	write(t, f.root, "elsewhere.txt", "x")
+	if err := os.MkdirAll(f.p("third_party/other"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(f.p("elsewhere.txt"), f.p("third_party/other/PROVENANCE.md")); err != nil {
+		t.Skip(err)
+	}
+	anyHas(t, VerifyAll(f.root), "third_party/other/PROVENANCE.md", "unregistered")
+}
+
+// A manifest deleted while its tree stays: the surviving PROVENANCE.md exposes it
+// even though another tree keeps the registry non-empty.
+func TestVerifyAllRejectsTreeWhoseManifestWasDeleted(t *testing.T) {
+	f := newFx(t)
+	write(t, f.root, "third_party/second/PROVENANCE.md", goodProv)
+	write(t, f.root, "third_party/second/b.txt", "b\n")
+	write(t, f.root, ".github/vendor/third_party__second.sha256", independentManifest(t, f.root, "third_party/second"))
+	if fails := VerifyAll(f.root); len(fails) != 0 {
+		t.Fatalf("two registered trees must pass: %q", fails)
+	}
+	if err := os.Remove(f.p(".github/vendor/third_party__second.sha256")); err != nil {
+		t.Fatal(err)
+	}
+	anyHas(t, VerifyAll(f.root), "third_party/second/PROVENANCE.md", "unregistered")
+}
+
+func TestVerifyAllProvenanceScanScope(t *testing.T) {
+	f := newFx(t)
+	// the one deliberate broken fixture is exempt, by exact path only
+	write(t, f.root, "eval/vendor/broken-pin/tree/PROVENANCE.md", goodProv)
+	// .git content is not repository content
+	write(t, f.root, ".git/PROVENANCE.md", goodProv)
+	if fails := VerifyAll(f.root); len(fails) != 0 {
+		t.Fatalf("exempt paths must not fail: %q", fails)
+	}
+	// a sibling under eval/vendor/ is NOT exempt
+	write(t, f.root, "eval/vendor/other/PROVENANCE.md", goodProv)
+	anyHas(t, VerifyAll(f.root), "eval/vendor/other/PROVENANCE.md", "unregistered")
+	// nor is a nested directory of the exempt fixture
+	g := newFx(t)
+	write(t, g.root, "eval/vendor/broken-pin/tree/deeper/PROVENANCE.md", goodProv)
+	anyHas(t, VerifyAll(g.root), "eval/vendor/broken-pin/tree/deeper/PROVENANCE.md", "unregistered")
+}
+
+func TestVerifyAllRealTreeHasNoUnregisteredProvenance(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range VerifyAll(root) {
+		if strings.Contains(f, "unregistered") {
+			t.Fatalf("real tree: %s", f)
+		}
+	}
+}
+
+// TASK-0007 Minor (a): generate refuses under GITHUB_ACTIONS as well as CI.
+func TestRunGenerateRefusedUnderGithubActions(t *testing.T) {
+	f := newFx(t)
+	os.Remove(f.p(demoManifest))
+	t.Setenv("CI", "")
+	t.Setenv("GITHUB_ACTIONS", "true")
+	var o, e bytes.Buffer
+	if c := Run([]string{"generate", "-root", f.root, "-tree", demoTree, "-manifest", demoManifest}, &o, &e); c != 1 || !strings.Contains(e.String(), "GITHUB_ACTIONS") {
+		t.Fatalf("GITHUB_ACTIONS generate: %d %q", c, e.String())
+	}
+	if _, err := os.Lstat(f.p(demoManifest)); err == nil {
+		t.Fatal("manifest was written under GITHUB_ACTIONS")
 	}
 }
