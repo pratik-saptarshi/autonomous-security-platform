@@ -47,7 +47,7 @@ excalibur-quest	R	build	im	needs_env
 exclusion-ledger-first-sweep	S	ops	ops	-
 executing-plans	C	build	im	scripts_withheld
 factchk	M	spec,release	pl,rv,rl	-
-feature-pr-pipeline	C	build,integrate	pl,im,rl	-
+feature-pr-pipeline	C	build,integrate	pl,im,rl	owner_gated,defer_asp
 feynman	S	plan	pl	-
 filing-upstream-prs	S	integrate	rl	owner_gated
 filing-validated-issues	M	integrate,supply	sec,rl	owner_gated
@@ -75,7 +75,7 @@ neurogenesis	S	plan	pl	-
 neurogenesis_teams	S	plan	pl	-
 neurostrata_memory	M	ops	pl,im,ops	defer_asp
 open-code-review-delegate	S	review	rv	needs_env
-opencode-runner	S	build	im	needs_env
+opencode-runner	S	build	im	owner_gated,needs_env
 outgoing-text-gate	C	integrate,release	rl,im	-
 overnight-parallel-lanes	S	build	pl	needs_env
 overseer	M	review	rv	-
@@ -84,8 +84,8 @@ plan_review_integrator	S	plan	pl	-
 planning-wringer	M	plan	pl,rv	-
 plannotator-gate	R	plan	pl	needs_env
 plannotator-inbox	R	ops	ops	needs_env
-post-merge-spot-check	M	release	rl,rv	-
-pr-fleet-review	S	integrate,review	rv,rl	-
+post-merge-spot-check	M	release	rl,rv	defer_asp
+pr-fleet-review	S	integrate,review	rv,rl	defer_asp
 prepare-to-checkpoint	M	release	im,rl	-
 preregistered-pilot	S	ops	pl,sec	-
 prism	S	review	rv	-
@@ -107,7 +107,7 @@ readme-forge	S	writing	im	-
 receiving-code-review	C	review	im	-
 receiving-review	S	review	im	-
 recurring-workflows	R	ops	ops	-
-remediation-cycle	C	review,supply	im,rv,sec	-
+remediation-cycle	C	review,supply	im,rv,sec	defer_asp
 reorder	S	writing	im	-
 requesting-code-review	C	review	im,rl	-
 requesting-review	S	review	im	-
