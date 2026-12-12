@@ -41,3 +41,6 @@ Validator ruling (A2 adoption): APPROVE WITH CORRECTIONS applied in A2 §3.1/§3
 - Agent-signed observations: rejected (item 5). SUB-0008.2 scope extended to v2/A1/A2 evals (item 6a). Per-brief independent failure reasons (item 7a).
 - Deferred to later gates: DSSE ADR at M3 entry, no transparency log by default, Chainloop adapter demand-gated, VM-isolation evaluation and Python-agent decisions at R4 entry.
 - Execution: sequential per task (shared working tree), implementer ≠ reviewer, fix loop max 5, milestone validators at TASK-0008 and R0 exit.
+
+### Owner approval: Nomic embedding model (2026-12-12)
+Owner approved `NomicEmbedTextV15` for NeuroStrata. Network: Hugging Face hosts added to the owner's Default environment allowlist (huggingface.co, cdn-lfs.huggingface.co, cas-bridge.xethub.hf.co) after a blocked-host check. Recorded in docs/deps/DEPENDENCIES.md; model licence review folded into TASK-0111; deploy-time pre-seeding folded into TASK-0106. The build-lane instance (TASK-0110) is not started, so no download has occurred.

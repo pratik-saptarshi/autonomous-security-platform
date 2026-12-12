@@ -14,3 +14,12 @@ Declarative registry (ADR-0001). Enforcement (digest verification at deploy, fai
 | Extracted linux-amd64 binary | `441a17212542d48d7a269f51d1eea48fab080f20d94c3fbbb98cd7975ee158f0` (137,017,080 bytes) |
 | Authenticity | Upstream publishes checksums only (no signature/provenance): Cognilogical/NeuroStrata#750. Our manifest is the trust anchor and must be signed by us. |
 | Upgrade | Deliberate re-vendor only, with an eval; never "latest" at build or deploy. |
+
+### NeuroStrata embedding model (owner-approved 2026-12-12)
+| Field | Value |
+|---|---|
+| Model | `NomicEmbedTextV15` (nomic-embed-text v1.5, 768 dimensions; NeuroStrata's default) |
+| Approval | The owner approved this model as trusted, in session, 2026-12-12 |
+| Source | Hugging Face hub, fetched by NeuroStrata (fastembed) on first use; hosts allowed in the owner's Default cloud environment: `huggingface.co`, `cdn-lfs.huggingface.co`, `cas-bridge.xethub.hf.co` |
+| Integrity | NeuroStrata verifies the ONNX weights against a SHA-256 pinned in its source (`src/embed.rs`) and refuses a mismatch. Our TASK-0106 must additionally record that digest in our own manifest and, for deployments, pre-seed the model cache from a verified copy so production never fetches at run time. |
+| Not verified | The download itself has not been run; model licence terms not yet reviewed (TASK-0111 scope); size and cache location in a deployment. |
