@@ -325,3 +325,17 @@ func TestUpdateProbeExact(t *testing.T) {
 	}
 	CompareByteExact(t, p, []byte(os.Getenv("ASP_GOLDENTEST_RAW")))
 }
+
+func TestSelfCanonicalizeRejects(t *testing.T) {
+	for name, in := range map[string]string{
+		"duplicate key, same value": `{"a":1,"a":1}`,
+		"nested duplicate key":      `{"x":{"a":1,"a":2}}`,
+		"trailing data":             `{"a":1}{"a":1}`,
+		"invalid":                   `{"a":`,
+		"empty":                     ``,
+	} {
+		if out, err := Canonicalize([]byte(in), nil); err == nil {
+			t.Errorf("%s: expected error, got %q", name, out)
+		}
+	}
+}

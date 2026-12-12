@@ -63,3 +63,30 @@ Sample assertion messages:
         goldentest_test.go:174: byte-exact must fail on a differing timestamp
 ```
 Failure reason matches the brief: the always-equal stub misses the deliberate one-field mismatch, the byte-exact one-byte differences, and the CI refusal. Passing sub-tests under the stub (identical output passes, byte-exact identical passes) are the expected trivially-passing cases the card warns about; the mismatch/refusal assertions are what discriminate.
+
+## GREEN
+Commit: feat(goldentest) (internal/goldentest/goldentest.go, doc.go). Design: stdlib only. JSON parsed via token stream (rejects duplicate keys, trailing data, depth >256); canonical form = volatile keys stripped at any depth, sorted keys, 2-space indent; both golden and output are canonicalized in canonical mode; DiffCanonical reports differing JSON paths (`$.detail.a[1]`) then a unified diff (LCS, 3 lines context, "\ No newline at end of file"); DiffExact = first differing byte offset + unified diff, no normalization. CheckUpdate: flag AND ASP_GOLDEN_UPDATE=1, refused if CI or GITHUB_ACTIONS is non-empty (any value, fail closed). Missing golden fails; update is the only path that writes (canonical mode writes canonical form, byte-exact writes raw bytes).
+
+Test-side correction after RED: TestSelfDiffFormat originally expected the exact diff string, but DiffExact prepends a "first difference at byte N" line; the assertion was changed to prefix+suffix check (test bug, not weakened intent). Added TestSelfCanonicalizeRejects after mutation testing showed the duplicate-key test was weak (the duplicate case also differed from the golden).
+
+Self-test GREEN: `go test -count=1 ./internal/goldentest -run TestSelf` => ok; also ok under `CI=true`.
+
+## Mutation proofs (manual, each reverted; self-test run)
+- byte-exact canonicalizes first: FAILS (reordered keys, one-byte differences)
+- CI check removed: FAILS (TestSelfUpdateGuard CI cases)
+- env guard removed: FAILS (TestSelfUpdateGuard)
+- field paths dropped from diff: FAILS (3 canonical subtests)
+- missing golden passes: FAILS (canonical and byte-exact)
+- duplicate-key rejection disabled: initially SURVIVED, test strengthened, now FAILS (TestSelfCanonicalizeRejects)
+- strip not recursing into nested maps: first attempt did not compile (not a valid proof); retry was mis-scripted and not re-run to a verified result, so nested-map stripping has only the array-nested assertion in TestSelfCanonicalize (see not-verified).
+
+## Wiring
+scripts/eval/bootstrap.sh: new "TASK-0003 golden-file harness" section: self-test, and self-test under CI=true (the self-test itself re-executes the test binary with -update-golden under CI=true/CI=1 and asserts failure with "refused" and an unmodified golden, and success outside CI with the guard). Eval is not registered in an eval registry (TASK-0008).
+
+## Not verified
+- Nested-map volatile stripping mutation (see above); TASK-0004 Rust harness not written, so cross-language byte agreement is untested.
+- Unified diff is LCS with a size fallback; not compared against GNU diff output; line-ending-only differences are visible only via the byte offset line.
+- Floats/large numbers are compared as their literal text (json.Number), so 1.0 vs 1 differ in canonical mode (deliberate, undocumented elsewhere).
+- Update-mode file writes are not atomic.
+- Strip list is a package-level default; no per-call override is exposed (YAGNI).
+- Windows not tested.
