@@ -60,6 +60,7 @@ check_in "$A" "cargo test" "$CARGO_TEST_CMD"
 echo "-- TASK-0002 fixture corpus integrity (root module)"
 check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go vet ./internal/... && go test -count=1 ./internal/evalcorpus"
 check_in "$A" "root go.mod declares no require" 'test -f go.mod && ! grep -q "^[[:space:]]*require" go.mod'
+check_in "$A" "skillindex build/verify tool (go vet + go test ./internal/skillindex)" 'go vet ./internal/skillindex ./cmd/skillindex && go test -count=1 ./internal/skillindex'
 
 echo "-- zero third-party deps, no Python"
 check_in "$A" "go.mod files declare no require" '
