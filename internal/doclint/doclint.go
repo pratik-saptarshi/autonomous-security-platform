@@ -1,5 +1,5 @@
 // Package doclint checks that relative links and heading anchors in
-// README.md, AGENTS.md and docs/**/*.md resolve. It is deliberately small:
+// README.md, AGENTS.md (both required) and docs/**/*.md resolve. It is deliberately small:
 // inline links, images and reference definitions outside code are checked;
 // external schemes are not fetched; Setext headings and raw HTML anchors are
 // not understood (a link to one reports "anchor not found").
@@ -280,9 +280,11 @@ func Check(root string) []string {
 	c := &checker{root: root, slugs: map[string]map[string]bool{}}
 	var files []string
 	for _, f := range []string{"README.md", "AGENTS.md"} {
-		if _, err := os.Lstat(filepath.Join(root, f)); err == nil {
-			files = append(files, f)
+		if _, err := os.Lstat(filepath.Join(root, f)); err != nil {
+			c.fail("%s: required file is missing or unreadable: %v", f, err)
+			continue
 		}
+		files = append(files, f)
 	}
 	if fi, err := c.chain("docs"); err != nil {
 		if os.IsNotExist(err) {

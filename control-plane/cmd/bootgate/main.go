@@ -7,6 +7,9 @@
 //	                                      run a scanner; any error is a block, never a warning
 //	bootgate aggregate REQUIRED... -- NAME=PASS|SKIP|FAIL...
 //	                                      every required name must be PASS; SKIP and absence block
+//	bootgate needs -required A,B -reported C [-env NEEDS]
+//	                                      GitHub `needs` JSON from $NEEDS: required jobs must be `success`;
+//	                                      reported-only jobs must be `success` but print SKIP, never PASS
 //	bootgate notrun NAME PATH             prints SKIP (exit 0) while PATH is absent; FAIL if PATH exists
 //
 // Tokens on stdout: PASS, SKIP, FAIL (per check) and OK (whole gate passed).
@@ -26,8 +29,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const maxScanOutput = 64 << 20
@@ -35,6 +40,35 @@ const maxScanOutput = 64 << 20
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+// clean makes untrusted text safe to print inside a token line: control characters
+// (newline included) become visible escapes, so input can never start its own line.
+func clean(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsControl(r) || r == ' ' || r == ' ' {
+			fmt.Fprintf(&b, "\\u%04x", r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// line prints one token line; every string/error/Stringer argument is cleaned first.
+func line(out io.Writer, format string, a ...any) {
+	for i, v := range a {
+		switch x := v.(type) {
+		case string:
+			a[i] = clean(x)
+		case error:
+			a[i] = clean(x.Error())
+		case fmt.Stringer:
+			a[i] = clean(x.String())
+		}
+	}
+	fmt.Fprintf(out, format, a...)
+}
 
 func usage(errw io.Writer) int {
 	fmt.Fprintln(errw, "usage: bootgate boot SPEC... | scan -name N -out FILE [-timeout D] -- CMD... | aggregate REQ... -- NAME=RESULT... | notrun NAME PATH")
@@ -52,6 +86,8 @@ func run(args []string, out, errw io.Writer) int {
 		return runScan(args[1:], out, errw)
 	case "aggregate":
 		return aggregate(args[1:], out)
+	case "needs":
+		return runNeeds(args[1:], out, errw)
 	case "notrun":
 		return notrun(args[1:], out, errw)
 	}
@@ -98,39 +134,39 @@ func boot(specs []string, out io.Writer) int {
 	for _, s := range specs {
 		kind, rest, ok := strings.Cut(s, ":")
 		if !ok || (kind != "blob" && kind != "skip") {
-			fmt.Fprintf(out, "FAIL: %s: unknown check spec\n", s)
+			line(out, "FAIL: %s: unknown check spec\n", s)
 			return 1
 		}
 		name, path, hasPath := strings.Cut(rest, "=")
 		if !nameRE.MatchString(name) {
-			fmt.Fprintf(out, "FAIL: %s: invalid check name\n", name)
+			line(out, "FAIL: %s: invalid check name\n", name)
 			return 1
 		}
 		if (kind == "blob") != hasPath {
-			fmt.Fprintf(out, "FAIL: %s: malformed spec %q (want blob:NAME=PATH or skip:NAME)\n", name, s)
+			line(out, "FAIL: %s: malformed spec %q (want blob:NAME=PATH or skip:NAME)\n", name, s)
 			return 1
 		}
 		if seen[name] {
-			fmt.Fprintf(out, "FAIL: %s: duplicate check name\n", name)
+			line(out, "FAIL: %s: duplicate check name\n", name)
 			return 1
 		}
 		seen[name] = true
 		if kind == "skip" {
-			fmt.Fprintf(out, "SKIP: %s: check did not run\n", name)
+			line(out, "SKIP: %s: check did not run\n", name)
 			skipped++
 			continue
 		}
 		if err := checkBlob(path); err != nil {
-			fmt.Fprintf(out, "FAIL: %s: %v\n", name, err)
+			line(out, "FAIL: %s: %v\n", name, err)
 			return 1
 		}
-		fmt.Fprintf(out, "PASS: %s\n", name)
+		line(out, "PASS: %s\n", name)
 	}
 	if skipped > 0 {
-		fmt.Fprintf(out, "FAIL: boot gate: %d required check(s) skipped; SKIP is not a pass\n", skipped)
+		line(out, "FAIL: boot gate: %d required check(s) skipped; SKIP is not a pass\n", skipped)
 		return 1
 	}
-	fmt.Fprintf(out, "OK: boot gate (%d checks)\n", len(specs))
+	line(out, "OK: boot gate (%d checks)\n", len(specs))
 	return 0
 }
 
@@ -172,7 +208,7 @@ func runScan(args []string, out, errw io.Writer) int {
 		return usage(errw)
 	}
 	block := func(f string, a ...any) int {
-		fmt.Fprintf(out, "FAIL: %s: %s\n", *name, fmt.Sprintf(f, a...))
+		line(out, "FAIL: %s: %s\n", *name, fmt.Sprintf(f, a...))
 		return 1
 	}
 	// a leftover file must never pass for fresh scanner output
@@ -231,7 +267,7 @@ func runScan(args []string, out, errw io.Writer) int {
 	if t := strings.TrimSpace(string(b)); t[0] != '{' && t[0] != '[' {
 		return block("output is valid JSON but not a JSON object or array")
 	}
-	fmt.Fprintf(out, "PASS: %s (scanner completed with parseable output; findings are not evaluated here)\n", *name)
+	line(out, "PASS: %s (scanner completed with parseable output; findings are not evaluated here)\n", *name)
 	return 0
 }
 
@@ -249,7 +285,7 @@ func aggregate(args []string, out io.Writer) int {
 	for _, r := range results {
 		n, v, ok := strings.Cut(r, "=")
 		if !ok || !nameRE.MatchString(n) {
-			fmt.Fprintf(out, "FAIL: %s: malformed result (want NAME=PASS|SKIP|FAIL)\n", r)
+			line(out, "FAIL: %s: malformed result (want NAME=PASS|SKIP|FAIL)\n", r)
 			return 1
 		}
 		got[n] = append(got[n], v)
@@ -258,7 +294,7 @@ func aggregate(args []string, out io.Writer) int {
 	done := map[string]bool{}
 	for _, n := range req {
 		if !nameRE.MatchString(n) {
-			fmt.Fprintf(out, "FAIL: %s: invalid check name\n", n)
+			line(out, "FAIL: %s: invalid check name\n", n)
 			return 1
 		}
 		if done[n] {
@@ -278,16 +314,16 @@ func aggregate(args []string, out io.Writer) int {
 			why = "reported FAIL"
 		}
 		if why != "" {
-			fmt.Fprintf(out, "FAIL: %s: %s\n", n, why)
+			line(out, "FAIL: %s: %s\n", n, why)
 			bad++
 		} else {
-			fmt.Fprintf(out, "PASS: %s\n", n)
+			line(out, "PASS: %s\n", n)
 		}
 	}
 	if bad > 0 {
 		return 1
 	}
-	fmt.Fprintf(out, "OK: aggregate (%d required checks passed)\n", len(done))
+	line(out, "OK: aggregate (%d required checks passed)\n", len(done))
 	return 0
 }
 
@@ -309,6 +345,117 @@ func anyOther(vs []string) string {
 	return ""
 }
 
+func parseCSV(s string) ([]string, bool) {
+	if s == "" {
+		return nil, true
+	}
+	parts := strings.Split(s, ",")
+	for _, p := range parts {
+		if !nameRE.MatchString(p) {
+			return nil, false
+		}
+	}
+	return parts, true
+}
+
+// runNeeds judges GitHub's needs context (JSON in $NEEDS). Only "success" passes a
+// required job; skipped, cancelled, failure, missing and empty results all block.
+// Reported-only jobs must also be "success" but print SKIP, never PASS.
+func runNeeds(args []string, out, errw io.Writer) int {
+	fl := flag.NewFlagSet("needs", flag.ContinueOnError)
+	fl.SetOutput(errw)
+	envName := fl.String("env", "NEEDS", "environment variable holding the needs JSON")
+	reqCSV := fl.String("required", "", "comma-separated required job names")
+	repCSV := fl.String("reported", "", "comma-separated reported-only job names")
+	if err := fl.Parse(args); err != nil || fl.NArg() != 0 {
+		return usage(errw)
+	}
+	req, ok1 := parseCSV(*reqCSV)
+	rep, ok2 := parseCSV(*repCSV)
+	if !ok1 || !ok2 {
+		line(out, "FAIL: needs: invalid job-name list (empty or malformed element)\n")
+		return 1
+	}
+	if len(req) == 0 {
+		line(out, "FAIL: needs: no required jobs named (an empty requirement proves nothing)\n")
+		return 1
+	}
+	listed := map[string]bool{}
+	for _, n := range req {
+		listed[n] = true
+	}
+	for _, n := range rep {
+		if listed[n] {
+			line(out, "FAIL: %s: listed as both required and reported\n", n)
+			return 1
+		}
+		listed[n] = true
+	}
+	raw := os.Getenv(*envName)
+	if strings.TrimSpace(raw) == "" {
+		line(out, "FAIL: needs: environment variable %s is not set or empty\n", *envName)
+		return 1
+	}
+	var got map[string]struct {
+		Result string `json:"result"`
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	if err := dec.Decode(&got); err != nil || got == nil {
+		line(out, "FAIL: needs: %s is not valid JSON for the needs context: %v\n", *envName, err)
+		return 1
+	}
+	if dec.More() {
+		line(out, "FAIL: needs: %s is not valid JSON: trailing data\n", *envName)
+		return 1
+	}
+	var extra []string
+	for k := range got {
+		if !listed[k] {
+			extra = append(extra, k)
+		}
+	}
+	if len(extra) > 0 {
+		sort.Strings(extra)
+		line(out, "FAIL: %s: job is neither required nor reported (classify it in the workflow)\n", extra[0])
+		return 1
+	}
+	bad := 0
+	for _, n := range req {
+		r, ok := got[n]
+		switch {
+		case !ok:
+			line(out, "FAIL: %s: no result (job did not report; counts as failed)\n", n)
+			bad++
+		case r.Result == "success":
+			line(out, "PASS: %s\n", n)
+		case r.Result == "skipped":
+			line(out, "FAIL: %s: skipped (SKIP never satisfies a required check)\n", n)
+			bad++
+		default:
+			line(out, "FAIL: %s: job result is %q (only success passes)\n", n, r.Result)
+			bad++
+		}
+	}
+	for _, n := range rep {
+		r, ok := got[n]
+		switch {
+		case !ok:
+			line(out, "FAIL: %s: no result (job did not report; counts as failed)\n", n)
+			bad++
+		case r.Result == "success":
+			line(out, "SKIP: %s: reported only, not required (no check behind it yet; success here is not evidence)\n", n)
+		default:
+			line(out, "FAIL: %s: job result is %q (only success passes)\n", n, r.Result)
+			bad++
+		}
+	}
+	if bad > 0 {
+		return 1
+	}
+	line(out, "OK: needs (%d required checks passed, %d reported only)\n", len(req), len(rep))
+	return 0
+}
+
 func notrun(args []string, out, errw io.Writer) int {
 	if len(args) != 2 || !nameRE.MatchString(args[0]) {
 		return usage(errw)
@@ -317,12 +464,12 @@ func notrun(args []string, out, errw io.Writer) int {
 	_, err := os.Lstat(path)
 	switch {
 	case err == nil:
-		fmt.Fprintf(out, "FAIL: %s: the target now exists but no check for it is implemented\n", name)
+		line(out, "FAIL: %s: the target now exists but no check for it is implemented\n", name)
 		return 1
 	case errors.Is(err, os.ErrNotExist):
-		fmt.Fprintf(out, "SKIP: %s: this check did not run: nothing to check yet (target absent)\n", name)
+		line(out, "SKIP: %s: this check did not run: nothing to check yet (target absent)\n", name)
 		return 0
 	}
-	fmt.Fprintf(out, "FAIL: %s: cannot inspect target: %v\n", name, err)
+	line(out, "FAIL: %s: cannot inspect target: %v\n", name, err)
 	return 1
 }
