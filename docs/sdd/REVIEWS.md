@@ -18,3 +18,5 @@ Why this exists: the M0 validator found that reviewer verdicts lived only in the
 | TASK-0006 | review 1 | PASS WITH NOTES | 49 mutations. Important: gates not consumed by CI; green `policy-delta` SKIP; static checker gaps. |
 | TASK-0006 | scoped re-review | APPROVE | 18 new plus 20 earlier mutations; two benign survivors. A planted token blocked through the scan gate. gitleaks sha256 re-derived and matched. |
 | M0 | milestone validator | Honesty FAIL (Important); exit readiness NOT MET | See the "M0 milestone validation" section of progress.md. |
+| TASK-0006 | fix round 2 re-review | APPROVE | About 45 mutants; 400 aggregate and 36 needs differential cases, 0 regressions. Important found: trailing closer accepted by `needs`; skillindex empty root. |
+| TASK-0006 | fix round 3 re-review | APPROVE | 24 mutants, one equivalent survivor (duplicate keys inside arrays). Minors: unbounded `boot` read, case-folded duplicates in outputs, unconfined `-out`. |
