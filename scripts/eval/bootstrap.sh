@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# TASK-0001 eval: eval/repo/bootstrap-clean-clone
+# Shell harness only. Build/check logic lives in Go (control-plane/cmd/ciguard).
+# Fails closed: any unmet assertion => non-zero exit.
+set -u
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "FAIL: not inside a git repository"; exit 1; }
+
+# The documented commands. README.md must contain these verbatim (asserted below).
+GO_BUILD_CMD='go build ./kernel/... ./control-plane/... ./gateway/...'
+GO_VET_CMD='go vet ./kernel/... ./control-plane/... ./gateway/...'
+GO_TEST_CMD='go test ./kernel/... ./control-plane/... ./gateway/...'
+CARGO_BUILD_CMD='cargo build --locked --offline --manifest-path rust/Cargo.toml'
+CARGO_TEST_CMD='cargo test --locked --offline --manifest-path rust/Cargo.toml'
+
+export GOFLAGS=-mod=readonly GOPROXY=off GOTOOLCHAIN=local CARGO_NET_OFFLINE=true
+
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "$TMP"' EXIT
+FAILS=0
+PASSES=0
+
+pass() { PASSES=$((PASSES + 1)); echo "PASS: $1"; }
+fail() { FAILS=$((FAILS + 1)); echo "FAIL: $1"; }
+# check NAME CMD... : run CMD, pass on exit 0
+check() {
+  local name=$1; shift
+  local out
+  if out=$("$@" 2>&1); then pass "$name"; else fail "$name"; printf '%s\n' "$out" | sed 's/^/    | /' | tail -n 15; fi
+}
+# check_in DIR NAME CMDSTRING : run CMDSTRING via bash -c in DIR
+check_in() {
+  local dir=$1 name=$2 cmd=$3 out
+  if out=$(cd "$dir" && bash -c "$cmd" 2>&1); then pass "$name"; else fail "$name"; printf '%s\n' "$out" | sed 's/^/    | /' | tail -n 15; fi
+}
+
+clone() { git clone -q --no-hardlinks "$ROOT" "$1"; }
+
+echo "== TASK-0001 bootstrap-clean-clone eval =="
+echo "repo HEAD: $(git -C "$ROOT" rev-parse --short HEAD) (committed files only)"
+
+clone "$TMP/a" || { echo "FAIL: cannot clone repository"; exit 1; }
+A="$TMP/a"
+
+echo "-- structure"
+for f in go.work kernel/go.mod control-plane/go.mod gateway/go.mod rust/Cargo.toml rust/Cargo.lock \
+         rust/worker-runner/Cargo.toml rust/parsers/Cargo.toml .github/workflows/ci.yml docs/BRANCHING.md; do
+  if [ -f "$A/$f" ]; then pass "exists: $f"; else fail "missing: $f (no workspace skeleton exists yet)"; fi
+done
+
+echo "-- Go workspace"
+check_in "$A" "go build (documented)" "$GO_BUILD_CMD"
+check_in "$A" "go vet" "$GO_VET_CMD"
+check_in "$A" "go test" "$GO_TEST_CMD"
+
+echo "-- Rust workspace (independent of Go)"
+check_in "$A" "cargo build (documented)" "$CARGO_BUILD_CMD"
+check_in "$A" "cargo test" "$CARGO_TEST_CMD"
+
+echo "-- TASK-0002 fixture corpus integrity (root module)"
+check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go vet ./internal/... && go test -count=1 ./internal/evalcorpus"
+check_in "$A" "root go.mod declares no require" 'test -f go.mod && ! grep -q "^[[:space:]]*require" go.mod'
+
+echo "-- zero third-party deps, no Python"
+check_in "$A" "go.mod files declare no require" '
+  for m in kernel control-plane gateway; do
+    test -f $m/go.mod || exit 1
+    if grep -q "^[[:space:]]*require" $m/go.mod; then echo "$m has require"; exit 1; fi
+  done'
+check_in "$A" "Cargo.lock lists only the 2 workspace crates" '
+  test -f rust/Cargo.lock || exit 1
+  test "$(grep -c "^\[\[package\]\]" rust/Cargo.lock)" = 2'
+check_in "$A" "no Python files tracked" '
+  if git ls-files | grep -E "\.py$|(^|/)(requirements[^/]*\.txt|pyproject\.toml|setup\.py|Pipfile)$"; then exit 1; fi'
+
+echo "-- documented commands appear verbatim in README"
+for c in "$GO_BUILD_CMD" "$CARGO_BUILD_CMD"; do
+  if grep -qF -- "$c" "$A/README.md"; then pass "README has: $c"; else fail "README missing: $c"; fi
+done
+
+echo "-- commit-subject check (Conventional Commits)"
+GUARD="$TMP/ciguard"
+if (cd "$A" && go build -trimpath -o "$GUARD" ./control-plane/cmd/ciguard) >"$TMP/guard-build.log" 2>&1; then
+  pass "ciguard builds"
+  check "valid subjects accepted" bash -c "'$GUARD' subjects < '$A/testdata/commit-subjects/valid.txt'"
+  while IFS= read -r line; do
+    if printf '%s\n' "$line" | "$GUARD" subjects >/dev/null 2>&1; then
+      fail "non-conventional subject ACCEPTED: '$line'"
+    else
+      pass "rejected: '$line'"
+    fi
+  done < "$A/testdata/commit-subjects/invalid.txt"
+  check "empty input rejected (fail closed)" bash -c "! '$GUARD' subjects < /dev/null"
+  R=owner/repo
+  check "promotion develop->main same repo allowed" "$GUARD" promotion main develop $R $R
+  check "promotion feat/x->main same repo rejected" bash -c "! '$GUARD' promotion main feat/x $R $R"
+  check "promotion into develop unrestricted (same repo)" "$GUARD" promotion develop feat/x $R $R
+  check "fork spoof: develop->main from fork rejected" bash -c "! '$GUARD' promotion main develop $R attacker/repo"
+  check "promotion without head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop"
+  check "promotion with empty head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop $R ''"
+  check "promotion with empty base repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop '' $R"
+  check "shim fails closed without binary" bash -c "cd '$A' && ASP_CIGUARD=/nonexistent bash scripts/ci/commit-subjects.sh HEAD HEAD; test \$? -ne 0"
+else
+  fail "ciguard builds (no Go workspace / control-plane/cmd/ciguard yet)"
+  sed 's/^/    | /' "$TMP/guard-build.log" | tail -n 8
+fi
+
+echo "-- reproducible build (two clean clones, different directories, -trimpath)"
+clone "$TMP/dir-one-xxxxxxxx" && clone "$TMP/d2"
+H1="" H2=""
+if (cd "$TMP/dir-one-xxxxxxxx" && go build -trimpath -buildvcs=false -o "$TMP/k1" ./kernel/cmd/kernel) >"$TMP/k1.log" 2>&1 \
+   && (cd "$TMP/d2" && go build -trimpath -buildvcs=false -o "$TMP/k2" ./kernel/cmd/kernel) >"$TMP/k2.log" 2>&1; then
+  H1=$(sha256sum "$TMP/k1" | cut -d' ' -f1); H2=$(sha256sum "$TMP/k2" | cut -d' ' -f1)
+  echo "    sha256 #1: $H1"; echo "    sha256 #2: $H2"
+  if [ -n "$H1" ] && [ "$H1" = "$H2" ]; then pass "kernel binary identical across directories (same machine only)"; else fail "kernel binary hashes differ"; fi
+else
+  fail "kernel binary build for reproducibility check (no kernel/cmd/kernel yet)"
+  tail -n 4 "$TMP/k1.log" | sed 's/^/    | /'
+fi
+
+echo "-- README honesty"
+if grep -qF "pinned toolchains" "$A/README.md"; then fail "README claims 'pinned toolchains' (nothing is pinned)"; else pass "README does not claim pinned toolchains"; fi
+
+echo "-- CI workflow wiring"
+check_in "$A" "ci.yml runs the bootstrap eval" 'grep -q "scripts/eval/bootstrap.sh" .github/workflows/ci.yml'
+check_in "$A" "ci.yml runs the commit-subject check" 'grep -q "scripts/ci/commit-subjects.sh" .github/workflows/ci.yml'
+check_in "$A" "ci.yml runs the promotion guard" 'grep -q "promotion" .github/workflows/ci.yml'
+check_in "$A" "ci.yml passes head repo and base repo to promotion guard" 'grep -q "github.event.pull_request.head.repo.full_name" .github/workflows/ci.yml && grep -q "github.repository" .github/workflows/ci.yml'
+check_in "$A" "BRANCHING.md states develop default and main promotion-only" 'grep -qi "develop" docs/BRANCHING.md && grep -qi "promotion" docs/BRANCHING.md'
+check_in "$A" "BRANCHING.md says only commit subjects are checked" 'grep -q "only commit subjects" docs/BRANCHING.md'
+
+echo "== result: $PASSES passed, $FAILS failed =="
+[ "$FAILS" -eq 0 ] && [ "$PASSES" -gt 0 ]
