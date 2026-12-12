@@ -42,7 +42,7 @@ t() {
   if [ -n "$why" ]; then record "$name" 0 "$why: $(printf '%s' "$out" | tr '\n' '|')"; else record "$name" 1 ""; fi
 }
 
-fresh_out() { N=$((N + 1)); echo "$TMP/scan-out.$N.json"; }
+fresh_out() { N=$((N + 1)); o="$TMP/scan-out.$N.json"; }  # sets the caller's $o (no subshell, so N advances)
 
 # suite BIN: the gate assertions, independent of which binary is behind BIN.
 suite() {
@@ -58,24 +58,24 @@ suite() {
   : > "$TMP/empty.blob"
   t boot-empty-blob-fails 1 '^FAIL: policy: .*empty' '^(PASS|OK)' -- "$B" boot "blob:policy=$TMP/empty.blob"
 
-  o=$(fresh_out)
+  fresh_out
   t scan-valid-output-passes 0 '^PASS: sec' '^FAIL' -- "$B" scan -name sec -out "$o" -- cp "$FIX/scan/valid.json" "$o"
-  o=$(fresh_out)
+  fresh_out
   t scan-error-blocks 1 '^FAIL: sec: scanner exited with status 1' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- false
-  o=$(fresh_out)
+  fresh_out
   t scan-valid-output-cannot-rescue-failing-scanner 1 '^FAIL: sec: scanner exited with status 3' '^(PASS|OK)' -- \
     "$B" scan -name sec -out "$o" -- sh -c 'cp "$1" "$2"; exit 3' sh "$FIX/scan/valid.json" "$o"
-  o=$(fresh_out)
+  fresh_out
   t scan-crash-blocks 1 '^FAIL: sec: scanner terminated by signal' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- sh -c 'kill -s KILL $$'
-  o=$(fresh_out)
+  fresh_out
   t scan-garbage-output-blocks 1 '^FAIL: sec: .*unparsable' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- cp "$FIX/scan/garbage.txt" "$o"
-  o=$(fresh_out)
+  fresh_out
   t scan-empty-output-blocks 1 '^FAIL: sec: .*empty' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- cp "$FIX/scan/empty.json" "$o"
-  o=$(fresh_out)
+  fresh_out
   t scan-null-output-blocks 1 '^FAIL: sec: .*not a JSON object or array' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- cp "$FIX/scan/null.json" "$o"
-  o=$(fresh_out)
+  fresh_out
   t scan-missing-output-blocks 1 '^FAIL: sec: .*no output' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- true
-  o=$(fresh_out)
+  fresh_out
   t scan-missing-scanner-blocks 1 '^FAIL: sec: scanner did not start' '^(PASS|OK)' -- "$B" scan -name sec -out "$o" -- "$TMP/no-such-scanner"
 
   t aggregate-skip-blocks 1 '^FAIL: policy-delta: skipped' '^OK:' -- "$B" aggregate go-checks policy-delta -- go-checks=PASS policy-delta=SKIP
