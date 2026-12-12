@@ -76,6 +76,13 @@ func Build(o BuildOptions) error {
 	if err != nil {
 		return err
 	}
+	overrides, err := readOverrides(o.Out)
+	if err != nil {
+		return err
+	}
+	if err := checkOverrideIDs(overrides, routes); err != nil {
+		return err
+	}
 
 	m := &Manifest{Schema: SchemaVersion, Source: Source{Repo: o.Upstream, Branch: o.Branch, Commit: o.Pin}}
 	var built []builtSkill
@@ -84,7 +91,7 @@ func Build(o BuildOptions) error {
 			m.Withheld = append(m.Withheld, WithheldSkill{ID: r.ID, Flags: r.Flags})
 			continue
 		}
-		bs, err := buildSkill(srcReal, r, table)
+		bs, err := buildSkill(srcReal, r, table, overrides)
 		if err != nil {
 			return err
 		}
@@ -287,7 +294,7 @@ func collect(srcRoot, dir string) (files []vendored, withheld []WithheldFile, er
 	return files, withheld, nil
 }
 
-func buildSkill(src string, r RouteEntry, table map[string]readmeRow) (builtSkill, error) {
+func buildSkill(src string, r RouteEntry, table map[string]readmeRow, overrides map[string]OverrideRow) (builtSkill, error) {
 	dir := filepath.Join(src, r.ID)
 	files, withheld, err := collect(src, dir)
 	if err != nil {
@@ -313,10 +320,19 @@ func buildSkill(src string, r RouteEntry, table map[string]readmeRow) (builtSkil
 	sort.Strings(flags)
 
 	license, licSrc := "", ""
-	if row, ok := table[r.ID]; ok && row.license != "" {
+	if row, ok := table[r.ID]; ok && allowedLicen[row.license] {
 		license, licSrc = row.license, "readme"
-	} else if fmLicense != "" {
+	} else if allowedLicen[fmLicense] {
 		license, licSrc = fmLicense, "frontmatter"
+	}
+	if ov, ok := overrides[r.ID]; ok {
+		if license != "" {
+			if ov.License == license {
+				return builtSkill{}, fmt.Errorf("%s: redundant override for %q (already %s from %s)", LicensesFile, r.ID, license, licSrc)
+			}
+			return builtSkill{}, fmt.Errorf("%s: override for %q shadows its %s license %s", LicensesFile, r.ID, licSrc, license)
+		}
+		license, licSrc = ov.License, "override:"+ov.Basis
 	}
 	if !allowedLicen[license] {
 		return builtSkill{}, fmt.Errorf("skill %q: license %q not allowed (only MIT, Apache-2.0 may be vendored)", r.ID, license)
@@ -426,4 +442,27 @@ func renderSources(m *Manifest, table map[string]readmeRow) string {
 		}
 	}
 	return b.String()
+}
+
+// checkOverrideIDs rejects override rows naming unknown or W-tier skills.
+func checkOverrideIDs(overrides map[string]OverrideRow, routes []RouteEntry) error {
+	tier := map[string]string{}
+	for _, r := range routes {
+		tier[r.ID] = r.Tier
+	}
+	ids := make([]string, 0, len(overrides))
+	for id := range overrides {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		t, ok := tier[id]
+		if !ok {
+			return fmt.Errorf("%s: unknown skill id %q", LicensesFile, id)
+		}
+		if t == "W" {
+			return fmt.Errorf("%s: skill %q is W-tier and never vendored", LicensesFile, id)
+		}
+	}
+	return nil
 }

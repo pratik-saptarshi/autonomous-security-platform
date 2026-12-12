@@ -226,3 +226,55 @@ b61c2f0 test(skillindex): RED tests and not-implemented stubs for TASK-0112
 - CLI exit code for build failure is 1 and usage errors 2 (brief only specified verify).
 - The new CI job has not run; the workflow file was only edited by pattern from existing jobs.
 - Independent review not performed (implementer only).
+
+## Follow-up 1: licenses.tsv override (RED record)
+Change request: optional hand-authored `<root>/skills/aep/licenses.tsv` (id, license, basis); precedence README (exactly allowed) > frontmatter > override; `—` is missing; build errors for unknown/W/duplicate/disallowed/empty-basis/redundant/shadowing rows; verify checks override rows against the manifest and flags stale rows. No stubs needed: the existing code compiles and the new tests fail on assertions (real-data failure mode reproduced: `license "—" not allowed`, no override support). Command: `go test -count=1 ./internal/skillindex`. Failure reason matches the stated one. Verbatim output:
+
+```
+--- FAIL: TestLicensePrecedence (0.02s)
+    --- FAIL: TestLicensePrecedence/em_dash_is_missing,_frontmatter_used (0.00s)
+        licenses_test.go:42: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+    --- FAIL: TestLicensePrecedence/disallowed_readme_falls_to_frontmatter (0.00s)
+        licenses_test.go:42: Build failed: skill "delta": license "GPL-3.0" not allowed (only MIT, Apache-2.0 may be vendored)
+    --- FAIL: TestLicensePrecedence/em_dash_and_no_frontmatter_uses_override (0.00s)
+        licenses_test.go:42: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+    --- FAIL: TestLicensePrecedence/disallowed_frontmatter_falls_to_override (0.00s)
+        licenses_test.go:42: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+    --- FAIL: TestLicensePrecedence/basis_sanitized_and_cut_to_120 (0.00s)
+        licenses_test.go:42: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+--- FAIL: TestLicenseOverrideBuildErrors (0.03s)
+    --- FAIL: TestLicenseOverrideBuildErrors/unknown_id (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "unknown skill id"
+    --- FAIL: TestLicenseOverrideBuildErrors/W-tier_id (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "W-tier"
+    --- FAIL: TestLicenseOverrideBuildErrors/duplicate (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "duplicate"
+    --- FAIL: TestLicenseOverrideBuildErrors/licence_outside_allowlist (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "not allowed"
+    --- FAIL: TestLicenseOverrideBuildErrors/empty_licence (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "not allowed"
+    --- FAIL: TestLicenseOverrideBuildErrors/empty_basis (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "empty basis"
+    --- FAIL: TestLicenseOverrideBuildErrors/blank_basis (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "empty basis"
+    --- FAIL: TestLicenseOverrideBuildErrors/missing_basis_field (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "3 tab-separated"
+    --- FAIL: TestLicenseOverrideBuildErrors/redundant_same_licence (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "redundant override"
+    --- FAIL: TestLicenseOverrideBuildErrors/shadows_other_licence (0.00s)
+        licenses_test.go:89: err = skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored), want licenses.tsv error containing "shadows"
+--- FAIL: TestLicenseOverrideNeverWritten (0.00s)
+    licenses_test.go:101: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+--- FAIL: TestLicenseOverrideDeterministic (0.00s)
+    licenses_test.go:115: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+--- FAIL: TestVerifyLicenseOverride (0.00s)
+    licenses_test.go:133: Build failed: skill "delta": license "—" not allowed (only MIT, Apache-2.0 may be vendored)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.409s
+FAIL
+```
+
+### Follow-up 1: GREEN
+Implemented in `internal/skillindex/licenses.go` plus small edits to `build.go` and `verify.go`. Licence precedence: README value only if exactly allowed (so `—` and disallowed values count as missing), then frontmatter if allowed, then `licenses.tsv` (`license_source` = `override:<basis>`, basis whitespace-collapsed and cut to 120 runes). Build errors: unknown id, W-tier id, duplicate, licence outside allowlist, empty basis, wrong field count, redundant override (same licence) and shadowing (different licence). Build reads `<out>/licenses.tsv` and never writes it; a missing file means no overrides. Verify: every `override:` skill needs a row with the same licence and basis; unused rows are `stale override`. `go test -count=1 ./internal/skillindex`: ok (also under `-race`). Mutation proof: redundant check off, stale check off, and "any README value wins" each make tests fail (counts in the run above were non-zero).
+
+Gaps: the override file lives at `<out>/licenses.tsv`, which equals `<root>/skills/aep/licenses.tsv` in the default layout; with a custom `-out` that differs from the routing location it is read from `-out`. Not exercised against the real 142-skill tree. If an override basis is cut at 120 runes, the file's basis is compared in its sanitized form, so a longer basis in the file still verifies. The em dash is handled by the generic "not exactly allowed" rule rather than a special case.

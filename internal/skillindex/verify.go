@@ -34,6 +34,7 @@ func Verify(root string) []string {
 		v.checkManifest(m, rmap, routes)
 		v.checkLib(m, rmap)
 		v.checkIndexes(m, rmap)
+		v.checkLicenseOverrides(m)
 	}
 	v.checkClaudeSkills()
 	v.checkMaster(m)
@@ -378,6 +379,36 @@ func (v *verifier) checkMaster(m *Manifest) {
 			if contains(s.Flags, "owner_gated") && !mentionsID(text, s.ID) {
 				v.fail("master SKILL.md: does not mention owner_gated skill %s", s.ID)
 			}
+		}
+	}
+}
+
+// checkLicenseOverrides ties licenses.tsv and the manifest together: every
+// override-sourced licence needs a matching row, and no row may be unused.
+func (v *verifier) checkLicenseOverrides(m *Manifest) {
+	rows, err := readOverrides(v.aep)
+	if err != nil {
+		v.fail("licenses.tsv: invalid (%v)", err)
+		return
+	}
+	used := map[string]bool{}
+	for _, s := range m.Skills {
+		basis, isOv := strings.CutPrefix(s.LicenseSource, "override:")
+		if !isOv {
+			continue
+		}
+		used[s.ID] = true
+		r, ok := rows[s.ID]
+		switch {
+		case !ok:
+			v.fail("licenses.tsv: no row for override skill %s", s.ID)
+		case r.License != s.License || r.Basis != basis:
+			v.fail("licenses.tsv: row for %s does not match manifest", s.ID)
+		}
+	}
+	for id := range rows {
+		if !used[id] {
+			v.fail("licenses.tsv: stale override for skill %s", id)
 		}
 	}
 }
