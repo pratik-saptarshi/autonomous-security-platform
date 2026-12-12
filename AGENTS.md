@@ -45,6 +45,7 @@ exception budget ≤3 active Critical/KEV and ≤15 total; no repo-wide Critical
 - **Shell** — thin fail-closed shims only; no logic.
 - **Python — prohibited for platform code.** Upstream Python services (SecObserve, DefectDojo CE, Faraday CE) run isolated, pinned, unmodified. Any exception needs an ADR plus owner approval.
 - Copyleft code never links into the core.
+- **Pinned upstream binaries are non-platform code but declared platform dependencies** (ADR-0001, `docs/deps/DEPENDENCIES.md`). NeuroStrata is one: an independent, supervised, secondary runtime process for memory and task/memory/AST graphs. The **ledger stays authoritative**; NeuroStrata holds no authority, is never evidence, and the gate and offline CLI never call it. Builders use a **separate build-lane instance** (`asp-build` namespace), never the runtime `asp` store, with installers/hooks disabled. Nothing is wired until TASK-0106–0111 pass their evals.
 
 ## 5. Trust model and agent behavior
 
