@@ -585,8 +585,8 @@ func TestFreshnessWithNoManifestsFailsClosed(t *testing.T) {
 
 func TestRunExitCodes(t *testing.T) {
 	f := newFx(t)
-	t.Setenv("CI", "")
-	t.Setenv("GITHUB_ACTIONS", "")
+	clearEnv(t, "CI")
+	clearEnv(t, "GITHUB_ACTIONS")
 	run := func(args ...string) (int, string, string) {
 		var o, e bytes.Buffer
 		c := Run(args, &o, &e)
@@ -622,8 +622,8 @@ func TestRunGenerateIsDeliberateAndRefusedInCI(t *testing.T) {
 	if _, err := os.Lstat(f.p(demoManifest)); err == nil {
 		t.Fatal("manifest was written under CI=true")
 	}
-	t.Setenv("CI", "")
-	t.Setenv("GITHUB_ACTIONS", "")
+	clearEnv(t, "CI")
+	clearEnv(t, "GITHUB_ACTIONS")
 	o.Reset()
 	e.Reset()
 	if c := Run([]string{"generate", "-root", f.root, "-tree", demoTree, "-manifest", demoManifest}, &o, &e); c != 0 {
@@ -641,8 +641,8 @@ func TestRunGenerateIsDeliberateAndRefusedInCI(t *testing.T) {
 
 func TestRunGenerateRefusesSymlinkedManifestTarget(t *testing.T) {
 	f := newFx(t)
-	t.Setenv("CI", "")
-	t.Setenv("GITHUB_ACTIONS", "")
+	clearEnv(t, "CI")
+	clearEnv(t, "GITHUB_ACTIONS")
 	b, _ := os.ReadFile(f.p(demoManifest))
 	write(t, f.root, "victim.txt", "precious")
 	os.Remove(f.p(demoManifest))
@@ -736,7 +736,7 @@ func TestVerifyAllRealTreeHasNoUnregisteredProvenance(t *testing.T) {
 func TestRunGenerateRefusedUnderGithubActions(t *testing.T) {
 	f := newFx(t)
 	os.Remove(f.p(demoManifest))
-	t.Setenv("CI", "")
+	clearEnv(t, "CI")
 	t.Setenv("GITHUB_ACTIONS", "true")
 	var o, e bytes.Buffer
 	if c := Run([]string{"generate", "-root", f.root, "-tree", demoTree, "-manifest", demoManifest}, &o, &e); c != 1 || !strings.Contains(e.String(), "GITHUB_ACTIONS") {
@@ -780,5 +780,46 @@ func TestRunEmptyRootIsAUsageError(t *testing.T) {
 	}
 	if f := Verify("", demoTree, demoManifest); len(f) == 0 {
 		t.Error(`Verify with an empty root passed`)
+	}
+}
+
+// clearEnv makes name genuinely absent for the test (t.Setenv(name, "") would
+// leave it set-but-empty, which the CI guard now treats as set), and restores it.
+func clearEnv(t *testing.T, name string) {
+	t.Helper()
+	t.Setenv(name, "")
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Fix round 3 (F8): the documented rule is "CI or GITHUB_ACTIONS set to any value".
+// An empty value is still set, so generate must refuse.
+func TestRunGenerateRefusedWhenCIVariableIsSetButEmpty(t *testing.T) {
+	for _, name := range []string{"CI", "GITHUB_ACTIONS"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFx(t)
+			os.Remove(f.p(demoManifest))
+			clearEnv(t, "CI")
+			clearEnv(t, "GITHUB_ACTIONS")
+			t.Setenv(name, "")
+			var o, e bytes.Buffer
+			c := Run([]string{"generate", "-root", f.root, "-tree", demoTree, "-manifest", demoManifest}, &o, &e)
+			if c != 1 || !strings.Contains(e.String(), "refused") || !strings.Contains(e.String(), name) {
+				t.Fatalf("%s set but empty: want refusal naming it, got %d %q", name, c, e.String())
+			}
+			if _, err := os.Lstat(f.p(demoManifest)); err == nil {
+				t.Fatalf("manifest was written with %s set to empty", name)
+			}
+		})
+	}
+	// control: both genuinely absent still generates
+	f := newFx(t)
+	os.Remove(f.p(demoManifest))
+	clearEnv(t, "CI")
+	clearEnv(t, "GITHUB_ACTIONS")
+	var o, e bytes.Buffer
+	if c := Run([]string{"generate", "-root", f.root, "-tree", demoTree, "-manifest", demoManifest}, &o, &e); c != 0 {
+		t.Fatalf("generate with both unset: %d %q", c, e.String())
 	}
 }

@@ -112,6 +112,15 @@ suite() {
   t needs-uppercase-result-key-blocks 1 '^FAIL: a: .*no "result" field' '^(PASS|OK)' -- env NEEDS='{"a":{"RESULT":"success"}}' "$B" needs -required a
   t notrun-empty-target-fails 1 '^FAIL: policy-delta: .*target path' '^(PASS|OK|SKIP)' -- "$B" notrun policy-delta ""
   t boot-empty-blob-path-fails 1 '^FAIL: policy: .*empty path' '^(PASS|OK)' -- "$B" boot "blob:policy="
+  t needs-trailing-brace-blocks 1 '^FAIL: needs: .*trailing data' '^(PASS|OK)' -- env NEEDS='{"a":{"result":"success"}}}' "$B" needs -required a
+  t needs-trailing-bracket-blocks 1 '^FAIL: needs: .*trailing data' '^(PASS|OK)' -- env NEEDS='{"a":{"result":"success"}} ]' "$B" needs -required a
+  t needs-trailing-newline-passes 0 '^OK: needs' '^FAIL' -- env NEEDS='{"a":{"result":"success"}}
+' "$B" needs -required a
+  t needs-duplicate-result-key-blocks 1 '^FAIL: needs: .*duplicate key' '^(PASS|OK)' -- env NEEDS='{"a":{"result":"failure","result":"success"}}' "$B" needs -required a
+  t needs-duplicate-required-name-blocks 1 '^FAIL: a: .*duplicate' '^(PASS|OK)' -- env NEEDS='{"a":{"result":"success"}}' "$B" needs -required a,a
+  printf '  \n\t\n' > "$TMP/ws.blob"
+  t boot-whitespace-only-blob-fails 1 '^FAIL: policy: .*(empty|whitespace)' '^(PASS|OK)' -- "$B" boot "blob:policy=$TMP/ws.blob"
+  t scan-dashdash-no-command-fails 2 '' '^(PASS|OK)' -- "$B" scan -name sec -out "$TMP/nocmd.json" --
 
   t notrun-absent-reports-skip-only 0 '^SKIP: policy-delta: ' '(PASS|OK)' -- "$B" notrun policy-delta "$TMP/no-such-policy-dir"
   mkdir -p "$TMP/policy-dir-present"
