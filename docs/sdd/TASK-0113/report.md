@@ -10,4 +10,10 @@ Independent review (fresh reviewer, report in the ledger): fidelity PASS (every 
 
 Real-data defects found by running the tool on the real library (not visible in fixtures): README licence table covers only 102 of 142 skills (tool failed closed, fixed by the override mechanism); two core skills (`executing-plans`, `subagent-driven-development`) depend on extensionless helper scripts that are not vendored (flagged `scripts_withheld`).
 
-Not verified: upstream licences for the 15 'unverified upstream' skills; the `open-code-review` LICENSE wording; behaviour of any library skill inside an ASP task; Claude Code auto-listing of the master.
+Not verified: upstream licences for the 14 'unverified upstream' skills; the `open-code-review` LICENSE wording; behaviour of any library skill inside an ASP task; Claude Code auto-listing of the master.
+
+## Re-review 2 (HEAD 6da95c3): APPROVE WITH CHANGES, all applied
+- Corrected the unverified-licence count from 15 to 14 in progress.md, this report and S11 (SOURCES.md has 14 marked rows plus one footnote line).
+- NOTICES/README.md: open-code-review copyright line now quotes the appendix; the commit claim now points at the table in that file.
+- `receiving-code-review` gained `defer_asp` (it posts review replies via `gh api`); master rule 5 names it.
+- Not done (ledgered, non-blocking): `verify` does not yet require or byte-compare the three MIT notices and open-code-review.LICENSE; the build does not scan vendored LICENSE files or nested frontmatter for disallowed licences (none exist in the real tree, all 12 are MIT).

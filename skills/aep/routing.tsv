@@ -104,7 +104,7 @@ re0-release	R	release	rl	owner_gated
 re0-work	S	build	im	-
 readchk	M	intake	pl,im	-
 readme-forge	S	writing	im	-
-receiving-code-review	C	review	im	-
+receiving-code-review	C	review	im	defer_asp
 receiving-review	S	review	im	-
 recurring-workflows	R	ops	ops	-
 remediation-cycle	C	review,supply	im,rv,sec	defer_asp

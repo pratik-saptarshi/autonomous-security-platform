@@ -1,6 +1,6 @@
 # Upstream licence notices
 
-Copies of the licence texts of upstream projects whose skills are vendored under `skills/aep/lib` (MIT requires the copyright and permission notice to accompany copies). Each file was read from the upstream repository's default branch at the commit noted in `skills/aep/licenses.tsv`.
+Copies of the licence texts of upstream projects whose skills are vendored under `skills/aep/lib` (MIT requires the copyright and permission notice to accompany copies). Each file was read from the upstream repository's default branch at the commit noted in the table below.
 
 | File | Upstream | Copyright line |
 |---|---|---|
@@ -8,7 +8,7 @@ Copies of the licence texts of upstream projects whose skills are vendored under
 | `mattpocock-skills.LICENSE` | mattpocock/skills | Matt Pocock, 2026 |
 | `storytold-craft-anything.LICENSE-MIT` | storytold/craft-anything (MIT option of MIT OR Apache-2.0) | ArtCraft Team and the Craft Anything contributors, 2026 |
 | `apache-2.0.LICENSE` | Standard Apache-2.0 text as shipped in `pratik-saptarshi/elephant-goldfish-model` (read at 239a763); matches the standard wording, plus the appendix | Not stated in the licence text (unmodified appendix); no upstream `NOTICE` file exists in either repository |
-| `open-code-review.LICENSE` | `pratik-saptarshi/open-code-review` LICENSE exactly as shipped (read at 6bb0753) | Not stated; see the deviation note below |
+| `open-code-review.LICENSE` | `pratik-saptarshi/open-code-review` LICENSE exactly as shipped (read at 6bb0753) | The appendix reads "Copyright 2026 alibaba/open-code-review Contributors"; see the deviation note below |
 
 Skills carrying their own `LICENSE`/`NOTICE` files (for example `humanizer`, `untangle-codebase`, `neurogenesis`, and the paperthin attribution directories) keep them inside `skills/aep/lib`. Rows in `licenses.tsv` marked "unverified upstream" rest on the owner's confirmation; verify them before any redistribution outside the owner's repositories.
 
@@ -16,4 +16,4 @@ Skills carrying their own `LICENSE`/`NOTICE` files (for example `humanizer`, `un
 
 Ten vendored skills are licensed Apache-2.0 (Apache section 4(a) requires a copy of the licence to accompany redistributions): the eight `egm-*` skills (source `pratik-saptarshi/elephant-goldfish-model`, whose LICENSE matches the standard text, copied as `apache-2.0.LICENSE`), and `delegate_code_review` and `open-code-review-delegate` (source `pratik-saptarshi/open-code-review`, copied unchanged as `open-code-review.LICENSE`).
 
-**Deviation found:** the `open-code-review` LICENSE labelled Apache-2.0 differs from the standard Apache-2.0 wording in about a dozen places (for example "of this definition" instead of "of this License", "complaint" instead of "lawsuit", "the Licensor"). It may be a reflowed or edited variant. The two skills that depend on it are vendored on the strength of the AEP README table and their own frontmatter, which both say Apache-2.0; the exact text has not been reconciled with the original upstream. Both repositories are forks, so the original copyright holders are not named here. Resolve before redistributing outside the owner's repositories.
+**Deviation found:** the `open-code-review` LICENSE labelled Apache-2.0 differs from the standard Apache-2.0 wording in about a dozen places (for example "of this definition" instead of "of this License", "complaint" instead of "lawsuit", "the Licensor"). It may be a reflowed or edited variant. The two skills that depend on it are vendored on the strength of the AEP README table and their own frontmatter, which both say Apache-2.0; the exact text has not been reconciled with the original upstream. Both repositories are forks; apart from the open-code-review appendix line above, no named copyright holder appears in either licence text. Resolve before redistributing outside the owner's repositories.
