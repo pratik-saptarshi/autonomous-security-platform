@@ -3,6 +3,7 @@ package goldentest
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -114,7 +115,10 @@ func TestSelfFix1PathConfinement(t *testing.T) {
 	write(t, filepath.Join(outside, "target"), "OUTSIDE")
 	write(t, filepath.Join(work, "testdata", "inside.golden"), `{"a":1}`)
 	if err := os.Symlink(filepath.Join("..", "..", "outside", "target"), filepath.Join(work, "testdata", "link.golden")); err != nil {
-		t.Skip("symlinks unavailable:", err)
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks unavailable:", err)
+		}
+		t.Fatalf("symlink creation failed (skip allowed only on windows): %v", err)
 	}
 	if err := os.Symlink(filepath.Join("..", "..", "outside"), filepath.Join(work, "testdata", "dirlink")); err != nil {
 		t.Fatal(err)

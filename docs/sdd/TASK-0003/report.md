@@ -169,3 +169,31 @@ Accepted, not fixed: dotted-key path ambiguity (key "a.b" vs nested a→b print 
 ### Fix-round not verified
 - Windows path/symlink semantics untested; checkPath has a TOCTOU window between Lstat and write (single-user local tool; rename replaces the final path component, so a symlink raced in at the final component is replaced, not followed, but a raced directory symlink is not caught).
 - Hard links to the golden are not detected (rename breaks the link rather than writing through it).
+
+## Fix round 2 (scoped re-review: APPROVE WITH CHANGES)
+
+### RED (commit: test(goldentest) fix-round-2 tests)
+Finding: checkPath Clean()ed the path and Lstat'd only cleaned components, but the filesystem operations used the original string, so `td/lnk/../x.json` (lnk -> dir outside the tree) read and rewrote outside files. New tests are in internal/goldentest/fix2_test.go (all TestSelfFix2*); the Skip on symlink creation in fix1_test.go now Fatals except on windows. Command: `go test -count=1 ./internal/goldentest`. Verbatim failing tests and messages:
+```
+--- FAIL: TestSelfFix2DotDotThroughSymlinkRefused (0.00s)
+--- FAIL: TestSelfFix2UncleanPathsRefused (0.00s)
+--- FAIL: TestSelfFix2UpdateFileMode (0.00s)
+--- FAIL: TestSelfFix2UpdateDoesNotCreateDirectories (0.00s)
+--- FAIL: TestSelfFix2GitignoreCoversTempFiles (0.00s)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/goldentest	0.027s
+FAIL
+    fix2_test.go:42: read via symlink/.. must fail closed even when content matches
+    fix2_test.go:74: unclean path "./td/ok.json" must be refused
+    fix2_test.go:74: unclean path "td//ok.json" must be refused
+    fix2_test.go:74: unclean path "td/./ok.json" must be refused
+    fix2_test.go:74: unclean path "td/real/../ok.json" must be refused
+    fix2_test.go:126: existing golden mode must be preserved, got -rw-r--r--
+    fix2_test.go:142: update of td/typo/g.json with a missing parent must fail
+    fix2_test.go:142: update of nodir/g.json with a missing parent must fail
+    fix2_test.go:142: update of td/typo/deeper/g.json with a missing parent must fail
+    fix2_test.go:147: directory td/typo was created
+    fix2_test.go:147: directory nodir was created
+    fix2_test.go:161: .gitignore must list .golden-*.tmp: <nil>
+```
+The first run of the bypass test showed the update bypass but masked the read bypass (an earlier update had rewritten the outside file so the later read mismatched); the test was reordered (read-that-matches first) before the RED commit, and now shows both. TestSelfFix2SurrogateBoundaries passes at RED by design (it kills the reviewer's survivors; see mutation list).
