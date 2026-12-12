@@ -27,6 +27,8 @@ const (
 	SchemaVersion = 1
 	// NormalizedDir holds pinned normalized outputs for accept fixtures.
 	NormalizedDir = "normalized"
+	// MaxManifestBytes caps Parse input.
+	MaxManifestBytes = 1 << 20
 
 	OutcomeAccept = "accept"
 	OutcomeReject = "reject"
@@ -70,6 +72,13 @@ type Expected struct {
 
 // Load reads and validates the manifest at path.
 func Load(p string) (*Manifest, error) {
+	info, err := os.Lstat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("manifest: %s is not a regular file", p)
+	}
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return nil, err
@@ -79,6 +88,12 @@ func Load(p string) (*Manifest, error) {
 
 // Parse strictly decodes and validates a manifest document.
 func Parse(data []byte) (*Manifest, error) {
+	if len(data) > MaxManifestBytes {
+		return nil, fmt.Errorf("manifest: too large (%d bytes, max %d)", len(data), MaxManifestBytes)
+	}
+	if err := rejectDuplicateKeys(data); err != nil {
+		return nil, fmt.Errorf("manifest: %w", err)
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var m Manifest
@@ -108,25 +123,36 @@ func (m *Manifest) validate() error {
 		if x.Dir == "" || strings.ContainsAny(x.Dir, `/\`) || x.Dir == "." || x.Dir == ".." || x.Reason == "" {
 			return fmt.Errorf("manifest: invalid excluded_dirs entry %+v", x)
 		}
+		for _, reserved := range append([]string{NormalizedDir, ManifestFile, "README.md"}, Formats...) {
+			if strings.EqualFold(x.Dir, reserved) {
+				return fmt.Errorf("manifest: excluded_dirs may not name corpus path %q (would disable its integrity check)", x.Dir)
+			}
+		}
 	}
 	for _, e := range m.Fixtures {
 		if e.ID == "" {
 			return errors.New("manifest: fixture with empty id")
 		}
-		if ids[e.ID] {
+		if ids[strings.ToLower(e.ID)] {
 			return fmt.Errorf("manifest: duplicate fixture id %q", e.ID)
 		}
-		ids[e.ID] = true
+		if strings.TrimSpace(e.ID) != e.ID {
+			return fmt.Errorf("manifest: fixture id %q has leading/trailing whitespace", e.ID)
+		}
+		if ids[strings.ToLower(e.ID)] {
+			return fmt.Errorf("manifest: duplicate fixture id %q (case-insensitive)", e.ID)
+		}
+		ids[strings.ToLower(e.ID)] = true
 		if !contains(Formats, e.Format) {
 			return fmt.Errorf("manifest: fixture %q has unknown format %q", e.ID, e.Format)
 		}
 		if !validRel(e.Path, e.Format) {
 			return fmt.Errorf("manifest: fixture %q has invalid path %q (must be clean, relative, under %q/)", e.ID, e.Path, e.Format)
 		}
-		if paths[e.Path] {
+		if paths[strings.ToLower(e.Path)] {
 			return fmt.Errorf("manifest: duplicate path %q", e.Path)
 		}
-		paths[e.Path] = true
+		paths[strings.ToLower(e.Path)] = true
 		if !sha256Re.MatchString(e.SHA256) {
 			return fmt.Errorf("manifest: fixture %q has invalid sha256", e.ID)
 		}
@@ -138,10 +164,10 @@ func (m *Manifest) validate() error {
 			if !validRel(e.Expected.Normalized, NormalizedDir) || !sha256Re.MatchString(e.Expected.NormalizedSHA256) {
 				return fmt.Errorf("manifest: accept fixture %q needs a pinned normalized path under %q/ and a valid normalized_sha256", e.ID, NormalizedDir)
 			}
-			if paths[e.Expected.Normalized] {
+			if paths[strings.ToLower(e.Expected.Normalized)] {
 				return fmt.Errorf("manifest: duplicate path %q", e.Expected.Normalized)
 			}
-			paths[e.Expected.Normalized] = true
+			paths[strings.ToLower(e.Expected.Normalized)] = true
 		case OutcomeReject:
 			if e.Expected.Normalized != "" || e.Expected.NormalizedSHA256 != "" {
 				return fmt.Errorf("manifest: reject fixture %q must not pin normalized output", e.ID)
@@ -258,4 +284,52 @@ func Check(root string, m *Manifest) []error {
 		}
 	}
 	return problems
+}
+
+// rejectDuplicateKeys fails if any JSON object in data repeats a key
+// (encoding/json would silently keep the last one).
+func rejectDuplicateKeys(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var walk func() error
+	walk = func() error {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		d, ok := tok.(json.Delim)
+		if !ok {
+			return nil
+		}
+		switch d {
+		case '{':
+			keys := map[string]bool{}
+			for dec.More() {
+				kt, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				k, _ := kt.(string)
+				if keys[k] {
+					return fmt.Errorf("duplicate JSON key %q", k)
+				}
+				keys[k] = true
+				if err := walk(); err != nil {
+					return err
+				}
+			}
+		case '[':
+			for dec.More() {
+				if err := walk(); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = dec.Token() // closing delimiter
+		return err
+	}
+	// Malformed JSON is reported by the strict decode that follows.
+	if err := walk(); err != nil && strings.Contains(err.Error(), "duplicate JSON key") {
+		return err
+	}
+	return nil
 }

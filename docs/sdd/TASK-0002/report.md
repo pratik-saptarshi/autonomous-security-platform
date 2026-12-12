@@ -87,3 +87,8 @@ FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/evalcorpus	0.046s
 ```
 Note: TestParseSizeCap fails with a different error ("unknown field") than the asserted "too large" because no cap exists; it asserts the cap message.
+
+## Fix loop round 1: GREEN
+Changes in `internal/evalcorpus/evalcorpus.go`: `excluded_dirs` may not name (case-insensitively) a format dir, `normalized`, `manifest.json` or `README.md`; ids/paths compared case-insensitively, ids must be non-blank and unpadded; `Load` requires a regular file; duplicate JSON keys rejected via the `encoding/json` token API (`rejectDuplicateKeys`); `Parse` input capped at 1 MiB (`MaxManifestBytes`). `testdata/README.md` Known limits now states that excluded dirs are unchecked by design.
+`go test -count=1 ./internal/evalcorpus`: ok (all tests, including the 7 new/changed ones above). Full suite result below.
+Not verified: Unicode-normalization path collisions; exclusion of a listed fixture's own path is covered because fixtures must live in format dirs, which cannot be excluded (no separate check exists).

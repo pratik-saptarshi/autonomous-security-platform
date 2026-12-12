@@ -41,3 +41,7 @@ Rules (a Rust reader, TASK-0004, must agree): unknown fields are rejected; trail
 ## Known limits
 
 The check proves file/manifest agreement and hash integrity. It cannot yet verify that the pinned outcome is what a parser produces (no parsers yet); that comparison arrives with TASK-0011+.
+
+Everything inside an `excluded_dirs` directory is **unchecked by design**: no hashing, no listing, no tamper detection. Never put corpus fixtures there; use it only for inputs owned by another eval (like `commit-subjects/`). To stop an exclusion from disabling the check, the loader rejects excluding any format dir, `normalized`, `manifest.json` or `README.md` (case-insensitively). Excluded dirs are a reviewed manifest change: review any edit to `excluded_dirs` as a weakening of the gate.
+
+The loader also rejects duplicate JSON keys, ids/paths that collide case-insensitively, a symlinked `manifest.json`, and manifests over 1 MiB. Not covered: Unicode-normalization collisions of paths.
