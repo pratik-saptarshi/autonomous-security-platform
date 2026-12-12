@@ -65,6 +65,8 @@ Three zones: untrusted repo code → isolated ephemeral workers (no keys/credent
 | Execution breakdown | PR #1 (`docs/plans-execution-breakdown`) | Task registry: 10 capabilities → 37 features → 76 functions → 78 tasks → 167 subtasks |
 | Amendment A1, v1.2, amendments record | PR #3 (`docs/plans-amendments-a1`) | NeuroStrata runtime memory (TASK-0098–0105), F1–F5/N1–N4 fixes |
 | Research & related work | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Related OSS projects and papers mapped to roadmap items |
+| Spike findings (entry-gate notes) | [`docs/spikes/FINDINGS-REGISTER.md`](docs/spikes/FINDINGS-REGISTER.md) | Verified/sourced/unverified findings keyed to the tasks that consume them — read when briefing a task |
+| SDD ledger & plan evaluation | [`docs/sdd/`](docs/sdd/) | `progress.md` ledger, plan evaluation, per-task briefs/reports |
 
 Spec anchor chain: **CAP → FEAT → US (acceptance criteria) → TASK**. A task with no story anchor is not executable.
 Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project #6 + `docs/plans/`) is never a runtime dependency; the Canonical Event Ledger + evidence store is the runtime execution record; NeuroStrata (`asp` namespace) is runtime memory and is **never** gate evidence.
