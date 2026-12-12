@@ -1,49 +1,59 @@
 # Required CI checks for `develop` (TASK-0006)
 
-Status: **owner action pending.** Marking a job as a required status check is a
-repository setting (branch protection or a ruleset on `develop`). Agents cannot and must
-not apply it. Until the owner does, none of these jobs blocks a merge; they only report.
+Status: **owner action pending.** Marking a status check as required is a repository
+setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
+it. Until the owner does, nothing here blocks a merge; the jobs only report.
 
-## Job names to mark required
+## The one context to mark required: `ci-required`
 
-The status-check names are the job ids in `.github/workflows/ci.yml` (workflow `ci`):
+Mark exactly one status check as required on `develop`: **`ci-required`**
+(job id in `.github/workflows/ci.yml`, workflow `ci`). It is the standard way to make
+"each CI job a required check" hold without listing every job in the repository settings,
+and it keeps the list in version control.
 
-| Job (check name) | Family | Notes |
+How it works:
+
+- It runs on `pull_request` only, and with `always()`, so it still runs when a needed job failed.
+- `needs:` lists every other job. It builds `bootgate` and runs `bootgate needs`, which reads
+  `toJSON(needs)` from the `NEEDS` environment variable (never interpolated into the script body).
+- Every job in `-required` must have result `success`. `skipped`, `cancelled`, `failure`,
+  an empty result and a missing result all block. A job in `needs` that is in neither list also blocks.
+- `policy-delta` is `-reported`: it must be `success` (it fails if `policy/` appears) but it is
+  printed as `SKIP: policy-delta: reported only ...`, never `PASS`. The list is explicit in the workflow and
+  covered by `internal/ciworkflow`. When a real policy-delta check exists, move it to `-required`.
+
+If `ci-required` is not marked required, nothing changes; and a required status check that is
+skipped counts as passing on GitHub, which is why this job's `if:` is limited to PRs, where every needed job runs.
+
+## Individual jobs (informational; not separately required)
+
+| Job | Family | Notes |
 |---|---|---|
-| `bootstrap-eval` | all-family clean-clone eval (TASK-0001) | overlaps go-checks and rust-checks by design |
+| `bootstrap-eval` | all-family clean-clone eval (TASK-0001) | see overlap below |
 | `go-checks` | Go: gofmt, vet, test over all workspaces | |
-| `rust-checks` | Rust: fmt, clippy, test over `rust/` | |
-| `security` | gitleaks (working tree and full history) | checksum-verified install, see below |
+| `rust-checks` | Rust: fmt, clippy, test over `rust/` | no Rust tests exist yet |
+| `security` | gitleaks tree and history, run through the scan gate | checksum-verified install |
 | `vendor-integrity` | `vendorpin verify -all` | also fails a PROVENANCE.md outside a registered tree |
-| `docs-lint` | relative links and anchors in README, AGENTS, docs | |
+| `docs-lint` | relative links and anchors in README, AGENTS, docs | README.md and AGENTS.md must exist |
 | `shell-lint` | shellcheck (warning and above) on tracked `*.sh` | |
 | `skills-verify` | skill library index | |
 | `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
-
-`commit-subjects` and `promotion-guard` have a job-level `if: github.event_name == 'pull_request'`
-because they need the PR's base and head. On a `push` event they are skipped, and GitHub counts a
-skipped job as success for a required check. That is acceptable only because the same refs
-are checked on the PR before the merge.
-
-## `policy-delta` is deliberately not in the list
-
-There is no policy bundle yet, so there is nothing to compare. The job runs
-`scripts/ci/bootgate.sh notrun policy-delta policy`, which prints
-`SKIP: policy-delta: this check did not run ...` and exits 0, and exits 1 if a `policy/`
-directory appears before a real check exists. A green `policy-delta` therefore means
-"nothing to check", not "policy unchanged". If it were marked required today, GitHub would treat it as
-passed. Mark it required only once a real policy-delta check replaces this placeholder. The `aggregate`
-subcommand of `bootgate` already refuses to count SKIP, or a missing result, as satisfying a required check;
-a wrapper job using it could replace this exclusion later.
+| `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
 
 ## Known limits
 
-- One family per job is true of the seven family jobs. `bootstrap-eval` runs every toolchain, so a Go vet failure
-  fails both `go-checks` and `bootstrap-eval`.
-- `security` installs gitleaks v8.28.0 from the project's release page and verifies the
-  pinned sha256 of the archive before extracting it. The pinned checksum was taken from the same release channel, so
-  this gives integrity (the bytes did not change after pinning) but not authenticity (it does not prove
-  the maintainers produced them). This is the same limitation filed upstream for NeuroStrata issue #750.
-- `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest`; its version is not pinned.
-- Nothing here has run on GitHub yet. The first real run is the first pull request.
+- **Overlap (SUB-0006.1 "only go-checks").** `bootstrap-eval` (TASK-0001) is a clean-clone, all-family eval. It runs
+  `go build/vet/test` (overlaps `go-checks`), `cargo build/test` (overlaps `rust-checks`),
+  `vendorpin verify -all` and the vendor eval (overlaps `vendor-integrity`), `doclint` (overlaps `docs-lint`), the
+  gate eval and the ci.yml shape test (new here), the skill-index tests and the commit-subject checks. A deliberate Go
+  vet failure therefore fails `go-checks` and `bootstrap-eval`, and a broken doc link fails `docs-lint` and `bootstrap-eval`.
+  Slimming `bootstrap-eval` to remove the overlap needs an owner ruling and is not done.
+- `security` installs gitleaks v8.28.0 and verifies the pinned sha256 of the archive before extracting it. The pinned
+  checksum came from the same release channel, so this gives integrity, not authenticity (same limitation as NeuroStrata
+  issue #750). The scan gate blocks on a non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
+- Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
+  `persist-credentials: false` are a later hardening decision.
+- The Rust toolchain is not pinned: a new clippy lint on a newer runner toolchain can fail `rust-checks` without a code change.
+- `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
+- `internal/ciworkflow` checks the text shape of `ci.yml` only. Nothing here has run on GitHub yet; the first pull request is the first real run.
