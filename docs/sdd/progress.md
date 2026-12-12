@@ -10,6 +10,7 @@ Defect D1: TASK-0001 RED-reason text is garbled in the card; read as "no workspa
 | Task | Status | Runs used | Notes |
 |---|---|---|---|
 | TASK-0001 | **complete** | 4 (implementer, reviewer, fix round 1, scoped re-review) | Task 0001: complete (commits 750f24d..36a05b1, review clean). Eval 49/0. Both verdicts ✅ twice (initial + scoped). |
+| TASK-0002 | **complete** | 4 (implementer, reviewer, fix round 1, scoped re-review) | Task 0002: complete (commits 840acf6..641aa71, review clean). Eval 51/0; 13+ evalcorpus tests. Both verdicts ✅ on the scoped re-review. |
 
 ## Plan defects found by independent validation of the plan evaluation (2026-12-12)
 - D2 (High): the R0 budget (30 tasks, ≤120 agent-runs, 15 days) predates v2, which adds about ten R0 tasks (0079, 0080, 0084, 0085, 0086, 0091, 0093, 0094, 0096, 0097). The midpoint kill criterion ("fewer than half GREEN") uses a stale denominator. **Owner ruling needed**: 30 vs ~40 tasks; until then the ledger tracks against ~40/160 and reports both.
@@ -44,3 +45,9 @@ Validator ruling (A2 adoption): APPROVE WITH CORRECTIONS applied in A2 §3.1/§3
 
 ### Owner approval: Nomic embedding model (2026-12-12)
 Owner approved `NomicEmbedTextV15` for NeuroStrata. Network: Hugging Face hosts added to the owner's Default environment allowlist (huggingface.co, cdn-lfs.huggingface.co, cas-bridge.xethub.hf.co) after a blocked-host check. Recorded in docs/deps/DEPENDENCIES.md; model licence review folded into TASK-0111; deploy-time pre-seeding folded into TASK-0106. The build-lane instance (TASK-0110) is not started, so no download has occurred.
+
+### TASK-0002 closure notes (controller)
+Evidence: RED 840acf6 (compile failure; stub run: 'fixture without manifest entry' x16) → GREEN 2ce03e6 → report 310e330; fix round 1 RED 1b30c06 → GREEN 3e3371c → record 641aa71 (excluded-dir bypass closed; case-insensitive id/path collisions, whitespace ids, regular-file manifest, duplicate JSON keys, 1 MiB cap). Controller re-run: bootstrap 51/0, no tracked Python.
+Not verified: Rust reader agreement (TASK-0004); outcomes checked structurally only (no parsers until TASK-0011+); .rego seeds never run through OPA; eval not registered (TASK-0008); Unicode-normalization path collisions undetected (documented).
+Minors ledgered for the R0 whole-branch review: case-variant JSON keys ({"id","ID"}) accepted (encoding/json is case-insensitive) — TASK-0004's Rust reader must be tested against this and the schema should say keys are case-sensitive; Windows aliasing of excluded names with trailing space/dot; dead duplicate lowercase-id check at evalcorpus.go ~137-144; files in an excluded dir unchecked by design (README Known limits).
+Entry-gate notes: TASK-0003 — do not add top-level testdata dirs without a manifest entry or explicit exclusion (the integrity check fails on unknown dirs); TASK-0004 — read testdata/manifest.json schema_version 1, treat keys case-sensitively, reject duplicates, same 1 MiB cap; TASK-0008 — register eval/corpus/manifest-integrity (go test ./internal/evalcorpus -run TestManifestIntegrity).
