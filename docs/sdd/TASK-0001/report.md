@@ -175,3 +175,24 @@ See `git log` on branch claude/kind-cori-qaqiai: RED `853aa97 test(repo): add cl
 - The commit-subject check inspects subjects only, not PR titles or branch names; merge commits are excluded by the shim.
 - Rust crates are empty stubs; Go packages are empty stubs. Nothing functional is shipped; README honesty table is unchanged.
 - Process note: a stray no-op `python3 -` (no script, empty stdin) was accidentally invoked once in a shell command during implementation; it produced and committed nothing, and no Python exists in the repo (eval asserts it).
+
+## Fix loop round 1 (run 3): RED record
+
+Reviewer findings fixed: (1) fork spoof in promotion guard, (2) README overstates "pinned toolchains", (3) Minor: BRANCHING.md scope of the subject check.
+
+New eval assertions (scripts/eval/bootstrap.sh): promotion interface becomes `ciguard promotion BASE HEAD BASE_REPO HEAD_REPO`; same-repo develop->main allowed, fork develop->main rejected, missing/empty repo args rejected (fail closed); ci.yml must pass `github.event.pull_request.head.repo.full_name` and `github.repository`; README must not contain "pinned toolchains"; BRANCHING.md must say "only commit subjects".
+
+Honest caveat: the fork-spoof REJECT case ("develop->main from fork rejected") and the empty-repo reject cases pass against the old code only because the old binary exits 2 on the unknown 5-argument form; they are not independently RED. The genuine failures are the ones below (same-repo allowed, 3-arg form must fail closed, CI wiring, README, BRANCHING).
+
+Command `scripts/eval/bootstrap.sh`, exit 1:
+
+```
+== TASK-0001 bootstrap-clean-clone eval ==
+FAIL: promotion develop->main same repo allowed
+FAIL: promotion into develop unrestricted (same repo)
+FAIL: promotion without head repo rejected (fail closed)
+FAIL: README claims 'pinned toolchains' (nothing is pinned)
+FAIL: ci.yml passes head repo and base repo to promotion guard
+FAIL: BRANCHING.md says only commit subjects are checked
+== result: 43 passed, 6 failed ==
+```

@@ -87,9 +87,14 @@ if (cd "$A" && go build -trimpath -o "$GUARD" ./control-plane/cmd/ciguard) >"$TM
     fi
   done < "$A/testdata/commit-subjects/invalid.txt"
   check "empty input rejected (fail closed)" bash -c "! '$GUARD' subjects < /dev/null"
-  check "promotion develop->main allowed" "$GUARD" promotion main develop
-  check "promotion feat/x->main rejected" bash -c "! '$GUARD' promotion main feat/x"
-  check "promotion into develop unrestricted" "$GUARD" promotion develop feat/x
+  R=owner/repo
+  check "promotion develop->main same repo allowed" "$GUARD" promotion main develop $R $R
+  check "promotion feat/x->main same repo rejected" bash -c "! '$GUARD' promotion main feat/x $R $R"
+  check "promotion into develop unrestricted (same repo)" "$GUARD" promotion develop feat/x $R $R
+  check "fork spoof: develop->main from fork rejected" bash -c "! '$GUARD' promotion main develop $R attacker/repo"
+  check "promotion without head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop"
+  check "promotion with empty head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop $R ''"
+  check "promotion with empty base repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop '' $R"
   check "shim fails closed without binary" bash -c "cd '$A' && ASP_CIGUARD=/nonexistent bash scripts/ci/commit-subjects.sh HEAD HEAD; test \$? -ne 0"
 else
   fail "ciguard builds (no Go workspace / control-plane/cmd/ciguard yet)"
@@ -109,11 +114,16 @@ else
   tail -n 4 "$TMP/k1.log" | sed 's/^/    | /'
 fi
 
+echo "-- README honesty"
+if grep -qF "pinned toolchains" "$A/README.md"; then fail "README claims 'pinned toolchains' (nothing is pinned)"; else pass "README does not claim pinned toolchains"; fi
+
 echo "-- CI workflow wiring"
 check_in "$A" "ci.yml runs the bootstrap eval" 'grep -q "scripts/eval/bootstrap.sh" .github/workflows/ci.yml'
 check_in "$A" "ci.yml runs the commit-subject check" 'grep -q "scripts/ci/commit-subjects.sh" .github/workflows/ci.yml'
 check_in "$A" "ci.yml runs the promotion guard" 'grep -q "promotion" .github/workflows/ci.yml'
+check_in "$A" "ci.yml passes head repo and base repo to promotion guard" 'grep -q "github.event.pull_request.head.repo.full_name" .github/workflows/ci.yml && grep -q "github.repository" .github/workflows/ci.yml'
 check_in "$A" "BRANCHING.md states develop default and main promotion-only" 'grep -qi "develop" docs/BRANCHING.md && grep -qi "promotion" docs/BRANCHING.md'
+check_in "$A" "BRANCHING.md says only commit subjects are checked" 'grep -q "only commit subjects" docs/BRANCHING.md'
 
 echo "== result: $PASSES passed, $FAILS failed =="
 [ "$FAILS" -eq 0 ] && [ "$PASSES" -gt 0 ]
