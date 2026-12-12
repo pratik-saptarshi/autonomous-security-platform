@@ -125,3 +125,32 @@ $ go test -count=1 ./internal/evalcorpus
       asserts newline, lone surrogate, case-variant key, case-variant duplicate key, case-variant top-level key)
 ```
 Failure reasons match the review findings. Tests that passed at RED: the unknown-status-with-files case, the area/name symlink test (ReadDir entries already classify symlinks as non-directories), the non-directory-component test (Lstat already fails with ENOTDIR), and the exact-1 MiB size test (the constant already equals 1048576). The unknown-status case is a mutation test: its value is shown in GREEN below by deleting the explicit check.
+
+### GREEN (fix round 1)
+1. Truncated asserts: regenerated `docs/sdd/TASK-0008/evals-extract.tsv` and `eval/index.json` from the 80 eval cards of the breakdown HTML with a one-off scratch script outside the repo (`python3 -I`, not committed; tags stripped, entities decoded, e.g. `&#x27;`, `&gt;`, and the `<code>asp evaluate</code>` in TASK-0027's card rendered as plain text). Truncated asserts before: 34 (the 34 tasks the reviewer listed, confirmed by the RED test); after: 0 (`mismatches: 0`). Runner mismatches before and after: 0. The index diff is exactly the 34 `asserts` lines (68 changed lines); extract rows 0011/0012 also lost the folded fuzz text. Entry count stays 80.
+2. Symlinked components: `lstatUnder` Lstats each component below the root; a symlink or non-directory in a parent position fails closed. `eval/` itself is Lstat-checked (symlink or non-directory fails) before scanning; `eval/<area>` and `eval/<area>/<name>` symlinks are reported via Lstat-based DirEntry types; `eval/index.json` must be a regular file (a symlinked index file test was added and watched failing, then fixed in the same GREEN commit, so it is not in the separate RED commit).
+3. Unknown status: cases now assert the "unknown status" text, including one with files present. Mutation proof: with the explicit check deleted, 4 loader subcases fail (unknown status, unknown status with files present, empty status, wrong case status); check restored.
+4. Minors: invalid UTF-8 anywhere in the document is rejected; control characters (including escaped NUL, newline, DEL) and U+FFFD (lone surrogate escapes decode to it) are rejected in `asserts` and `runner`; case-variant JSON keys are rejected as "unknown field" (keys are case-sensitive, also for a duplicate differing only in case); size-cap test uses a literal 1048576 and checks the exact boundary (1048576 accepted, 1048577 rejected).
+
+Commits: RED 7331a5b `test(evalcorpus): review round 1 RED ...`; GREEN 30e4a5d `fix(evalcorpus): review round 1 ...`.
+
+Full suite after GREEN (committed clone, per bootstrap.sh):
+```
+PASS: eval index consistency (go test ./internal/evalcorpus -run TestEvalIndex)
+== result: 57 passed, 0 failed ==
+go vet ./internal/... && go test -count=1 ./internal/...  -> evalcorpus, goldentest, skillindex all ok
+```
+(One intermediate bootstrap run, before the GREEN commit, showed 55 passed / 2 failed because bootstrap.sh checks the committed tree and the RED tests were committed against the old data; resolved by the GREEN commit.)
+
+### Ledger notes (recorded, not fixed)
+- TASK-0001's passing entry asserts "no network beyond pinned toolchains", which is the breakdown's own text; bootstrap.sh states nothing is pinned. The registry follows the source and the plan is not edited; the wording is a plan issue for the owner.
+- `passing` is never executed: an entry can list any file (for example go.mod) and pass the check.
+- An empty or null `entries` array loads.
+- `TestEvalIndexPreRegistration` and `TestEvalIndexAssertsAndRunnersMatchBreakdown` depend on doc files (`docs/sdd/TASK-0008/evals-extract.tsv`, `docs/plans/2026-12-08-execution-breakdown.html`); if those move, the tests fail.
+- The breakdown HTML parse in the test is a regexp over the markup (`<li><code>..</code> · <span class="mut">..</span><br>Asserts: ..</li>`) and would need updating if the markup changes.
+
+### Not verified (fix round 1)
+- Symlink handling is tested on Linux only; Windows junctions and case-insensitive filesystems are untested. The repository root itself being a symlink is intentionally not rejected.
+- Only `asserts` and `runner` get the control-character/U+FFFD check; `files` and `fixtures` ids rely on path/whitespace validation and a failed Lstat.
+- Time-of-check/time-of-use races between the component walk and later reads are not addressed (the check only stats, it does not open).
+- The scratch regeneration script is not in the repo; the regenerated data was verified only by the breakdown-comparison test and a diff showing only `asserts` lines changed in the index.
