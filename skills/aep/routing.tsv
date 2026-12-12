@@ -45,7 +45,7 @@ egm-review	S	review	rv	-
 egm-review-loop	S	review	rv	-
 excalibur-quest	R	build	im	needs_env
 exclusion-ledger-first-sweep	S	ops	ops	-
-executing-plans	C	build	im	-
+executing-plans	C	build	im	scripts_withheld
 factchk	M	spec,release	pl,rv,rl	-
 feature-pr-pipeline	C	build,integrate	pl,im,rl	-
 feynman	S	plan	pl	-
@@ -128,7 +128,7 @@ stacked-pr-restack	S	integrate	rl	owner_gated
 stalled-lane-resume	S	ops	ops	-
 ste80-humanizer	W	-	-	python
 stored-manifest-refresh	M	supply	sec,rl	-
-subagent-driven-development	C	build	pl,im	-
+subagent-driven-development	C	build	pl,im	scripts_withheld
 superseded-pr-closure	S	integrate	rl	owner_gated
 systematic-debugging	C	build	im	scripts_withheld
 teach	S	ops	pl	-
