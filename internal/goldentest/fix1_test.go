@@ -39,7 +39,7 @@ func readStr(t *testing.T, path string) string {
 
 // --- 1. array length ---------------------------------------------------
 
-func TestFix1ArrayLength(t *testing.T) {
+func TestSelfFix1ArrayLength(t *testing.T) {
 	cases := []struct{ name, want, got, path string }{
 		{"longer got", `[1,2]`, `[1,2,3]`, "$: length want 2, got 3"},
 		{"shorter got", `[1,2,3]`, `[1,2]`, "$: length want 3, got 2"},
@@ -58,7 +58,7 @@ func TestFix1ArrayLength(t *testing.T) {
 	}
 }
 
-func TestFix1ArrayLengthThroughCompare(t *testing.T) {
+func TestSelfFix1ArrayLengthThroughCompare(t *testing.T) {
 	chdirTemp(t)
 	write(t, "g.golden.json", "{\n  \"a\": [\n    1,\n    2\n  ]\n}\n")
 	f := run(func(x T) { compare(x, "g.golden.json", []byte(`{"a":[1,2,3]}`), false, false, os.Getenv) })
@@ -70,7 +70,7 @@ func TestFix1ArrayLengthThroughCompare(t *testing.T) {
 
 // --- 2a. atomic update write -------------------------------------------
 
-func TestFix1UpdateAtomic(t *testing.T) {
+func TestSelfFix1UpdateAtomic(t *testing.T) {
 	dir := chdirTemp(t)
 	write(t, "testdata/g.golden.json", "ORIGINAL")
 	orig := renameFile
@@ -89,7 +89,7 @@ func TestFix1UpdateAtomic(t *testing.T) {
 	}
 }
 
-func TestFix1UpdateSuccessLeavesNoTemp(t *testing.T) {
+func TestSelfFix1UpdateSuccessLeavesNoTemp(t *testing.T) {
 	chdirTemp(t)
 	write(t, "testdata/g.golden.json", "ORIGINAL")
 	f := run(func(x T) { compare(x, "testdata/g.golden.json", []byte(`{"a":1}`), false, true, okEnv()) })
@@ -107,7 +107,7 @@ func TestFix1UpdateSuccessLeavesNoTemp(t *testing.T) {
 
 // --- 2b. path confinement ----------------------------------------------
 
-func TestFix1PathConfinement(t *testing.T) {
+func TestSelfFix1PathConfinement(t *testing.T) {
 	root := t.TempDir()
 	work := filepath.Join(root, "work")
 	outside := filepath.Join(root, "outside")
@@ -174,7 +174,7 @@ func TestFix1PathConfinement(t *testing.T) {
 
 // --- 3. checkout bytes ---------------------------------------------------
 
-func TestFix1GoldensAreNotEOLTranslated(t *testing.T) {
+func TestSelfFix1GoldensAreNotEOLTranslated(t *testing.T) {
 	for _, d := range []string{"testdata/bytes", "testdata/canonical"} {
 		b, err := os.ReadFile(filepath.Join(d, ".gitattributes"))
 		if err != nil || !strings.Contains(string(b), "-text") {
@@ -189,7 +189,7 @@ func TestFix1GoldensAreNotEOLTranslated(t *testing.T) {
 
 // --- 4. invalid UTF-8 / surrogates ---------------------------------------
 
-func TestFix1InvalidUnicodeFailsClosed(t *testing.T) {
+func TestSelfFix1InvalidUnicodeFailsClosed(t *testing.T) {
 	bad := map[string]string{
 		"invalid utf8 value":      "{\"v\":\"\xff\"}",
 		"invalid utf8 key":        "{\"\xff\":1}",
@@ -233,7 +233,7 @@ func TestFix1InvalidUnicodeFailsClosed(t *testing.T) {
 
 // --- 5. number and scalar semantics, volatile golden, depth --------------
 
-func TestFix1NumberAndScalarSemantics(t *testing.T) {
+func TestSelfFix1NumberAndScalarSemantics(t *testing.T) {
 	differ := [][2]string{
 		{`1.0`, `1`}, {`1e2`, `100`}, {`-0`, `0`},
 		{`9007199254740993`, `9007199254740992`},
@@ -254,7 +254,7 @@ func TestFix1NumberAndScalarSemantics(t *testing.T) {
 	}
 }
 
-func TestFix1VolatileKeyInGolden(t *testing.T) {
+func TestSelfFix1VolatileKeyInGolden(t *testing.T) {
 	// Designed behavior (doc.go): volatile keys are stripped from BOTH sides, so
 	// a golden that contains one still matches whatever the output holds there.
 	g := []byte(`{"id":1,"generated_at":"A"}`)
@@ -268,7 +268,7 @@ func TestFix1VolatileKeyInGolden(t *testing.T) {
 	}
 }
 
-func TestFix1NestingBound(t *testing.T) {
+func TestSelfFix1NestingBound(t *testing.T) {
 	nest := func(n int) []byte { return []byte(strings.Repeat("[", n) + strings.Repeat("]", n)) }
 	if _, err := Canonicalize(nest(256), nil); err != nil {
 		t.Fatalf("256 levels must be accepted: %v", err)
@@ -280,7 +280,7 @@ func TestFix1NestingBound(t *testing.T) {
 
 // --- 6. empty CI -----------------------------------------------------------
 
-func TestFix1EmptyCIIsNotCI(t *testing.T) {
+func TestSelfFix1EmptyCIIsNotCI(t *testing.T) {
 	got, err := CheckUpdate(true, envOf("CI", "", "GITHUB_ACTIONS", "", "ASP_GOLDEN_UPDATE", "1"))
 	if err != nil || !got {
 		t.Fatalf("CI=\"\" (empty) is treated as not-CI by design: got=%v err=%v", got, err)
@@ -289,7 +289,7 @@ func TestFix1EmptyCIIsNotCI(t *testing.T) {
 
 // --- 7. update logging -----------------------------------------------------
 
-func TestFix1UpdateIsLogged(t *testing.T) {
+func TestSelfFix1UpdateIsLogged(t *testing.T) {
 	chdirTemp(t)
 	write(t, "g.json", "{}")
 	f := run(func(x T) { compare(x, "g.json", []byte(`{"a":1}`), false, true, okEnv()) })
@@ -300,7 +300,7 @@ func TestFix1UpdateIsLogged(t *testing.T) {
 
 // --- 8. diff fallback ------------------------------------------------------
 
-func TestFix1DiffFallbackBound(t *testing.T) {
+func TestSelfFix1DiffFallbackBound(t *testing.T) {
 	// even lines are common, odd lines differ: the LCS path reports the common
 	// lines as context; the bounded fallback is a whole replacement.
 	mk := func(n int, side string) []byte {

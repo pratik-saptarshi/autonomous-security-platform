@@ -62,6 +62,8 @@ check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go ve
 echo "-- TASK-0003 golden-file harness"
 check_in "$A" "golden harness self-test (go test ./internal/goldentest -run TestSelf)" "go vet ./internal/goldentest && go test -count=1 ./internal/goldentest -run TestSelf"
 check_in "$A" "golden harness self-test under CI=true (update mode refused)" "CI=true go test -count=1 ./internal/goldentest -run TestSelf"
+check_in "$A" "byte-exact golden is checked out without EOL translation (.gitattributes -text)" 'test "$(git check-attr text -- internal/goldentest/testdata/bytes/payload.golden)" = "internal/goldentest/testdata/bytes/payload.golden: text: unset" && ! grep -q "$(printf "\r")" internal/goldentest/testdata/bytes/payload.golden'
+check_in "$A" "self-test passes in a clone with core.autocrlf=true" "git clone -q -c core.autocrlf=true --no-hardlinks \"$A\" \"$TMP/crlf\" && cd \"$TMP/crlf\" && go test -count=1 ./internal/goldentest -run TestSelf"
 
 check_in "$A" "root go.mod declares no require" 'test -f go.mod && ! grep -q "^[[:space:]]*require" go.mod'
 

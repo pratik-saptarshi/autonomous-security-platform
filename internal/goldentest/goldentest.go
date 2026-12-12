@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 var updateGolden = flag.Bool("update-golden", false,
@@ -19,6 +20,7 @@ var updateGolden = flag.Bool("update-golden", false,
 // T is the subset of testing.TB the harness needs.
 type T interface {
 	Helper()
+	Logf(format string, args ...any)
 	Errorf(format string, args ...any)
 	Fatalf(format string, args ...any)
 }
@@ -45,6 +47,9 @@ func CheckUpdate(flagSet bool, getenv func(string) string) (bool, error) {
 
 // parse decodes exactly one JSON value, rejecting duplicate keys and trailing data.
 func parse(data []byte) (any, error) {
+	if err := checkStrings(data); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	v, err := parseValue(dec, 0)
@@ -58,7 +63,7 @@ func parse(data []byte) (any, error) {
 }
 
 func parseValue(dec *json.Decoder, depth int) (any, error) {
-	if depth > maxDepth {
+	if depth >= maxDepth {
 		return nil, errors.New("JSON nesting too deep")
 	}
 	tok, err := dec.Token()
@@ -163,11 +168,14 @@ func DiffCanonical(want, got []byte, stripKeys []string) (string, error) {
 	}
 	var paths []string
 	diffValues("$", wv, gv, &paths)
-	if len(paths) == 0 {
-		return "", nil
-	}
 	wc, _ := Canonicalize(want, stripKeys)
 	gc, _ := Canonicalize(got, stripKeys)
+	if len(paths) == 0 {
+		if bytes.Equal(wc, gc) {
+			return "", nil
+		}
+		paths = []string{"$: canonical forms differ"} // safety net: never report equal when canonical bytes differ
+	}
 	return "differing fields:\n  " + strings.Join(paths, "\n  ") + "\n" +
 		unifiedDiff("golden (canonical)", "got (canonical)", wc, gc), nil
 }
@@ -269,7 +277,7 @@ type op struct {
 
 func diffOps(a, b []string) []op {
 	n, m := len(a), len(b)
-	if n*m > 25_000_000 { // pathological size: report a whole replacement
+	if n*m > maxLCSCells { // too large for the LCS table: report a whole replacement
 		ops := make([]op, 0, n+m)
 		for _, l := range a {
 			ops = append(ops, op{'-', l})
@@ -320,6 +328,9 @@ func diffOps(a, b []string) []op {
 }
 
 const ctxLines = 3
+
+// maxLCSCells bounds the LCS table (~32 MiB of ints).
+const maxLCSCells = 4_000_000
 
 func unifiedDiff(wantName, gotName string, want, got []byte) string {
 	ops := diffOps(splitLines(want), splitLines(got))
@@ -387,6 +398,10 @@ func CompareByteExact(t T, goldenPath string, got []byte) {
 
 func compare(t T, goldenPath string, got []byte, exact, update bool, getenv func(string) string) {
 	t.Helper()
+	if err := checkPath(goldenPath); err != nil {
+		t.Fatalf("%v", err)
+		return
+	}
 	upd, err := CheckUpdate(update, getenv)
 	if err != nil {
 		t.Fatalf("%s: %v", goldenPath, err)
@@ -400,13 +415,11 @@ func compare(t T, goldenPath string, got []byte, exact, update bool, getenv func
 				return
 			}
 		}
-		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
-			t.Fatalf("%s: %v", goldenPath, err)
+		if err := writeAtomic(goldenPath, out); err != nil {
+			t.Fatalf("%s: update failed: %v", goldenPath, err)
 			return
 		}
-		if err := os.WriteFile(goldenPath, out, 0o644); err != nil {
-			t.Fatalf("%s: %v", goldenPath, err)
-		}
+		t.Logf("golden updated: %s (%d bytes)", goldenPath, len(out))
 		return
 	}
 	want, err := os.ReadFile(goldenPath)
@@ -430,5 +443,130 @@ func compare(t T, goldenPath string, got []byte, exact, update bool, getenv func
 	}
 }
 
-// renameFile is the final step of an atomic update write (RED-stage stub: unused).
+// checkStrings rejects input that encoding/json would silently repair: invalid
+// UTF-8 and lone or misordered surrogate escapes (both become U+FFFD there, so
+// distinct inputs could compare equal).
+func checkStrings(data []byte) error {
+	if !utf8.Valid(data) {
+		return errors.New("invalid UTF-8 in input")
+	}
+	inStr := false
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		if !inStr {
+			inStr = c == '"'
+			continue
+		}
+		switch c {
+		case '"':
+			inStr = false
+		case '\\':
+			i++
+			if i < len(data) && data[i] == 'u' {
+				r, ok := hex4(data, i+1)
+				if !ok {
+					return nil // malformed escape: the JSON decoder reports it
+				}
+				i += 4
+				switch {
+				case r >= 0xD800 && r < 0xDC00:
+					r2, ok2 := uint32(0), false
+					if i+2 < len(data) && data[i+1] == '\\' && data[i+2] == 'u' {
+						r2, ok2 = hex4(data, i+3)
+					}
+					if !ok2 || r2 < 0xDC00 || r2 > 0xDFFF {
+						return errors.New("lone surrogate escape in input")
+					}
+					i += 6
+				case r >= 0xDC00 && r <= 0xDFFF:
+					return errors.New("lone surrogate escape in input")
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func hex4(b []byte, i int) (uint32, bool) {
+	if i+4 > len(b) {
+		return 0, false
+	}
+	var r uint32
+	for _, c := range b[i : i+4] {
+		switch {
+		case c >= '0' && c <= '9':
+			r = r<<4 | uint32(c-'0')
+		case c >= 'a' && c <= 'f':
+			r = r<<4 | uint32(c-'a'+10)
+		case c >= 'A' && c <= 'F':
+			r = r<<4 | uint32(c-'A'+10)
+		default:
+			return 0, false
+		}
+	}
+	return r, true
+}
+
+// checkPath confines a golden path to the working tree: relative, no ".."
+// escape after Clean, and no symlink in any existing component. Applied to
+// both reads and updates.
+func checkPath(p string) error {
+	if p == "" || filepath.IsAbs(p) {
+		return fmt.Errorf("golden path %q refused: must be a non-empty relative path", p)
+	}
+	c := filepath.Clean(p)
+	if c == ".." || strings.HasPrefix(c, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("golden path %q refused: escapes the working directory", p)
+	}
+	cur := ""
+	for _, part := range strings.Split(c, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil // remaining components do not exist yet
+			}
+			return fmt.Errorf("golden path %q refused: %v", p, err)
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("golden path %q refused: %q is a symlink", p, cur)
+		}
+	}
+	return nil
+}
+
+// renameFile is swapped by tests to simulate a failed final step of an update.
 var renameFile = os.Rename
+
+// writeAtomic writes data beside path and renames it into place, so a failure
+// leaves the original golden untouched.
+func writeAtomic(path string, data []byte) (err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".golden-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(tmp)
+		}
+	}()
+	if _, err = f.Write(data); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = os.Chmod(tmp, 0o644); err != nil {
+		return err
+	}
+	return renameFile(tmp, path)
+}

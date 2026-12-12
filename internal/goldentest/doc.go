@@ -12,6 +12,19 @@
 //     depth, keys are sorted, and output is indented; both sides are
 //     canonicalized, so key order and volatile values do not matter.
 //
+// Canonical-mode details (pinned by tests): volatile keys are stripped from BOTH
+// the golden and the output, so a golden that contains one still matches any
+// value (or absence) there; numbers compare as literal text (1.0, 1e2, -0 and 1
+// are all distinct) and values of different JSON types never match; invalid
+// UTF-8 and lone surrogate escapes are rejected rather than repaired; nesting
+// is limited to 256 levels. Byte-exact mode performs none of these checks.
+//
+// Golden paths must be relative to the test package directory, must not escape
+// it via "..", and no existing component may be a symlink (reads and updates
+// both fail closed). Update writes a temp file beside the golden and renames
+// it into place, and logs every golden it rewrites. Goldens must be checked
+// out byte-for-byte: keep a .gitattributes with "* -text" beside them.
+//
 // A mismatch fails the test with the differing JSON field paths (canonical
 // mode) and a unified diff. A missing golden, invalid JSON, duplicate keys or
 // trailing data fail; nothing unknown is a pass.

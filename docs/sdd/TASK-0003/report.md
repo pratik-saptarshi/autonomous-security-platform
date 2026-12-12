@@ -92,13 +92,13 @@ Self-test GREEN: `go test -count=1 ./internal/goldentest -run TestSelf` => ok; a
 New tests in internal/goldentest/fix1_test.go; fakeT gained Logf; the existing subprocess probes were adapted to run with cmd.Dir=tempdir and a relative golden name, because absolute golden paths will now be rejected (adaptation, no assertion weakened; verified passing against the current code before adding new tests). A stub `var renameFile = os.Rename` was added so the atomic-write test compiles.
 Command: `go test -count=1 ./internal/goldentest`. Failing tests, verbatim:
 ```
---- FAIL: TestFix1UpdateAtomic (0.00s)
---- FAIL: TestFix1PathConfinement (0.00s)
---- FAIL: TestFix1GoldensAreNotEOLTranslated (0.00s)
---- FAIL: TestFix1InvalidUnicodeFailsClosed (0.00s)
---- FAIL: TestFix1NestingBound (0.00s)
---- FAIL: TestFix1UpdateIsLogged (0.00s)
---- FAIL: TestFix1DiffFallbackBound (0.03s)
+--- FAIL: TestSelfFix1UpdateAtomic (0.00s)
+--- FAIL: TestSelfFix1PathConfinement (0.00s)
+--- FAIL: TestSelfFix1GoldensAreNotEOLTranslated (0.00s)
+--- FAIL: TestSelfFix1InvalidUnicodeFailsClosed (0.00s)
+--- FAIL: TestSelfFix1NestingBound (0.00s)
+--- FAIL: TestSelfFix1UpdateIsLogged (0.00s)
+--- FAIL: TestSelfFix1DiffFallbackBound (0.03s)
 FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/goldentest	0.051s
 FAIL
@@ -137,4 +137,4 @@ Assertion messages (failure reasons match the review findings):
     fix1_test.go:81: a failed write must fail the test
 ```
 Notably `symlink target modified: "raw"` shows the pre-fix update mode really wrote through a symlink to a file outside the tree.
-Tests that PASS at RED by design (they pin existing behavior the reviewer showed was unpinned; their value is shown by the mutation runs in the GREEN section): TestFix1ArrayLength, TestFix1ArrayLengthThroughCompare, TestFix1NumberAndScalarSemantics, TestFix1VolatileKeyInGolden, TestFix1EmptyCIIsNotCI, TestFix1UpdateSuccessLeavesNoTemp.
+Tests that PASS at RED by design (they pin existing behavior the reviewer showed was unpinned; their value is shown by the mutation runs in the GREEN section): TestSelfFix1ArrayLength, TestSelfFix1ArrayLengthThroughCompare, TestSelfFix1NumberAndScalarSemantics, TestSelfFix1VolatileKeyInGolden, TestSelfFix1EmptyCIIsNotCI, TestSelfFix1UpdateSuccessLeavesNoTemp.
