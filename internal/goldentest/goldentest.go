@@ -429,3 +429,6 @@ func compare(t T, goldenPath string, got []byte, exact, update bool, getenv func
 		t.Errorf("golden mismatch for %s:\n%s", goldenPath, d)
 	}
 }
+
+// renameFile is the final step of an atomic update write (RED-stage stub: unused).
+var renameFile = os.Rename

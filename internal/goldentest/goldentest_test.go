@@ -13,11 +13,15 @@ import (
 type fakeT struct {
 	failed bool
 	msgs   []string
+	logs   []string
 }
 
 type stopped struct{}
 
 func (f *fakeT) Helper() {}
+func (f *fakeT) Logf(format string, args ...any) {
+	f.logs = append(f.logs, fmt.Sprintf(format, args...))
+}
 func (f *fakeT) Errorf(format string, args ...any) {
 	f.failed = true
 	f.msgs = append(f.msgs, fmt.Sprintf(format, args...))
@@ -255,13 +259,15 @@ func TestUpdateProbe(t *testing.T) {
 }
 
 func TestSelfUpdateRefusedUnderCI(t *testing.T) {
-	golden := filepath.Join(t.TempDir(), "x.golden.json")
+	dir := t.TempDir()
+	golden := "x.golden.json"
 	orig := "{\n  \"changed\": false\n}\n"
-	if err := os.WriteFile(golden, []byte(orig), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, golden), []byte(orig), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	probe := func(env ...string) (string, error) {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestUpdateProbe$", "-test.v", "-update-golden")
+		cmd.Dir = dir
 		cmd.Env = append(filteredEnv(), append([]string{"ASP_GOLDENTEST_PROBE=" + golden}, env...)...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -272,7 +278,7 @@ func TestSelfUpdateRefusedUnderCI(t *testing.T) {
 			t.Fatalf("%s: update-golden run must FAIL under CI, passed:\n%s", ci, out)
 		}
 		mustContain(t, ci, out, "refused")
-		b, _ := os.ReadFile(golden)
+		b, _ := os.ReadFile(filepath.Join(dir, golden))
 		if string(b) != orig {
 			t.Fatalf("%s: golden was modified under CI: %q", ci, b)
 		}
@@ -282,7 +288,7 @@ func TestSelfUpdateRefusedUnderCI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update with flag+guard outside CI should succeed: %v\n%s", err, out)
 	}
-	b, _ := os.ReadFile(golden)
+	b, _ := os.ReadFile(filepath.Join(dir, golden))
 	if string(b) != "{\n  \"changed\": true\n}\n" {
 		t.Fatalf("golden not updated to canonical form: %q", b)
 	}
@@ -302,17 +308,19 @@ func filteredEnv() []string {
 }
 
 func TestSelfUpdateByteExactWritesRaw(t *testing.T) {
-	golden := filepath.Join(t.TempDir(), "p.golden")
-	if err := os.WriteFile(golden, []byte("old"), 0o644); err != nil {
+	dir := t.TempDir()
+	golden := "p.golden"
+	if err := os.WriteFile(filepath.Join(dir, golden), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	raw := "{\"b\":1,\"a\":2}\r\n"
 	cmd := exec.Command(os.Args[0], "-test.run=^TestUpdateProbeExact$", "-update-golden")
+	cmd.Dir = dir
 	cmd.Env = append(filteredEnv(), "ASP_GOLDENTEST_PROBE="+golden, "ASP_GOLDENTEST_RAW="+raw, "ASP_GOLDEN_UPDATE=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	b, _ := os.ReadFile(golden)
+	b, _ := os.ReadFile(filepath.Join(dir, golden))
 	if string(b) != raw {
 		t.Fatalf("byte-exact update must write raw bytes, got %q", b)
 	}

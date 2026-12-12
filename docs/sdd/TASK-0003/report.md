@@ -85,3 +85,56 @@ Self-test GREEN: `go test -count=1 ./internal/goldentest -run TestSelf` => ok; a
 - Update-mode file writes are not atomic.
 - Strip list is a package-level default; no per-call override is exposed (YAGNI).
 - Windows not tested.
+
+## Fix round 1 (reviewer: PASS WITH CHANGES)
+
+### RED (commit: test(goldentest) fix-round-1 tests)
+New tests in internal/goldentest/fix1_test.go; fakeT gained Logf; the existing subprocess probes were adapted to run with cmd.Dir=tempdir and a relative golden name, because absolute golden paths will now be rejected (adaptation, no assertion weakened; verified passing against the current code before adding new tests). A stub `var renameFile = os.Rename` was added so the atomic-write test compiles.
+Command: `go test -count=1 ./internal/goldentest`. Failing tests, verbatim:
+```
+--- FAIL: TestFix1UpdateAtomic (0.00s)
+--- FAIL: TestFix1PathConfinement (0.00s)
+--- FAIL: TestFix1GoldensAreNotEOLTranslated (0.00s)
+--- FAIL: TestFix1InvalidUnicodeFailsClosed (0.00s)
+--- FAIL: TestFix1NestingBound (0.00s)
+--- FAIL: TestFix1UpdateIsLogged (0.00s)
+--- FAIL: TestFix1DiffFallbackBound (0.03s)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/goldentest	0.051s
+FAIL
+```
+Assertion messages (failure reasons match the review findings):
+```
+    fix1_test.go:142: update absolute path: must fail
+    fix1_test.go:142: update dangling symlink: must fail
+    fix1_test.go:142: update dotdot after clean: must fail
+    fix1_test.go:142: update dotdot escape: must fail
+    fix1_test.go:142: update symlink to inside file: must fail
+    fix1_test.go:142: update symlinked dir: must fail
+    fix1_test.go:142: update symlinked file: must fail
+    fix1_test.go:146: byte-exact update absolute path: must fail
+    fix1_test.go:146: byte-exact update dangling symlink: must fail
+    fix1_test.go:146: byte-exact update dotdot after clean: must fail
+    fix1_test.go:146: byte-exact update dotdot escape: must fail
+    fix1_test.go:146: byte-exact update symlink to inside file: must fail
+    fix1_test.go:146: byte-exact update symlinked dir: must fail
+    fix1_test.go:146: byte-exact update symlinked file: must fail
+    fix1_test.go:150: symlink target modified: "raw"
+    fix1_test.go:181: testdata/bytes/.gitattributes must mark goldens -text: open testdata/bytes/.gitattributes: no such file or directory ""
+    fix1_test.go:181: testdata/canonical/.gitattributes must mark goldens -text: open testdata/canonical/.gitattributes: no such file or directory ""
+    fix1_test.go:205: escaped backslash fakes: Canonicalize accepted "{\"v\":\"\\\\\xff\"}" -> "{\n  \"v\": \"\\\\�\"\n}\n"
+    fix1_test.go:205: high then non-low: Canonicalize accepted "{\"v\":\"\\ud800A\"}" -> "{\n  \"v\": \"�A\"\n}\n"
+    fix1_test.go:205: high then text: Canonicalize accepted "{\"v\":\"\\ud800x\"}" -> "{\n  \"v\": \"�x\"\n}\n"
+    fix1_test.go:205: invalid utf8 key: Canonicalize accepted "{\"\xff\":1}" -> "{\n  \"�\": 1\n}\n"
+    fix1_test.go:205: invalid utf8 value: Canonicalize accepted "{\"v\":\"\xff\"}" -> "{\n  \"v\": \"�\"\n}\n"
+    fix1_test.go:205: lone high surrogate: Canonicalize accepted "{\"v\":\"\\ud800\"}" -> "{\n  \"v\": \"�\"\n}\n"
+    fix1_test.go:205: lone low surrogate: Canonicalize accepted "{\"v\":\"\\udc00\"}" -> "{\n  \"v\": \"�\"\n}\n"
+    fix1_test.go:205: lone surrogate in key: Canonicalize accepted "{\"\\ud800\":1}" -> "{\n  \"�\": 1\n}\n"
+    fix1_test.go:210: \xff vs \xfe compared equal
+    fix1_test.go:277: 257 levels must be rejected
+    fix1_test.go:297: rewritten golden must be logged: failed=false logs=[]
+    fix1_test.go:325: fallback must be a whole replacement with no context lines
+    fix1_test.go:81: a failed write must fail the test
+```
+Notably `symlink target modified: "raw"` shows the pre-fix update mode really wrote through a symlink to a file outside the tree.
+Tests that PASS at RED by design (they pin existing behavior the reviewer showed was unpinned; their value is shown by the mutation runs in the GREEN section): TestFix1ArrayLength, TestFix1ArrayLengthThroughCompare, TestFix1NumberAndScalarSemantics, TestFix1VolatileKeyInGolden, TestFix1EmptyCIIsNotCI, TestFix1UpdateSuccessLeavesNoTemp.
