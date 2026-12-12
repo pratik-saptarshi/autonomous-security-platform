@@ -512,3 +512,43 @@ func TestCheckerAcceptsPermittedForms(t *testing.T) {
 		t.Errorf("expected the aggregate condition once and the PR-only condition twice")
 	}
 }
+
+// ---- fix round 2: degenerate input must fail, never pass by absence ----
+
+func TestCheckerRejectsDegenerateInput(t *testing.T) {
+	for name, text := range map[string]string{
+		"empty":         "",
+		"whitespace":    " \n\n",
+		"jobs only":     "jobs:\n",
+		"no jobs block": "name: ci\non:\n  push:\n",
+	} {
+		if p := checkWorkflow(text); len(p) == 0 {
+			t.Errorf("%s: checker passed an empty or jobless workflow", name)
+		}
+	}
+}
+
+func TestCheckerCatchesEmptiedAggregateLists(t *testing.T) {
+	base := realWorkflow(t)
+	rep := mutator(t)
+	needsRe := regexp.MustCompile(`(?m)^    needs: \[[^\]]*\]$`)
+	reqRe := regexp.MustCompile(` -required [a-z0-9,._-]+`)
+	for _, c := range []struct {
+		name, text, want string
+	}{
+		{"needs emptied", needsRe.ReplaceAllString(base, "    needs: []"), "job ci-required: needs"},
+		{"needs line removed", needsRe.ReplaceAllString(base, ""), "needs: [...] list missing"},
+		{"required list removed", reqRe.ReplaceAllString(base, ""), "job ci-required: -required must be"},
+		{"reported list removed", rep(" -reported policy-delta", "")(base), "job ci-required: -reported must be exactly"},
+		{"env NEEDS removed", rep("          NEEDS: ${{ toJSON(needs) }}\n", "")(base), "lacks"},
+	} {
+		got := checkWorkflow(c.text)
+		found := false
+		for _, p := range got {
+			found = found || strings.Contains(p, c.want)
+		}
+		if !found {
+			t.Errorf("%s: no problem containing %q; got %q", c.name, c.want, got)
+		}
+	}
+}

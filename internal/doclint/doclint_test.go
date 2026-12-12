@@ -232,3 +232,24 @@ func TestRequiredFileThatIsASymlinkFails(t *testing.T) {
 	}
 	has(t, Check(r), "README.md", "symlink")
 }
+
+// ---- fix round 2: an empty string must never mean "fine" ----
+
+func TestEmptyLinkDestinationFails(t *testing.T) {
+	r := base(t)
+	for _, l := range []string{"[x]()", "[x]( )", "[x](<>)", "![img]()"} {
+		put(t, r, "README.md", "# T\n\n"+l+"\n")
+		has(t, Check(r), "README.md:3", "empty link destination")
+	}
+}
+
+func TestEmptyRootIsAUsageError(t *testing.T) {
+	var o, e strings.Builder
+	if c := Run([]string{"-root", ""}, &o, &e); c != 2 || strings.Contains(o.String(), "ok") {
+		t.Fatalf("empty -root must be a usage error (it would silently mean the current directory): %d %q %q", c, o.String(), e.String())
+	}
+	t.Chdir(base(t))
+	if f := Check(""); len(f) == 0 {
+		t.Fatal("Check(\"\") passed by treating the empty root as the current directory")
+	}
+}

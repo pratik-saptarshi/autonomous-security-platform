@@ -39,7 +39,7 @@ t() {
   [ "$rc" -eq "$want" ] || why="exit $rc, want $want"
   if [ -n "$must" ] && ! printf '%s\n' "$out" | grep -Eq -- "$must"; then why="$why; no line matching /$must/"; fi
   if [ -n "$mustnot" ] && printf '%s\n' "$out" | grep -Eq -- "$mustnot"; then why="$why; forbidden line /$mustnot/ present"; fi
-  if [ -n "$why" ]; then record "$name" 0 "$why: $(printf '%s' "$out" | tr '\n' '|')"; else record "$name" 1 ""; fi
+  if [ -n "$why" ]; then record "$name" 0 "$why: $(printf '%s' "$out" | tr '\n' '|' | cut -c1-300)"; else record "$name" 1 ""; fi
 }
 
 # shim_path NAME SHIMFILE: a decoy bootgate on PATH that PASSES the shim's self-check. The only
@@ -101,6 +101,18 @@ suite() {
   t needs-failure-blocks 1 '^FAIL: a: job result is "failure"' '^OK:' -- env NEEDS='{"a":{"result":"failure"},"r":{"result":"success"}}' "$B" needs -required a -reported r
   t needs-missing-result-blocks 1 '^FAIL: a: no result' '^OK:' -- env NEEDS='{"r":{"result":"success"}}' "$B" needs -required a -reported r
 
+  local LONG; LONG=$(head -c 5000 /dev/zero | tr '\0' A)
+  t aggregate-empty-value-blocks 1 '^FAIL: security: unrecognised result ""' '^(PASS|OK)' -- "$B" aggregate security -- security=
+  t aggregate-whitespace-value-blocks 1 '^FAIL: security: unrecognised result " "' '^(PASS|OK)' -- "$B" aggregate security -- "security= "
+  t aggregate-missing-equals-blocks 1 '^FAIL: security: malformed result' '^(PASS|OK)' -- "$B" aggregate security -- security
+  t aggregate-duplicate-empty-blocks 1 '^FAIL: security: unrecognised result ""' '^(PASS|OK)' -- "$B" aggregate security -- security=PASS security=
+  t aggregate-lowercase-blocks 1 '^FAIL: security: unrecognised result "pass"' '^(PASS|OK)' -- "$B" aggregate security -- security=pass
+  t aggregate-long-value-blocks 1 '^FAIL: security: unrecognised result' '^(PASS|OK)|^.{300}' -- "$B" aggregate security -- "security=$LONG"
+  t aggregate-unrequired-empty-value-blocks 1 '^FAIL: extra: unrecognised result ""' '^OK' -- "$B" aggregate a -- a=PASS extra=
+  t needs-uppercase-result-key-blocks 1 '^FAIL: a: .*no "result" field' '^(PASS|OK)' -- env NEEDS='{"a":{"RESULT":"success"}}' "$B" needs -required a
+  t notrun-empty-target-fails 1 '^FAIL: policy-delta: .*target path' '^(PASS|OK|SKIP)' -- "$B" notrun policy-delta ""
+  t boot-empty-blob-path-fails 1 '^FAIL: policy: .*empty path' '^(PASS|OK)' -- "$B" boot "blob:policy="
+
   t notrun-absent-reports-skip-only 0 '^SKIP: policy-delta: ' '(PASS|OK)' -- "$B" notrun policy-delta "$TMP/no-such-policy-dir"
   mkdir -p "$TMP/policy-dir-present"
   t notrun-present-fails 1 '^FAIL: policy-delta: .*exists' '^(PASS|OK|SKIP)' -- "$B" notrun policy-delta "$TMP/policy-dir-present"
@@ -158,6 +170,13 @@ mutant scanner-warn-and-continue "$TMP/m-warn-continue" scan-error-blocks scan-c
 printf '#!/bin/sh\n%s "$@"\nrc=$?\n[ "$1" = aggregate ] && exit 0\nexit $rc\n' "$REAL" > "$TMP/m-agg-ok"; chmod +x "$TMP/m-agg-ok"
 mutant aggregate-accepts-skip "$TMP/m-agg-ok" aggregate-skip-blocks aggregate-missing-result-blocks
 printf '#!/bin/sh\n%s "$@"\nrc=$?\n{ [ "$1" = aggregate ] || [ "$1" = needs ]; } && exit 0\nexit $rc\n' "$REAL" > "$TMP/m-needs-ok"; chmod +x "$TMP/m-needs-ok"
+cat > "$TMP/m-empty-as-pass" <<MEOF
+#!/usr/bin/env bash
+a=(); for x in "\$@"; do [[ \$x == *= ]] && x+=PASS; a+=("\$x"); done
+exec $REAL "\${a[@]}"
+MEOF
+chmod +x "$TMP/m-empty-as-pass"
+mutant empty-result-value-treated-as-pass "$TMP/m-empty-as-pass" aggregate-empty-value-blocks aggregate-duplicate-empty-blocks aggregate-unrequired-empty-value-blocks
 mutant needs-accepts-skip-and-failure "$TMP/m-needs-ok" needs-skipped-blocks needs-failure-blocks needs-missing-result-blocks
 sed 's|^gate=.*|gate=${ASP_BOOTGATE:-$(command -v bootgate \|\| echo "$here/../../bin/bootgate")}|' "$SHIM" > "$TMP/m-shim-path.sh"
 if grep -q 'command -v bootgate' "$TMP/m-shim-path.sh"; then

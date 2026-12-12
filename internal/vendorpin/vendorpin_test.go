@@ -757,3 +757,28 @@ func TestVerifyAllSiblingPrefixIsNotRegistered(t *testing.T) {
 	anyHas(t, fails, "third_party/demox/PROVENANCE.md", "unregistered")
 	anyHas(t, fails, "third_party/demo-two/PROVENANCE.md", "unregistered")
 }
+
+// ---- fix round 2: an empty -root must not silently mean the current directory ----
+
+func TestRunEmptyRootIsAUsageError(t *testing.T) {
+	for _, args := range [][]string{
+		{"verify", "-root", "", "-all"},
+		{"verify", "-root", "", "-tree", demoTree},
+		{"generate", "-root", "", "-tree", demoTree},
+		{"freshness", "-root", "", "-at", "2026-01-01T00:00:00Z", "-out", "x.json"},
+	} {
+		var o, e bytes.Buffer
+		if c := Run(args, &o, &e); c != 2 || strings.Contains(o.String(), "ok") {
+			t.Errorf("%q: want exit 2, got %d (%q)", args, c, o.String())
+		}
+	}
+	// from inside a CLEAN registered tree, an empty root must still be refused (not read as ".")
+	g := newFx(t)
+	t.Chdir(g.root)
+	if f := VerifyAll(""); len(f) == 0 {
+		t.Error(`VerifyAll("") passed by treating the empty root as the current directory`)
+	}
+	if f := Verify("", demoTree, demoManifest); len(f) == 0 {
+		t.Error(`Verify with an empty root passed`)
+	}
+}

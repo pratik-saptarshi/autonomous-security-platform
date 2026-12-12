@@ -30,6 +30,8 @@ func helper(mode, out string) {
 		os.WriteFile(out, []byte("not json {"), 0o644)
 	case "empty":
 		os.WriteFile(out, nil, 0o644)
+	case "ws":
+		os.WriteFile(out, []byte("  \n\t\n"), 0o644)
 	case "null":
 		os.WriteFile(out, []byte("null"), 0o644)
 	case "scalar":
@@ -467,5 +469,107 @@ func TestScanNameValidation(t *testing.T) {
 		if _, err := os.Lstat(out); err == nil {
 			t.Errorf("name %q: scanner ran despite invalid name", n)
 		}
+	}
+}
+
+// ---- fix round 2: no in-band sentinel may mean "ok" ----
+
+func TestAggregateRejectsEveryNonPASSValueByName(t *testing.T) {
+	long := strings.Repeat("A", 5000)
+	for _, c := range []struct {
+		name string
+		args []string
+		re   string
+		noOK string // this name must never get a PASS line
+	}{
+		{"empty value", []string{"aggregate", "security", "--", "security="}, `^FAIL: security: unrecognised result ""`, "security"},
+		{"empty value beside a pass", []string{"aggregate", "a", "b", "--", "a=PASS", "b="}, `^FAIL: b: unrecognised result ""`, "b"},
+		{"whitespace only", []string{"aggregate", "security", "--", "security= "}, `^FAIL: security: unrecognised result " "`, "security"},
+		{"tab only", []string{"aggregate", "security", "--", "security=\t"}, `^FAIL: security: unrecognised result "\\t"`, "security"},
+		{"missing equals", []string{"aggregate", "security", "--", "security"}, `^FAIL: security: malformed result`, "security"},
+		{"duplicate with one empty", []string{"aggregate", "security", "--", "security=PASS", "security="}, `^FAIL: security: unrecognised result ""`, "security"},
+		{"duplicate empty first", []string{"aggregate", "security", "--", "security=", "security=PASS"}, `^FAIL: security: unrecognised result ""`, "security"},
+		{"lowercase pass", []string{"aggregate", "security", "--", "security=pass"}, `^FAIL: security: unrecognised result "pass"`, "security"},
+		{"trailing space", []string{"aggregate", "security", "--", "security=PASS "}, `^FAIL: security: unrecognised result "PASS "`, "security"},
+		{"double equals", []string{"aggregate", "security", "--", "security==PASS"}, `^FAIL: security: unrecognised result "=PASS"`, "security"},
+		{"very long value", []string{"aggregate", "security", "--", "security=" + long}, `^FAIL: security: unrecognised result`, "security"},
+		{"unrequired name with empty value", []string{"aggregate", "a", "--", "a=PASS", "extra="}, `^FAIL: extra: unrecognised result ""`, "extra"},
+		{"unrequired name with bad value", []string{"aggregate", "a", "--", "a=PASS", "extra=yes"}, `^FAIL: extra: unrecognised result "yes"`, "extra"},
+		{"empty result name", []string{"aggregate", "a", "--", "a=PASS", "=PASS"}, `^FAIL: .*malformed`, ""},
+		{"empty required name", []string{"aggregate", "", "--", "a=PASS"}, `^FAIL: .*invalid check name`, ""},
+		{"second separator", []string{"aggregate", "a", "--", "a=PASS", "--", "b=PASS"}, `^FAIL: .*malformed`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rc, out := gate(t, c.args...)
+			if rc != 1 || !hasLine(out, c.re) || hasLine(out, `^OK:`) {
+				t.Fatalf("rc=%d out=%.300s", rc, out)
+			}
+			if c.noOK != "" && hasLine(out, `^PASS: `+c.noOK+`$`) {
+				t.Fatalf("PASS line for %s despite a bad value:\n%.300s", c.noOK, out)
+			}
+			for _, l := range lines(out) {
+				if len(l) > 200 {
+					t.Fatalf("unbounded output line (%d bytes)", len(l))
+				}
+			}
+		})
+	}
+}
+
+func TestBootEmptyBlobPathIsNamedNotAFileCheck(t *testing.T) {
+	rc, out := gate(t, "boot", "blob:policy=")
+	mustFail(t, rc, out, `^FAIL: policy: .*empty path`)
+}
+
+func TestNotRunRejectsEmptyOrPaddedTarget(t *testing.T) {
+	for _, p := range []string{"", " ", "policy ", " policy", "\t"} {
+		rc, out := gate(t, "notrun", "policy-delta", p)
+		if rc == 0 || hasLine(out, `^SKIP`) || !hasLine(out, `^FAIL: policy-delta: .*target path`) {
+			t.Errorf("target %q: rc=%d out=%s (an empty target must not be reported as absent)", p, rc, out)
+		}
+	}
+}
+
+func TestNeedsRequiresAnExactLowercaseResultField(t *testing.T) {
+	for _, c := range []struct{ name, env, re string }{
+		{"empty object", `{"a":{}}`, `^FAIL: a: .*no "result" field`},
+		{"upper-case key", `{"a":{"RESULT":"success"}}`, `^FAIL: a: .*no "result" field`},
+		{"capitalised key", `{"a":{"Result":"success"}}`, `^FAIL: a: .*no "result" field`},
+		{"only outputs", `{"a":{"outputs":{}}}`, `^FAIL: a: .*no "result" field`},
+		{"null job", `{"a":null}`, `^FAIL: needs: .*not valid JSON`},
+		{"null result", `{"a":{"result":null}}`, `^FAIL: needs: .*not valid JSON`},
+		{"number result", `{"a":{"result":5}}`, `^FAIL: needs: .*not valid JSON`},
+		{"empty top-level object", `{}`, `^FAIL: a: no result`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rc, out := needs(t, c.env, "-required", "a")
+			if rc != 1 || !hasLine(out, c.re) || hasLine(out, `^(PASS|OK)`) {
+				t.Fatalf("rc=%d out=%s", rc, out)
+			}
+		})
+	}
+	// real GitHub shape (extra "outputs") still passes
+	rc, out := needs(t, `{"a":{"result":"success","outputs":{"x":"1"}}}`, "-required", "a")
+	if rc != 0 || !hasLine(out, `^OK: needs`) {
+		t.Fatalf("rc=%d out=%s", rc, out)
+	}
+	t.Setenv("NEEDS", `{"a":{"result":"success"}}`)
+	if rc, out := gate(t, "needs", "-env", "", "-required", "a"); rc == 0 || hasLine(out, `^(PASS|OK)`) {
+		t.Fatalf("empty -env name: rc=%d %s", rc, out)
+	}
+}
+
+func TestScanEmptyCommandAndWhitespaceOutputBlock(t *testing.T) {
+	d := t.TempDir()
+	rc, o := gate(t, "scan", "-name", "sec", "-out", filepath.Join(d, "a.json"), "--", "")
+	if rc != 1 || !hasLine(o, `^FAIL: sec: scanner did not start`) {
+		t.Fatalf("empty command: rc=%d %s", rc, o)
+	}
+	out := filepath.Join(d, "b.json")
+	t.Setenv("BOOTGATE_HELPER_MODE", "ws")
+	t.Setenv("BOOTGATE_HELPER_OUT", out)
+	rc, o = gate(t, "scan", "-name", "sec", "-out", out, "--", os.Args[0])
+	if rc != 1 || !hasLine(o, `^FAIL: sec: .*(unparsable|empty)`) || hasLine(o, `^PASS`) {
+		t.Fatalf("whitespace-only output: rc=%d %s", rc, o)
 	}
 }
