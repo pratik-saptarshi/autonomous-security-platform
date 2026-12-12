@@ -35,9 +35,14 @@ func Verify(root string) []string {
 		v.checkLib(m, rmap)
 		v.checkIndexes(m, rmap)
 		v.checkLicenseOverrides(m)
+		v.checkFlags(m, rmap)
+		v.checkRecompute(m)
+		v.checkSources(m)
+		v.checkNotices(m)
 	}
 	v.checkClaudeSkills()
 	v.checkMaster(m)
+	v.checkMasterDir()
 	out := make([]string, 0, len(v.fails))
 	for f := range v.fails {
 		out = append(out, f)
@@ -369,6 +374,15 @@ func (v *verifier) checkMaster(m *Manifest) {
 		v.fail("master SKILL.md: description has %d runes (max %d)", n, MaxMasterDesc)
 	}
 	text := string(b)
+	head := strings.Join(splitLines(text), "\n")
+	if ls := splitLines(text); len(ls) > 40 {
+		head = strings.Join(ls[:40], "\n")
+	}
+	for _, need := range []string{"ASP wins", "Owner-gated"} {
+		if !strings.Contains(head, need) {
+			v.fail("master SKILL.md: first 40 lines do not contain %q", need)
+		}
+	}
 	for _, need := range []string{"AGENTS.md", "skills/aep/index/"} {
 		if !strings.Contains(text, need) {
 			v.fail("master SKILL.md: does not contain %q", need)
@@ -410,5 +424,202 @@ func (v *verifier) checkLicenseOverrides(m *Manifest) {
 		if !used[id] {
 			v.fail("licenses.tsv: stale override for skill %s", id)
 		}
+	}
+}
+
+var allowedFlags = map[string]bool{"owner_gated": true, "defer_asp": true, "needs_env": true, "scripts_withheld": true,
+	"no_frontmatter": true, "heavy": true, "copyleft": true, "python": true}
+
+var wOnlyFlags = map[string]bool{"copyleft": true, "python": true}
+
+func (v *verifier) checkFlagNames(where, id, tier string, flags []string) {
+	for _, f := range flags {
+		switch {
+		case !allowedFlags[f]:
+			v.fail("%s: skill %s: unknown flag %q", where, id, f)
+		case wOnlyFlags[f] && tier != "W":
+			v.fail("%s: skill %s: flag %q is only allowed on W-tier skills", where, id, f)
+		}
+	}
+}
+
+func flagSet(flags []string) []string {
+	m := map[string]bool{}
+	for _, f := range flags {
+		if f != "no_frontmatter" {
+			m[f] = true
+		}
+	}
+	out := make([]string, 0, len(m))
+	for f := range m {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// checkFlags compares routing and manifest flags (set equality; the
+// build-added no_frontmatter is ignored) and validates flag names.
+func (v *verifier) checkFlags(m *Manifest, rmap map[string]RouteEntry) {
+	for _, r := range rmap {
+		v.checkFlagNames("routing", r.ID, r.Tier, r.Flags)
+	}
+	for _, s := range m.Skills {
+		v.checkFlagNames("manifest", s.ID, s.Tier, s.Flags)
+		if r, ok := rmap[s.ID]; ok && r.Tier != "W" {
+			if a, b := flagSet(s.Flags), flagSet(r.Flags); !strsEqual(a, b) {
+				v.fail("manifest: skill %s: flags %v differ from routing %v", s.ID, a, b)
+			}
+		}
+	}
+}
+
+// checkRecompute recomputes per-skill sizes from the vendored SKILL.md and the
+// totals from the manifest's own entries.
+func (v *verifier) checkRecompute(m *Manifest) {
+	if !pinRe.MatchString(m.Source.Commit) {
+		v.fail("manifest: source.commit %q is not 40 lowercase hex", m.Source.Commit)
+	}
+	var tot Totals
+	for _, s := range m.Skills {
+		if validID(s.ID) {
+			p := filepath.Join(v.aep, "lib", s.ID, "SKILL.md")
+			if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+				if b, err := os.ReadFile(p); err == nil {
+					est := estTokens(len(b))
+					if s.Bytes != len(b) {
+						v.fail("manifest: skill %s: bytes %d != actual %d", s.ID, s.Bytes, len(b))
+					}
+					if n := countLines(b); s.Lines != n {
+						v.fail("manifest: skill %s: lines %d != actual %d", s.ID, s.Lines, n)
+					}
+					if s.EstTokens != est {
+						v.fail("manifest: skill %s: est_tokens %d != actual %d", s.ID, s.EstTokens, est)
+					}
+					if s.Heavy != (est > HeavyTokens) {
+						v.fail("manifest: skill %s: heavy %v != actual %v", s.ID, s.Heavy, est > HeavyTokens)
+					}
+				}
+			}
+		}
+		src := s.LicenseSource
+		if basis, ok := strings.CutPrefix(src, "override:"); !(src == "readme" || src == "frontmatter" || ok && strings.TrimSpace(basis) != "") {
+			v.fail("manifest: skill %s: license_source %q is not readme, frontmatter or override:<basis>", s.ID, src)
+		}
+		tot.Skills++
+		tot.EstTokens += s.EstTokens
+		tot.VendoredFiles += 1 + len(s.Files)
+		tot.WithheldFiles += len(s.WithheldFiles)
+	}
+	for _, a := range m.Attribution {
+		tot.VendoredFiles += len(a.Files)
+		tot.WithheldFiles += len(a.WithheldFiles)
+	}
+	for _, c := range []struct {
+		name      string
+		got, want int
+	}{{"skills", m.Totals.Skills, tot.Skills}, {"est_tokens", m.Totals.EstTokens, tot.EstTokens},
+		{"vendored_files", m.Totals.VendoredFiles, tot.VendoredFiles}, {"withheld_files", m.Totals.WithheldFiles, tot.WithheldFiles}} {
+		if c.got != c.want {
+			v.fail("manifest: totals.%s %d != computed %d", c.name, c.got, c.want)
+		}
+	}
+}
+
+// checkSources compares SOURCES.md with the manifest. The upstream-source
+// column cannot be regenerated offline (it comes from the AEP README), so
+// ids, licence cells (with the unverified marker), the pin and the footnote
+// are checked.
+func (v *verifier) checkSources(m *Manifest) {
+	b, err := os.ReadFile(filepath.Join(v.aep, "SOURCES.md"))
+	if err != nil {
+		v.fail("SOURCES.md: missing")
+		return
+	}
+	text := string(b)
+	if !strings.Contains(text, m.Source.Commit) {
+		v.fail("SOURCES.md: does not contain the manifest source commit")
+	}
+	rows := map[string]string{}
+	for _, line := range splitLines(text) {
+		if !strings.HasPrefix(line, "| ") || !strings.HasSuffix(line, " |") || strings.Count(line, " | ") < 2 {
+			continue
+		}
+		inner := line[2 : len(line)-2]
+		id := inner[:strings.Index(inner, " | ")]
+		if id == "id" {
+			continue
+		}
+		rows[id] = inner[strings.LastIndex(inner, " | ")+3:]
+	}
+	marked := false
+	for _, s := range m.Skills {
+		want := escapeCell(s.License)
+		if unverifiedOverride(s) {
+			want += " †"
+			marked = true
+		}
+		got, ok := rows[s.ID]
+		switch {
+		case !ok:
+			v.fail("SOURCES.md: skill %s: row missing", s.ID)
+		case got != want:
+			v.fail("SOURCES.md: skill %s: license cell %q != %q", s.ID, got, want)
+		}
+		delete(rows, s.ID)
+	}
+	for id := range rows {
+		v.fail("SOURCES.md: row for %s is not in the manifest", id)
+	}
+	if marked && !strings.Contains(text, sourcesFootnote) {
+		v.fail("SOURCES.md: footnote for unverified overrides missing")
+	}
+}
+
+func (v *verifier) checkNotices(m *Manifest) {
+	var apache, mit bool
+	for _, s := range m.Skills {
+		apache = apache || s.License == "Apache-2.0"
+		mit = mit || s.License == "MIT"
+	}
+	if apache {
+		p := filepath.Join(v.aep, "NOTICES", "apache-2.0.LICENSE")
+		fi, err := os.Lstat(p)
+		switch {
+		case err != nil || !fi.Mode().IsRegular():
+			v.fail("NOTICES/apache-2.0.LICENSE: missing")
+		case fi.Size() == 0:
+			v.fail("NOTICES/apache-2.0.LICENSE: empty")
+		default:
+			b, _ := os.ReadFile(p)
+			for _, need := range []string{"Apache License", "Version 2.0"} {
+				if !strings.Contains(string(b), need) {
+					v.fail("NOTICES/apache-2.0.LICENSE: does not contain %q", need)
+				}
+			}
+		}
+	}
+	if mit {
+		if fi, err := os.Lstat(filepath.Join(v.aep, "NOTICES", "README.md")); err != nil || !fi.Mode().IsRegular() {
+			v.fail("NOTICES/README.md: missing")
+		}
+	}
+}
+
+// checkMasterDir requires the master directory to hold exactly SKILL.md.
+func (v *verifier) checkMasterDir() {
+	dir := filepath.Join(v.root, ".claude", "skills", MasterName)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if e.Name() == "SKILL.md" && e.Type().IsRegular() {
+			continue
+		}
+		if e.Name() == "SKILL.md" {
+			continue // missing/not regular is reported by the master check
+		}
+		v.fail("master SKILL.md: unexpected entry %q in the master directory", e.Name())
 	}
 }

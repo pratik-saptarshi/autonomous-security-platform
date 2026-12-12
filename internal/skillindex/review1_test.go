@@ -45,8 +45,8 @@ func TestVerifyFlags(t *testing.T) {
 			editManifest(t, f, func(m map[string]any) { setFlags(m, "alpha", "copyleft") })
 		}, "flag \"copyleft\" is only allowed on W-tier"},
 		{"flag order is irrelevant", func(t *testing.T, f *fixture) {
-			write(t, filepath.Join(f.out, "routing.tsv"), strings.Replace(routingTSV, "hotel\tS\trelease\trl\towner_gated", "hotel\tS\trelease\trl\towner_gated,needs_env", 1))
-			editManifest(t, f, func(m map[string]any) { setFlags(m, "hotel", "needs_env", "owner_gated") })
+			write(t, filepath.Join(f.out, "routing.tsv"), strings.Replace(routingTSV, "golf\tR\tops\tops\tneeds_env", "golf\tR\tops\tops\tscripts_withheld,needs_env", 1))
+			editManifest(t, f, func(m map[string]any) { setFlags(m, "golf", "scripts_withheld", "needs_env") })
 		}, ""},
 	}
 	for _, c := range cases {

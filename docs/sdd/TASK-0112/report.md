@@ -456,3 +456,17 @@ FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	1.022s
 FAIL
 ```
+
+### Review fix round 1: GREEN
+`go test -count=1 ./internal/skillindex` ok (also `-race`); `go vet`, `gofmt` clean. Implemented:
+- (A) verify compares routing and manifest flags as sets (the build-added `no_frontmatter` ignored); flag names must be in {owner_gated, defer_asp, needs_env, scripts_withheld, no_frontmatter, heavy, copyleft, python} with copyleft/python only on W-tier (checked against the real routing.tsv spellings). Applies to R-tier skills too.
+- (1) an override on a skill with a declared non-allowed README or frontmatter licence is a build error; README `—` still counts as missing.
+- (2) build rejects NUL and invalid UTF-8 in every vendored file (SKILL.md, companions, attribution, LICENSE/NOTICE) and caps total vendored bytes at 16 MiB; nothing is written on error.
+- (3) master directory must hold exactly the regular file SKILL.md; `ASP wins` and `Owner-gated` must appear in its first 40 lines.
+- (4) verify recomputes bytes, lines, est_tokens, heavy from the vendored SKILL.md; recomputes totals from manifest entries; checks commit is 40 lowercase hex and license_source shape.
+- (5) SOURCES.md marks licence cells of overrides whose basis contains `unverified upstream` (case-insensitive) with ` †` plus a footnote; verify checks SOURCES.md against the manifest: pin, one row per skill, licence cell (with marker), no extra rows, footnote present.
+- (6) verify requires `NOTICES/apache-2.0.LICENSE` (regular, non-empty, containing `Apache License` and `Version 2.0`) when any skill is Apache-2.0, and `NOTICES/README.md` when any is MIT. Build does not create NOTICES files (the controller must author them).
+
+Mutation proof (each mutation made 1 or more tests fail): flags compare, shadow-disallowed, UTF-8, NUL, size cap, master-dir check, 40-line window, bytes recompute, totals, SOURCES marker, apache notice, mit notice, commit shape.
+
+Gaps: SOURCES.md `upstream source` column cannot be regenerated offline (it comes from the AEP README), so verify checks everything in SOURCES.md except that column's text. Heavy aggregate cap counts vendored content only. The `†` marker depends on the exact phrase `unverified upstream` in the basis. Not run against the real library; TASK-0113 must add the NOTICES files and routing/flags must match the set above or verify fails.
