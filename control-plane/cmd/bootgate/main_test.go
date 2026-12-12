@@ -457,7 +457,10 @@ func TestScanNameValidation(t *testing.T) {
 	d := t.TempDir()
 	for _, n := range []string{"BAD NAME", "UPPER", "x\nPASS: y", "-lead", "a/b", strings.Repeat("a", 65)} {
 		out := filepath.Join(d, "o.json")
-		rc, o := gate(t, "scan", "-name", n, "-out", out, "--", "true")
+		// a scanner that would SUCCEED with valid output: only name validation can stop it
+		t.Setenv("BOOTGATE_HELPER_MODE", "ok")
+		t.Setenv("BOOTGATE_HELPER_OUT", out)
+		rc, o := gate(t, "scan", "-name", n, "-out", out, "--", os.Args[0])
 		if rc == 0 || hasLine(o, `^(PASS|OK)`) {
 			t.Errorf("name %q accepted: rc=%d %s", n, rc, o)
 		}
