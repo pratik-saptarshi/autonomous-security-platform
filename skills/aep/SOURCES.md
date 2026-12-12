@@ -4,10 +4,10 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 
 | id | upstream source | license |
 |---|---|---|
-| adopting-external-skills | - | MIT |
+| adopting-external-skills | - | MIT † |
 | adoption-evaluation | - | MIT |
 | aim | pratik-saptarshi/paperthin | MIT |
-| api-only-flag-fallback-route | - | MIT |
+| api-only-flag-fallback-route | - | MIT † |
 | archify | pratik-saptarshi/archify | MIT |
 | authorization-currency-check | - | MIT |
 | auto-merge-tripwire | - | MIT |
@@ -18,7 +18,7 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | ci_gate_polling | Authored locally | MIT |
 | code_explorer | pratik-saptarshi/fastcontext-agent-tools | MIT |
 | consecutive-clean-run-gate | Authored locally | MIT |
-| consumer-sweep-proof-boundary | - | MIT |
+| consumer-sweep-proof-boundary | - | MIT † |
 | coverage-overlap-audit | Authored locally | MIT |
 | craft-anything-protocol | - | MIT |
 | debloat | pratik-saptarshi/paperthin | MIT |
@@ -29,7 +29,7 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | detool | pratik-saptarshi/paperthin | MIT |
 | diagnosing-superpowers | - | MIT |
 | different-family-reviewer | Authored locally | MIT |
-| direct_drive_execution | - | MIT |
+| direct_drive_execution | - | MIT † |
 | disk-triage | - | MIT |
 | dispatching-parallel-agents | pratik-saptarshi/superpowers | MIT |
 | disposition-in-place | Authored locally | MIT |
@@ -49,8 +49,8 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | factchk | pratik-saptarshi/paperthin | MIT |
 | feature-pr-pipeline | Authored locally | MIT |
 | feynman | pratik-saptarshi/paperthin | MIT |
-| filing-upstream-prs | - | MIT |
-| filing-validated-issues | - | MIT |
+| filing-upstream-prs | - | MIT † |
+| filing-validated-issues | - | MIT † |
 | finishing-a-development-branch | - | MIT |
 | fix-validation-protocol | Authored locally | MIT |
 | fork-fleet-maintenance | Authored locally | MIT |
@@ -68,20 +68,20 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | macrothink | pratik-saptarshi/paperthin | MIT |
 | mandela | pratik-saptarshi/paperthin | MIT |
 | merge_integration_verification | Authored locally | MIT |
-| merging-gated-prs | - | MIT |
+| merging-gated-prs | - | MIT † |
 | modelchk | pratik-saptarshi/paperthin | MIT |
 | nba | pratik-saptarshi/paperthin | MIT |
 | neurogenesis | - | MIT |
 | neurogenesis_teams | pratik-saptarshi/NeuroGenesis | MIT |
 | neurostrata_memory | Distilled locally from NeuroStrata docs | MIT |
 | open-code-review-delegate | - | Apache-2.0 |
-| opencode-runner | - | MIT |
+| opencode-runner | - | MIT † |
 | outgoing-text-gate | Authored locally | MIT |
 | overnight-parallel-lanes | Authored locally | MIT |
 | overseer | - | MIT |
-| plan-review-integrator | - | MIT |
+| plan-review-integrator | - | MIT † |
 | plan_review_integrator | pratik-saptarshi/opencode-rountable-review | MIT |
-| planning-wringer | - | MIT |
+| planning-wringer | - | MIT † |
 | plannotator-gate | Authored locally | MIT |
 | plannotator-inbox | Authored locally | MIT |
 | post-merge-spot-check | Authored locally | MIT |
@@ -91,7 +91,7 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | prism | pratik-saptarshi/paperthin | MIT |
 | product-pr-workflow | Authored locally | MIT |
 | product-refinement-loop | Created locally | MIT |
-| product-roadmapping | - | MIT |
+| product-roadmapping | - | MIT † |
 | prototype | pratik-saptarshi/skills | MIT |
 | ralph_loop | pratik-saptarshi/ralph, heavily refined locally | MIT |
 | re0 | pratik-saptarshi/paperthin | MIT |
@@ -103,7 +103,7 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | re0-release | pratik-saptarshi/paperthin | MIT |
 | re0-work | pratik-saptarshi/paperthin | MIT |
 | readchk | pratik-saptarshi/paperthin | MIT |
-| readme-forge | - | MIT |
+| readme-forge | - | MIT † |
 | receiving-code-review | - | MIT |
 | receiving-review | pratik-saptarshi/superpowers | MIT |
 | recurring-workflows | pratik-saptarshi/skills | MIT |
@@ -119,10 +119,10 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | rust-pre-pr-gate | Authored locally | MIT |
 | scrubbing-public-tree | Authored locally | MIT |
 | self_test_gym | pratik-saptarshi/NeuroPlasticity | MIT |
-| shape_assumption_audit | - | MIT |
+| shape_assumption_audit | - | MIT † |
 | shower | pratik-saptarshi/paperthin | MIT |
 | sip | pratik-saptarshi/paperthin | MIT |
-| skill_ingestion_gate | - | MIT |
+| skill_ingestion_gate | - | MIT † |
 | ssotize | pratik-saptarshi/paperthin | MIT |
 | stacked-pr-restack | Authored locally | MIT |
 | stalled-lane-resume | - | MIT |
@@ -144,6 +144,8 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | writing-for-agents | pratik-saptarshi/skills | MIT |
 | writing-plans | pratik-saptarshi/superpowers | MIT |
 | writing-skills | pratik-saptarshi/superpowers | MIT |
+
+† rests on owner confirmation only; upstream licence not verified.
 
 Not vendored (withheld):
 

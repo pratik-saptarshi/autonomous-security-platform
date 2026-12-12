@@ -2143,7 +2143,10 @@
           "sha256": "a789890e6629456a09de62c1227a68cc3a161ee5f9b3a94593e964eab66e892d"
         }
       ],
-      "flags": [],
+      "flags": [
+        "defer_asp",
+        "owner_gated"
+      ],
       "heavy": false,
       "id": "feature-pr-pipeline",
       "license": "MIT",
@@ -2932,7 +2935,8 @@
       "est_tokens": 5520,
       "files": [],
       "flags": [
-        "needs_env"
+        "needs_env",
+        "owner_gated"
       ],
       "heavy": false,
       "id": "opencode-runner",
@@ -3208,7 +3212,9 @@
       "desc": "Run a gate battery against a merged PR's base at its pinned head: behavioural tests on the merged tree, version-over-version byte comparison where a dependency changed, an independent oracle for expe…",
       "est_tokens": 2880,
       "files": [],
-      "flags": [],
+      "flags": [
+        "defer_asp"
+      ],
       "heavy": false,
       "id": "post-merge-spot-check",
       "license": "MIT",
@@ -3236,7 +3242,9 @@
       "desc": "Batch review of a fleet of open PRs on one repository: pin the inventory (head SHA, base, size per PR), run one independent reviewer per PR with premise-checking, then an adversarial panel and judge …",
       "est_tokens": 2932,
       "files": [],
-      "flags": [],
+      "flags": [
+        "defer_asp"
+      ],
       "heavy": false,
       "id": "pr-fleet-review",
       "license": "MIT",
@@ -3869,7 +3877,9 @@
       "desc": "Verified Remediation Cycle — the standard response when an external reviewer (e.g. Codex) files findings on a pushed pull request: independent verification round, owner ruling, a remediation force (d…",
       "est_tokens": 7196,
       "files": [],
-      "flags": [],
+      "flags": [
+        "defer_asp"
+      ],
       "heavy": true,
       "id": "remediation-cycle",
       "license": "MIT",
