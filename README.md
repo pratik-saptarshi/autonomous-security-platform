@@ -240,7 +240,7 @@ If a feature isn't listed as real today, assume it doesn't exist yet — and if 
 
 ## Building (R0 skeleton)
 
-The repository now contains an empty Go workspace (`kernel`, `control-plane`, `gateway`) and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the pinned toolchains (Go 1.24+, current stable Rust).
+The repository now contains an empty Go workspace (`kernel`, `control-plane`, `gateway`) and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the installed toolchains (Go 1.24+ minimum, current stable Rust).
 
 ```bash
 go build ./kernel/... ./control-plane/... ./gateway/...

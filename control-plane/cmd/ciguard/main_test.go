@@ -18,10 +18,12 @@ func TestRun(t *testing.T) {
 		{"empty input fails closed", []string{"subjects"}, "", 2},
 		{"no args", nil, "", 2},
 		{"unknown command", []string{"nope"}, "", 2},
-		{"develop to main", []string{"promotion", "main", "develop"}, "", 0},
-		{"feature to main", []string{"promotion", "main", "feat/x"}, "", 1},
-		{"feature to develop", []string{"promotion", "develop", "feat/x"}, "", 0},
-		{"promotion missing head", []string{"promotion", "main"}, "", 2},
+		{"develop to main", []string{"promotion", "main", "develop", "o/r", "o/r"}, "", 0},
+		{"feature to main", []string{"promotion", "main", "feat/x", "o/r", "o/r"}, "", 1},
+		{"feature to develop", []string{"promotion", "develop", "feat/x", "o/r", "o/r"}, "", 0},
+		{"fork develop to main", []string{"promotion", "main", "develop", "o/r", "evil/r"}, "", 1},
+		{"empty head repo", []string{"promotion", "main", "develop", "o/r", ""}, "", 2},
+		{"missing repos", []string{"promotion", "main", "develop"}, "", 2},
 	}
 	for _, c := range cases {
 		if got := run(c.args, strings.NewReader(c.in), io.Discard); got != c.want {

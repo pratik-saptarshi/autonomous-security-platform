@@ -1,7 +1,7 @@
 // Command ciguard holds the repository-discipline checks that CI runs:
 //
 //	ciguard subjects           read commit subjects (one per line) on stdin
-//	ciguard promotion BASE HEAD  allow PRs into main only from develop
+//	ciguard promotion BASE HEAD BASE_REPO HEAD_REPO  allow PRs into main only from develop of the same repository
 //
 // Exit codes: 0 accepted, 1 rejected, 2 usage or input error. It fails closed:
 // empty input is an error, never a pass.
@@ -39,14 +39,15 @@ func checkSubjects(r io.Reader) (rejected []string, err error) {
 	return rejected, nil
 }
 
-// allowedPromotion: main accepts promotion merges from develop only.
-func allowedPromotion(base, head string) bool {
-	return base != "main" || head == "develop"
+// allowedPromotion: main accepts promotion merges from develop of the same
+// repository only (a fork branch named develop is not a promotion).
+func allowedPromotion(base, head, baseRepo, headRepo string) bool {
+	return base != "main" || (head == "develop" && baseRepo == headRepo)
 }
 
 func run(args []string, in io.Reader, errw io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errw, "usage: ciguard subjects | ciguard promotion BASE HEAD")
+		fmt.Fprintln(errw, "usage: ciguard subjects | ciguard promotion BASE HEAD BASE_REPO HEAD_REPO (all non-empty)")
 		return 2
 	}
 	switch args[0] {
@@ -64,12 +65,12 @@ func run(args []string, in io.Reader, errw io.Writer) int {
 		}
 		return 0
 	case "promotion":
-		if len(args) != 3 || args[1] == "" || args[2] == "" {
-			fmt.Fprintln(errw, "usage: ciguard promotion BASE HEAD")
+		if len(args) != 5 || args[1] == "" || args[2] == "" || args[3] == "" || args[4] == "" {
+			fmt.Fprintln(errw, "usage: ciguard promotion BASE HEAD BASE_REPO HEAD_REPO (all non-empty)")
 			return 2
 		}
-		if !allowedPromotion(args[1], args[2]) {
-			fmt.Fprintf(errw, "main accepts promotion merges from develop only; got head %q\n", args[2])
+		if !allowedPromotion(args[1], args[2], args[3], args[4]) {
+			fmt.Fprintf(errw, "main accepts promotion merges from develop of the same repository only; got head %q in %q\n", args[2], args[4])
 			return 1
 		}
 		return 0
