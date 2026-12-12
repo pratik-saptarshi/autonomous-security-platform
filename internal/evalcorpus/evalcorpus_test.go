@@ -315,3 +315,42 @@ func TestParseSizeCap(t *testing.T) {
 		t.Fatalf("want 'too large' error, got %v", err)
 	}
 }
+
+// A directory occupying a manifest-listed file path must fail closed
+// (Codex review on PR #6): the walk skips file validation for directories, so
+// without an explicit check the path looks "present" and no problem is raised.
+func TestDirectoryAtListedFixturePathFails(t *testing.T) {
+	root := copyCorpus(t)
+	m := mustLoad(t, root)
+	p := filepath.Join(root, "receipts", "malformed.json")
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	expectProblem(t, Check(root, m), "not a regular file")
+}
+
+func TestDirectoryAtListedNormalizedPathFails(t *testing.T) {
+	root := copyCorpus(t)
+	m := mustLoad(t, root)
+	var norm string
+	for _, e := range m.Fixtures {
+		if e.Expected.Normalized != "" {
+			norm = e.Expected.Normalized
+			break
+		}
+	}
+	if norm == "" {
+		t.Fatal("seed manifest must list at least one normalized output for this test")
+	}
+	p := filepath.Join(root, filepath.FromSlash(norm))
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	expectProblem(t, Check(root, m), "not a regular file")
+}
