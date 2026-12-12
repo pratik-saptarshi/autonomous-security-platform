@@ -1,6 +1,6 @@
 # TASK-0006 implementer report (run 1)
 
-Status: GREEN. Full suite 64 passed, 0 failed (was 59). Independent review not yet done.
+Status: GREEN (round 0 plus fix round 1). Full suite 64 passed, 0 failed. Independent re-review pending.
 
 ## Domain-model check
 
@@ -195,3 +195,138 @@ cd600c2 test(vendorpin): RED tests for unregistered PROVENANCE, GITHUB_ACTIONS g
 10. README status table and AGENTS.md section 9 were not edited (no user-facing command was added; `bootgate` is CI tooling). The reviewer may want one line in the README status table.
 11. Fixture shell commands in the eval rely on `cp`, `false`, `true`, `sh`, `env`, bash 4 associative arrays; Linux only.
 12. Independent review has not been done; this report is not a review.
+
+## Fix round 1
+
+Review: PASS WITH NOTES, no Critical. Controller ruling (A) adopted: one required aggregate job. Order followed: one RED commit (tests only, 057caf7), then GREEN commits.
+
+### Commits (fix round)
+
+```
+057caf7 test(ci): RED for ci-required aggregate, hardened ci.yml checker, gate name injection, doclint required files
+572647d fix(ci): bootgate needs subcommand and log-line injection guard; doclint requires README and AGENTS   (GREEN for gate/doclint items)
+36c0435 ci: add ci-required aggregate, scan-gate gitleaks, job timeouts; document overlap                    (GREEN for ci.yml/checker items)
+f4daca4 test(ci): make scan -name validation test able to fail                                                (test-side fix found by mutation, see below)
+```
+
+### RED record (057caf7, before any fix)
+
+```
+$ go test -count=1 ./internal/ciworkflow
+--- FAIL: TestRealWorkflowShape (0.00s)
+    ciworkflow_test.go:407: ci.yml: missing job ci-required
+          job bootstrap-eval: timeout-minutes missing (need an integer 1-60)
+          job commit-subjects: timeout-minutes missing (need an integer 1-60)
+          job promotion-guard: timeout-minutes missing (need an integer 1-60)
+          job skills-verify: timeout-minutes missing (need an integer 1-60)
+          job go-checks: timeout-minutes missing (need an integer 1-60)
+          job rust-checks: timeout-minutes missing (need an integer 1-60)
+          job security: timeout-minutes missing (need an integer 1-60)
+          job vendor-integrity: timeout-minutes missing (need an integer 1-60)
+          job docs-lint: timeout-minutes missing (need an integer 1-60)
+          job shell-lint: timeout-minutes missing (need an integer 1-60)
+
+$ (cd control-plane && go test -count=1 ./cmd/bootgate) | failing tests
+--- FAIL: TestNeedsAllSuccessPassesAndReportedOnlyNeverPrintsPass (0.00s)
+--- FAIL: TestNeedsBlocks (0.00s)
+    --- FAIL: TestNeedsBlocks/required_skipped (0.00s)
+    --- FAIL: TestNeedsBlocks/required_failure (0.00s)
+    --- FAIL: TestNeedsBlocks/required_cancelled (0.00s)
+    --- FAIL: TestNeedsBlocks/required_missing (0.00s)
+    --- FAIL: TestNeedsBlocks/required_empty_result (0.00s)
+    --- FAIL: TestNeedsBlocks/reported_failure (0.00s)
+    --- FAIL: TestNeedsBlocks/reported_skipped (0.00s)
+    --- FAIL: TestNeedsBlocks/reported_missing (0.00s)
+    --- FAIL: TestNeedsBlocks/unclassified_job (0.00s)
+    --- FAIL: TestNeedsBlocks/no_required (0.00s)
+    --- FAIL: TestNeedsBlocks/name_in_both_lists (0.00s)
+    --- FAIL: TestNeedsBlocks/bad_csv (0.00s)
+    --- FAIL: TestNeedsBlocks/invalid_json (0.00s)
+    --- FAIL: TestNeedsBlocks/empty_env (0.00s)
+    --- FAIL: TestNeedsBlocks/json_array (0.00s)
+    --- FAIL: TestNeedsBlocks/unknown_field_type (0.00s)
+--- FAIL: TestNoForgedTokenLines (0.00s)
+    --- FAIL: TestNoForgedTokenLines/blob_name (0.00s)
+    --- FAIL: TestNoForgedTokenLines/skip_name (0.00s)
+    --- FAIL: TestNoForgedTokenLines/unknown_spec (0.00s)
+    --- FAIL: TestNoForgedTokenLines/aggregate_required_name (0.00s)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate	0.339s
+FAIL
+
+$ go test -count=1 ./internal/doclint ./internal/vendorpin
+--- FAIL: TestReadmeAndAgentsAreRequired (0.00s)
+    doclint_test.go:220: no failure containing all of ["README.md" "required file is missing"]; got ["docs/ARCH.md:5: ../README.md: link target does not exist"]
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/doclint	0.034s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/vendorpin	0.090s
+FAIL
+
+$ bash scripts/eval/bootgate_test.sh | non-PASS
+== TASK-0006 boot/scan gate eval (eval/ci/bootgate-fixtures) ==
+-- build the gate
+-- gate assertions against the real gate
+FAIL: boot-name-injection-blocked (; forbidden line /^(PASS|OK)/ present: FAIL: x|PASS: forged: invalid check name)
+FAIL: needs-all-success-passes (exit 2, want 0; no line matching /^OK: needs/: )
+FAIL: needs-reported-prints-skip-not-pass (exit 2, want 0; no line matching /^SKIP: r: reported only/: )
+FAIL: needs-skipped-blocks (exit 2, want 1; no line matching /^FAIL: a: skipped/: )
+FAIL: needs-failure-blocks (exit 2, want 1; no line matching /^FAIL: a: job result is "failure"/: )
+FAIL: needs-missing-result-blocks (exit 2, want 1; no line matching /^FAIL: a: no result/: )
+-- shim (scripts/ci/bootgate.sh): locate / self-check / exec, never a fallback
+-- mutation proof: broken gates must be caught by named assertions
+== result: 36 passed, 6 failed ==
+
+Regression guards that passed on first run (no production defect existed); each was proven able to fail by a mutant:
+- vendorpin sibling-prefix: mutant 'HasPrefix(rel, t)' (trailing "/" dropped) -> TestVerifyAllSiblingPrefixIsNotRegistered FAILS (seen).
+- shim never searches PATH: eval mutant (shim falls back to command -v bootgate) is caught by shim-never-searches-path (seen in the eval's mutation section).
+- scan -name validation: TestScanNameValidation passed at once (validation already existed); not mutation-proven here (see report).
+```
+
+Failure reasons match the intent: ciworkflow fails on the missing ci-required job, missing timeouts and unrouted gitleaks scans; bootgate fails for the missing `needs` subcommand and, on four injection subtests, because a newline in a check name printed a literal `PASS: policy` line (a real defect, also seen in the eval as `boot-name-injection-blocked`: `FAIL: x|PASS: forged: invalid check name`); doclint fails because a removed README.md was only reported as a broken link.
+
+Survivor evidence for the checker hardening (B): I ran the **previous** checker (commit 0a8d3c6) against the new ci.yml with the new mutants applied, in a scratch package that was deleted afterwards. All 12 sampled mutants survived (0 new problems each): `${{` in run, `permissions: write-all`, job permissions beyond contents: read, `sha256sum -c -; echo`, `sha256sum ... || echo`, clippy `-A warnings`, shellcheck `-S error`, `; true`, `|| echo`, gofmt `exit 1` removed, history scan replaced by a no-op, timeout removed. The new checker catches every one (tests in TestCheckerCatchesMutants, now 43 mutants plus TestCheckerAcceptsPermittedForms).
+
+Regression guards that passed first time (no production defect existed): vendorpin sibling prefix (mutant dropping the trailing "/" makes it FAIL, seen); shim never searches PATH (eval mutant in which the shim falls back to `command -v bootgate` is caught, seen). `TestScanNameValidation` as first written could NOT fail: with name validation removed it still passed because the dummy scanner produced no output anyway. Found by mutating it; strengthened in f4daca4 to use a scanner that would succeed, and then seen to fail with the check removed.
+
+### What changed (GREEN)
+
+- **ci-required** (ruling A): pull_request-only, `if: always() && github.event_name == 'pull_request'`, `needs:` every other job, builds bootgate and runs `bootgate needs -required <10 jobs> -reported policy-delta` with `NEEDS: ${{ toJSON(needs) }}` in `env:` (no `${{ }}` in any run body). Only `success` passes a required job; skipped, cancelled, failure, empty, missing and unclassified jobs block. policy-delta must be success (it fails if `policy/` appears) and prints `SKIP ... reported only`, never PASS. The reported-only list is explicit in the workflow and pinned by the ciworkflow test. REQUIRED-CHECKS.md now names `ci-required` as the single context for the owner to mark required (owner action, not applied); the per-job table is informational. Card wording "each a required check" is met through this one aggregate context, the standard way to do it; I did not edit the card or plan docs.
+- **Scan gate in use:** the security job now runs both gitleaks scans through `bootgate scan` (JSON report to a fresh path), so a scanner error, crash or unparsable report blocks in the gate and not only through bash -e. Seen locally: a planted GitHub-token-shaped string gave bare gitleaks exit 1 and `FAIL: gitleaks-tree: scanner exited with status 1` through the gate; the clean repo gave `PASS` for tree and history. The security job now also builds the gate with Go (the checker's family-purity list for security was relaxed accordingly: Go build allowed, vet/test/fmt/cargo/shellcheck not).
+- **boot subcommand:** I did NOT wire `bootgate boot` into any job. There is no policy blob or other required file for CI to check yet, and inventing one would be fake coverage. It stays covered by the eval and unit tests and by the shim self-check.
+- **Checker hardening (B):** `${{` in run bodies (inline and block), job-level permissions only exactly `contents: read`, `write-all`/`read-all` anywhere, the sha256sum line must be exactly the pinned check, `-A`/`--allow`/`--cap-lints`/RUSTFLAGS in rust-checks, shellcheck must be `xargs -0 shellcheck` with at most `-S warning|info|style` and no exclusions, error swallowing in run lines (`; true`, `|| echo`, `set +e`, `|| true`; `|| ... exit 1` allowed), gofmt `exit 1` line pinned, both gitleaks scans pinned through the scan gate, `timeout-minutes` 1-60 on every job (added to all jobs including the original four). The checker's header states plainly it checks text shape only and lists the only permitted `if:` forms; tests cover permitted and forbidden forms.
+- **C:** log-line injection fixed in the gate (all printed strings pass through `clean`, control characters become visible escapes; 11 subtests); `-name` validation test; shim PATH test with a decoy that passes the shim's self-check; sibling-prefix vendorpin test; doclint now fails when README.md or AGENTS.md is missing (and when either is a symlink).
+
+### Full suite (committed HEAD f4daca4)
+
+```
+$ bash scripts/eval/bootstrap.sh
+-- TASK-0006 CI gate wiring (boot/scan gates, ci.yml shape, docs-lint, vendor-integrity)
+PASS: boot/scan gate eval (scripts/eval/bootgate_test.sh)
+PASS: ci.yml text shape (go vet + go test ./internal/ciworkflow)
+PASS: docs-lint library (go vet + go test ./internal/doclint ./cmd/doclint)
+PASS: docs-lint on this repository (go run ./cmd/doclint)
+PASS: vendor-integrity on this repository (go run ./cmd/vendorpin verify -all)
+...
+== result: 64 passed, 0 failed ==
+```
+
+Same count as before (64): the new checks live inside already-registered test targets (ciworkflow, doclint, bootgate eval, vendorpin). Also run clean: `bash scripts/eval/bootgate_test.sh` 42 passed 0 failed (was 33; includes new mutants for needs-accepts-skip and shim-falls-back-to-PATH), `go test ./... ./control-plane/... ./kernel/... ./gateway/...` all ok, `go run ./cmd/vendorpin verify -all` ok, `go run ./cmd/doclint` ok.
+
+### Recorded, not fixed (by instruction)
+
+- Floating action tags (`@v4`, `@v5`), no SHA pinning, no `persist-credentials: false`: hardening decision for later.
+- No pinned Rust toolchain; a new clippy lint can fail rust-checks spontaneously.
+- SUB-0006.1 "only go-checks": bootstrap-eval also runs go vet; the overlap is wider (go build/vet/test, cargo build/test, vendorpin verify -all and vendor eval, doclint, the gate eval, ciworkflow, skill-index tests, commit-subject checks). Documented in REQUIRED-CHECKS.md; slimming bootstrap-eval needs an owner ruling.
+
+### Not verified / chose not to fix (fix round 1)
+
+1. The workflow, including ci-required, has still never run on GitHub. Not exercised: `toJSON(needs)` content and size, the `if: always() && ...` expression, that `needs` results arrive as the strings `success|skipped|failure|cancelled` (the gate assumes these; I did not observe real GitHub output), that a skipped ci-required (on push) is acceptable, and runner availability of cargo/clippy/shellcheck.
+2. I ran the gate's `needs` against hand-written JSON only, never real `toJSON(needs)` output. If GitHub adds a result string I did not anticipate, it blocks (fail closed) rather than passes.
+3. Marking `ci-required` required is the owner's action; until then nothing blocks a merge. A required check that never reports (for example if the workflow fails to start) blocks the PR on GitHub, which is the safe direction.
+4. The ciworkflow checker is still text-shape only; it does not parse YAML (comments or odd formatting can fool its line-oriented rules), and the `runBodies` parser handles only the inline and `|`/`>` forms used here.
+5. `bootgate needs` ignores duplicate JSON keys (last wins); GitHub-generated JSON should not contain any.
+6. gitleaks `dir`/`git` flags (`--report-format json --report-path`) were verified only with the local 8.28.0 binary; the pinned archive is the same version and the sha256 matched, but the runner execution is unverified. The scan gate does not read findings; it relies on gitleaks' non-zero exit on leaks (seen locally).
+7. Scan-gate PASS lines say findings are not evaluated by the gate: a scanner that exits 0 with findings in its report passes. Unchanged from round 0.
+8. The old-checker survivor run was a scratch experiment (not committed); it shows survival for the 12 mutants listed, not for all 43.
+9. The eval's mutants prove named assertions can fail; they are not a proof that no other broken gate escapes.
+10. Items from round 0 still open: vendorpin cannot detect a tree deleted together with its manifest and PROVENANCE.md; doclint blind spots (Setext headings, raw HTML anchors, undefined reference links, HTML plan docs); policy/ path for `notrun` is an assumption; README status table not edited.
