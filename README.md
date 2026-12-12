@@ -4,9 +4,9 @@
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Status](https://img.shields.io/badge/status-pilot%20%2F%20pre--alpha-orange)
-![Core](https://img.shields.io/badge/core-Go%20%2B%20Rust-00ADD8)
-![Policy](https://img.shields.io/badge/policy-OPA%20%2F%20Rego-purple)
-![Evidence](https://img.shields.io/badge/evidence-signed%20receipts-green)
+![Core (planned)](https://img.shields.io/badge/core-Go%20%2B%20Rust%20%28planned%29-grey)
+![Policy (planned)](https://img.shields.io/badge/policy-OPA%20%2F%20Rego%20%28planned%29-grey)
+![Evidence (planned)](https://img.shields.io/badge/evidence-signed%20receipts%20%28planned%29-grey)
 
 > **Honest status, up front:** this is a **design-stage, pilot-only** project. The architecture below is adopted and independently reviewed; the code is at the start of its roadmap (R0/M0). Production deployment is **not authorized**. Everything marked *planned* is a design target, not a shipped feature — see [Status & honesty](#status--honesty-whats-real-whats-planned).
 
@@ -133,15 +133,15 @@ These are the positions that make this platform different — each one was conte
 
 ## Excerpts from the adopted architecture brief (v1.1)
 
-> **On scope discipline** — "Build a portable Go assurance kernel with Open Policy Agent as the single policy authority, a command-line tool that works fully offline, and exactly one posture domain proven at a time… never both on day one and never three stores at once."
+> **On evidence** — "Hashes identify content; asymmetric signatures authenticate a producer — for receipts *and* events."
 
-> **On evidence** — "Evidence is hashed for identity and asymmetrically signed for authenticity; stale, missing, or unverifiable required evidence returns INDETERMINATE and blocks release."
+> **On the gate** — "Missing, stale, invalid, or conflicting required evidence returns INDETERMINATE and blocks release."
 
-> **On operability** — "Single-operator operability is a design constraint, not an afterthought. If one person cannot upgrade, back up, restore, and explain it, it does not ship."
+> **On operability** — "Single-operator operability is a design constraint. If one person cannot upgrade, back up, restore, and explain it, it does not ship."
 
-> **On the exit** — "All durable value lives in backend-neutral schemas and the evidence store, so any posture service can be replaced by export and replay."
+> **On the exit** — "Durable value lives in backend-neutral schemas and the evidence store."
 
-> **On drift** — "The report changes nothing by itself. Its value is detection; the moment it starts resolving conflicts automatically, it has become the rejected design again."
+> **On drift** — "Drift reporting is detective only: a scheduled divergence report compares local annotations against the authority's record (and carries the exceptions-vs-remediations trend). It changes nothing by itself."
 
 *Full brief: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (condensed).*
 
