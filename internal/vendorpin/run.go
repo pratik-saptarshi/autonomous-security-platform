@@ -78,9 +78,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if *tree == "" || *all || *at != "" || *out != "" {
 			return usageErr()
 		}
-		if os.Getenv("CI") != "" {
-			fmt.Fprintln(stderr, "vendorpin generate: refused: CI is set; regenerating a manifest is a deliberate, reviewed local action")
-			return 1
+		for _, v := range []string{"CI", "GITHUB_ACTIONS"} {
+			if os.Getenv(v) != "" {
+				fmt.Fprintf(stderr, "vendorpin generate: refused: %s is set; regenerating a manifest is a deliberate, reviewed local action\n", v)
+				return 1
+			}
 		}
 		m, ok := resolve()
 		if !ok {

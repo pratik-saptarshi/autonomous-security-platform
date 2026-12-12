@@ -85,14 +85,59 @@ func registry(root string) ([]string, []string) {
 	return names, fails
 }
 
-// VerifyAll verifies every tree registered under RegistryDir.
-func VerifyAll(root string) []string {
-	names, fails := registry(root)
-	for _, n := range names {
-		tree, _ := TreeForManifest(n)
-		fails = append(fails, Verify(root, tree, RegistryDir+"/"+n)...)
+// exemptProvenance is the one PROVENANCE.md that may exist outside a
+// registered tree: the deliberately broken eval fixture (eval/vendor/broken-pin).
+// Exact path only; nothing beneath or beside it is exempt.
+const exemptProvenance = "eval/vendor/broken-pin/tree/PROVENANCE.md"
+
+// unregisteredProvenance walks root (without following symlinks, skipping only
+// the top-level .git) and reports every entry named PROVENANCE.md (any case,
+// any file type) that is neither inside a registered tree nor the exempt
+// fixture. A walk error is itself a failure (fail closed).
+func unregisteredProvenance(root string, registered []string) []string {
+	var fails []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			fails = append(fails, fmt.Sprintf("%s: cannot scan for unregistered PROVENANCE.md: %v", p, err))
+			return nil
+		}
+		rel, rerr := filepath.Rel(root, p)
+		if rerr != nil {
+			fails = append(fails, fmt.Sprintf("%s: cannot scan for unregistered PROVENANCE.md: %v", p, rerr))
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() && rel == ".git" {
+			return filepath.SkipDir
+		}
+		if !strings.EqualFold(d.Name(), provenanceName) || rel == exemptProvenance {
+			return nil
+		}
+		for _, t := range registered {
+			if strings.HasPrefix(rel, t+"/") {
+				return nil
+			}
+		}
+		fails = append(fails, fmt.Sprintf("%s: unregistered: %s outside any registered tree (no manifest in %s)", rel, provenanceName, RegistryDir))
+		return nil
+	})
+	if err != nil {
+		fails = append(fails, "scan for unregistered PROVENANCE.md: "+err.Error())
 	}
 	return fails
+}
+
+// VerifyAll verifies every tree registered under RegistryDir and fails any
+// PROVENANCE.md that lives outside a registered tree.
+func VerifyAll(root string) []string {
+	names, fails := registry(root)
+	var trees []string
+	for _, n := range names {
+		tree, _ := TreeForManifest(n)
+		trees = append(trees, tree)
+		fails = append(fails, Verify(root, tree, RegistryDir+"/"+n)...)
+	}
+	return append(fails, unregisteredProvenance(root, trees)...)
 }
 
 // ensureDir creates the directory rel below root, one component at a time,
