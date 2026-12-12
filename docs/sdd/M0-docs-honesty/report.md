@@ -43,3 +43,5 @@ Docs-only. No invariant, locked value, language policy, trust-model text, plan d
 - AGENTS.md section 4 shell policy vs. the eval drivers (ruling I5): owner ruling needed; normative text.
 - No SECURITY.md, no CODEOWNERS (owner decisions). `docs/sdd/progress.md` and plan documents untouched.
 - `eval/index.json` TASK-0001 "no network beyond pinned toolchains" wording: noted by validation, registry not in scope.
+
+Follow-up (review Minors): README "Real today" no longer says "an empty Go workspace" (control-plane holds bootgate and ciguard); AGENTS.md section 1 now lists `internal/evalcorpus`. No other "empty" claim was false.
