@@ -74,6 +74,13 @@ echo "-- TASK-0007 vendor pinning (library tests + eval/vendor/broken-pin)"
 check_in "$A" "vendorpin library (go vet + go test ./internal/vendorpin ./cmd/vendorpin)" 'go vet ./internal/vendorpin ./cmd/vendorpin && go test -count=1 ./internal/vendorpin'
 check_in "$A" "vendor-pin eval (scripts/eval/vendor_test.sh)" 'bash scripts/eval/vendor_test.sh'
 
+echo "-- TASK-0006 CI gate wiring (boot/scan gates, ci.yml shape, docs-lint, vendor-integrity)"
+check_in "$A" "boot/scan gate eval (scripts/eval/bootgate_test.sh)" 'bash scripts/eval/bootgate_test.sh'
+check_in "$A" "ci.yml text shape (go vet + go test ./internal/ciworkflow)" 'go vet ./internal/ciworkflow && go test -count=1 ./internal/ciworkflow'
+check_in "$A" "docs-lint library (go vet + go test ./internal/doclint ./cmd/doclint)" 'go vet ./internal/doclint ./cmd/doclint && go test -count=1 ./internal/doclint'
+check_in "$A" "docs-lint on this repository (go run ./cmd/doclint)" 'go run ./cmd/doclint'
+check_in "$A" "vendor-integrity on this repository (go run ./cmd/vendorpin verify -all)" 'go run ./cmd/vendorpin verify -all'
+
 echo "-- zero third-party deps, no Python"
 check_in "$A" "go.mod files declare no require" '
   for m in kernel control-plane gateway; do

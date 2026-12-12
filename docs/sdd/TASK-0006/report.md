@@ -47,3 +47,52 @@ FAIL: .gitignore vendor line has a trailing comment (literal pattern)
 ```
 
 Failure reasons match the brief: the five unregistered-PROVENANCE tests report `got []` (no failure raised), the GITHUB_ACTIONS test reports exit 0 instead of refusal, and the two .gitignore assertions fail on the literal pattern. The existing tests that clear `CI` were changed to also clear `GITHUB_ACTIONS` (otherwise they would break on a real Actions runner once the guard exists).
+
+### Parts 2-4: boot/scan gate, ci.yml shape, docs-lint
+
+Brief's independently stated RED reason: the boot-gate and scan-gate programs do not exist, so the eval cannot run its first assertion (missing policy blob must give a named FAIL, exit 1). For ci.yml and docs-lint the reasons are likewise "the required jobs / the doclint package do not exist yet".
+
+```
+$ bash scripts/eval/bootgate_test.sh
+== TASK-0006 boot/scan gate eval (eval/ci/bootgate-fixtures) ==
+-- build the gate
+FAIL: bootgate builds (control-plane/cmd/bootgate does not exist yet or does not compile)
+    | github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate: no non-test Go files in /home/user/autonomous-security-platform/control-plane/cmd/bootgate
+== result: 0 passed, 1 failed ==
+exit=1
+
+$ (cd control-plane && go test ./cmd/bootgate)
+# github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate [github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate.test]
+cmd/bootgate/main_test.go:49:8: undefined: run
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate [build failed]
+FAIL
+
+$ go test -count=1 ./internal/ciworkflow
+--- FAIL: TestRealWorkflowShape (0.00s)
+    ciworkflow_test.go:246: ci.yml: missing job go-checks
+          missing job rust-checks
+          missing job security
+          missing job vendor-integrity
+          missing job docs-lint
+          missing job shell-lint
+          missing job policy-delta
+--- FAIL: TestCheckerCatchesMutants (0.00s)
+    ciworkflow_test.go:254: mutation tests need a clean base workflow: [missing job go-checks missing job rust-checks missing job security missing job vendor-integrity missing job docs-lint missing job shell-lint missing job policy-delta]
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/ciworkflow	0.002s
+FAIL
+
+$ go test -count=1 ./internal/doclint
+# github.com/pratik-saptarshi/autonomous-security-platform/internal/doclint [github.com/pratik-saptarshi/autonomous-security-platform/internal/doclint.test]
+internal/doclint/doclint_test.go:43:10: undefined: Check
+internal/doclint/doclint_test.go:51:9: undefined: Check
+internal/doclint/doclint_test.go:57:7: undefined: Check
+internal/doclint/doclint_test.go:66:10: undefined: Check
+internal/doclint/doclint_test.go:70:9: undefined: Check
+```
+
+Match with the brief: `bootgate_test.sh` fails at its first step (no gate program to build), as stated; the Go test for the gate fails to compile (`undefined: run`); `ciworkflow` fails with `missing job ...` for exactly the seven new jobs (the four existing jobs and the PR-only conditions pass); `doclint` fails to compile (`undefined: Check`).
+
+Honest limit of this RED: for the gate, the eval stops at the build step, so its individual assertions and its mutation proofs (accept-everything stub; SKIP printed as PASS; scanner warn-and-continue; aggregate accepting SKIP) were not seen failing individually yet. They are exercised, and the mutants must be caught, in the GREEN run below.
+
+`scripts/eval/bootstrap.sh` was extended in the same RED commit with the new checks (they fail until GREEN).
