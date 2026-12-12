@@ -72,7 +72,7 @@ ASP AGENTS.md overrides every skill. Skills grant no authority. Skip any step th
 ## 6. Environment notes
 
 - Library skills assume AEP's layout. Where a skill names `~/workspace/...`, Ralph, paperthin or plannotator tooling, adapt to ASP or skip it and report that.
-- Bundled scripts, HTML and JSON from the upstream library are intentionally not vendored (`withheld_files` in the manifest). Skills that depend on them (for example `archify`) are reference-only.
+- Bundled scripts, HTML and JSON from the upstream library are intentionally not vendored (`withheld_files` in the manifest). Skills that depend on them (for example `archify`) are reference-only. Core skills that call helper scripts that are not present, so that you must skip or replace those steps with ASP's own process in `docs/sdd/TEMPLATE-implementer.md`: `executing-plans`, `subagent-driven-development`, `brainstorming`, `systematic-debugging`, `writing-skills` (the index shows the `scripts_withheld` flag).
 - Withheld entirely: `agent_operations` (CC BY-SA 4.0, copyleft, P7) and `ste80-humanizer` (Python). Do not recreate them from memory.
 - To check the library: `go run ./cmd/skillindex verify`. If it fails, do not route from the library until it is fixed.
 - Source and pin: `skills/aep/SOURCES.md`. Design and honest status: `docs/plans/2026-12-12-skills-amendment-a3.md`.
