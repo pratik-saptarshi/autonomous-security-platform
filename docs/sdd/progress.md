@@ -18,3 +18,6 @@ Defect D1: TASK-0001 RED-reason text is garbled in the card; read as "no workspa
 
 ## Findings register
 Spike/research findings are stored in `docs/spikes/FINDINGS-REGISTER.md`, keyed to consuming tasks (entry-gate notes). The controller copies the relevant rows into each task brief.
+
+## Owner instruction: NeuroStrata runtime dependency (2026-12-12)
+Ruling: not implemented as given. It conflicts with adopted A1 (NeuroStrata memory-only, no authority; ledger = runtime task record) and with offline-CLI/gate and zero-extra-deployment rules. Draft A2 filed: `docs/plans/2026-12-12-runtime-amendment-a2-draft.md`, awaiting owner decisions O1–O4. Upstream pinned by digest in the draft; nothing vendored (TASK-0007 not yet executed; eval-first).
