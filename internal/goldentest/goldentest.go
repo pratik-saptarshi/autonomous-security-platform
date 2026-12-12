@@ -33,15 +33,18 @@ var VolatileFields = []string{"timestamp", "generated_at", "created_at", "update
 const maxDepth = 256
 
 // CheckUpdate reports whether update mode is active. Update needs the flag AND
-// ASP_GOLDEN_UPDATE=1, and is refused if CI or GITHUB_ACTIONS is non-empty.
-func CheckUpdate(flagSet bool, getenv func(string) string) (bool, error) {
+// ASP_GOLDEN_UPDATE=1, and is refused if CI or GITHUB_ACTIONS is set to any
+// value, the empty string included (existence, not content, is what counts).
+func CheckUpdate(flagSet bool, lookup func(string) (string, bool)) (bool, error) {
 	if !flagSet {
 		return false, nil
 	}
-	if getenv("CI") != "" || getenv("GITHUB_ACTIONS") != "" {
-		return false, errors.New("golden update refused: CI environment detected (CI/GITHUB_ACTIONS is set); update goldens locally and commit the result")
+	for _, name := range []string{"CI", "GITHUB_ACTIONS"} {
+		if _, set := lookup(name); set {
+			return false, errors.New("golden update refused: CI environment detected (CI/GITHUB_ACTIONS is set); update goldens locally and commit the result")
+		}
 	}
-	if getenv("ASP_GOLDEN_UPDATE") != "1" {
+	if v, ok := lookup("ASP_GOLDEN_UPDATE"); !ok || v != "1" {
 		return false, errors.New("golden update refused: -update-golden also requires ASP_GOLDEN_UPDATE=1")
 	}
 	return true, nil
@@ -389,22 +392,22 @@ func unifiedDiff(wantName, gotName string, want, got []byte) string {
 // CompareCanonical compares got against the golden file in canonicalizing mode.
 func CompareCanonical(t T, goldenPath string, got []byte) {
 	t.Helper()
-	compare(t, goldenPath, got, false, *updateGolden, os.Getenv)
+	compare(t, goldenPath, got, false, *updateGolden, os.LookupEnv)
 }
 
 // CompareByteExact compares got against the golden file as raw bytes.
 func CompareByteExact(t T, goldenPath string, got []byte) {
 	t.Helper()
-	compare(t, goldenPath, got, true, *updateGolden, os.Getenv)
+	compare(t, goldenPath, got, true, *updateGolden, os.LookupEnv)
 }
 
-func compare(t T, goldenPath string, got []byte, exact, update bool, getenv func(string) string) {
+func compare(t T, goldenPath string, got []byte, exact, update bool, lookup func(string) (string, bool)) {
 	t.Helper()
 	if err := checkPath(goldenPath); err != nil {
 		t.Fatalf("%v", err)
 		return
 	}
-	upd, err := CheckUpdate(update, getenv)
+	upd, err := CheckUpdate(update, lookup)
 	if err != nil {
 		t.Fatalf("%s: %v", goldenPath, err)
 		return

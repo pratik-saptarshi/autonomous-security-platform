@@ -9,7 +9,9 @@
 *.out
 
 # Go
-vendor/                 # only if vendoring is ever adopted by ADR; default is modules
+# only if vendoring is ever adopted by ADR; default is modules. Anchored to the
+# repo root so .github/vendor/ and eval/vendor/ are never matched.
+/vendor/
 go.work.sum
 coverage.txt
 coverage.html

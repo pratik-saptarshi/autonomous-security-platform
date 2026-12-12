@@ -26,6 +26,9 @@ func (v *verifier) fail(format string, a ...any) { v.fails[fmt.Sprintf(format, a
 // root/skills/aep, master at root/.claude/skills). It is offline, never reads
 // the AEP source, and returns every failure, sorted and de-duplicated.
 func Verify(root string) []string {
+	if root == "" {
+		return []string{"root is empty: refusing to treat it as the current directory"}
+	}
 	v := &verifier{root: root, aep: filepath.Join(root, "skills", "aep"), fails: map[string]bool{}, bad: map[string]bool{}}
 	v.checkTree()
 	m := v.loadManifest()

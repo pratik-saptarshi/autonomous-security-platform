@@ -1,0 +1,5 @@
+# Pinned trees and their manifests are hashed byte for byte (TASK-0007): no EOL
+# translation or filtering on checkout, even with core.autocrlf=true.
+/skills/aep/** -text
+/eval/vendor/** -text
+/.github/vendor/** -text
