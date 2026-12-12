@@ -33,7 +33,6 @@ func TestLicensePrecedence(t *testing.T) {
 		{"em dash is missing, frontmatter used", readmeWith("—"), "license: MIT\n", "", "MIT", "frontmatter"},
 		{"disallowed readme falls to frontmatter", readmeWith("GPL-3.0"), "license: MIT\n", "", "MIT", "frontmatter"},
 		{"em dash and no frontmatter uses override", readmeWith("—"), "", "# c\n\ndelta\tApache-2.0\tchecked upstream repo\n", "Apache-2.0", "override:checked upstream repo"},
-		{"disallowed frontmatter falls to override", readmeWith("—"), "license: GPL-3.0\n", "delta\tMIT\tupstream says MIT\n", "MIT", "override:upstream says MIT"},
 		{"basis sanitized and cut to 120", readmeWith("—"), "", "delta\tMIT\t" + strings.Repeat("ab  ", 100) + "\n", "MIT", ""},
 	}
 	for _, c := range cases {
@@ -124,6 +123,7 @@ func overrideFull(t *testing.T) *fixture {
 	t.Helper()
 	f := licFixture(t, readmeWith("—"), "", "delta\tMIT\tupstream repo says MIT\n")
 	mustBuild(t, f)
+	writeNotices(t, f.out)
 	writeMaster(t, f.root, masterOK)
 	os.RemoveAll(f.src)
 	return f

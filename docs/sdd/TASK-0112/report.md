@@ -278,3 +278,181 @@ FAIL
 Implemented in `internal/skillindex/licenses.go` plus small edits to `build.go` and `verify.go`. Licence precedence: README value only if exactly allowed (so `—` and disallowed values count as missing), then frontmatter if allowed, then `licenses.tsv` (`license_source` = `override:<basis>`, basis whitespace-collapsed and cut to 120 runes). Build errors: unknown id, W-tier id, duplicate, licence outside allowlist, empty basis, wrong field count, redundant override (same licence) and shadowing (different licence). Build reads `<out>/licenses.tsv` and never writes it; a missing file means no overrides. Verify: every `override:` skill needs a row with the same licence and basis; unused rows are `stale override`. `go test -count=1 ./internal/skillindex`: ok (also under `-race`). Mutation proof: redundant check off, stale check off, and "any README value wins" each make tests fail (counts in the run above were non-zero).
 
 Gaps: the override file lives at `<out>/licenses.tsv`, which equals `<root>/skills/aep/licenses.tsv` in the default layout; with a custom `-out` that differs from the routing location it is read from `-out`. Not exercised against the real 142-skill tree. If an override basis is cut at 120 runes, the file's basis is compared in its sanitized form, so a longer basis in the file still verifies. The em dash is handled by the generic "not exactly allowed" rule rather than a special case.
+
+## Review fix round 1 (RED record)
+Items: (A) verify compares routing flags with manifest flags and rejects unknown flags (real flag set checked against routing.tsv: owner_gated defer_asp needs_env scripts_withheld copyleft python; no_frontmatter is build-added; heavy allowed); (1) override must not shadow a declared disallowed licence; (2) UTF-8/NUL check and 16 MiB aggregate cap; (3) master dir exactly SKILL.md, `ASP wins` and `Owner-gated` in first 40 lines; (4) verify recomputes bytes/lines/est_tokens/heavy, totals, commit shape, license_source shape; (5) SOURCES.md marker and drift check; (6) NOTICES files. Existing-test edits (necessary, behaviour changed by the review): masterOK gains "ASP wins"; fixtures write NOTICES; the "frontmatter GPL falls to override" precedence case moved to the shadow-error test; the malformed-frontmatter case with raw \x00\xff removed (now a build error, covered by TestBuildRejectsBadContent). Command: `go test -count=1 ./internal/skillindex`. All earlier tests still pass; only the seven new tests fail, on assertions (missing failures / no error), not compile errors. Verbatim output:
+
+```
+--- FAIL: TestVerifyFlags (0.04s)
+    --- FAIL: TestVerifyFlags/owner_gated_dropped_from_manifest (0.01s)
+        review1_test.go:62: Verify failures:
+            MANIFEST.json: not in canonical form
+            index/release.md: differs from regenerated
+            want one containing "manifest: skill hotel: flags"
+    --- FAIL: TestVerifyFlags/R-tier_flag_dropped_from_manifest (0.01s)
+        review1_test.go:62: Verify failures:
+            MANIFEST.json: not in canonical form
+            want one containing "manifest: skill golf: flags"
+    --- FAIL: TestVerifyFlags/flag_added_to_manifest_only (0.01s)
+        review1_test.go:62: Verify failures:
+            index/build.md: differs from regenerated
+            want one containing "manifest: skill alpha: flags"
+    --- FAIL: TestVerifyFlags/flag_dropped_from_routing_only (0.01s)
+        review1_test.go:62: Verify failures:
+            
+            want one containing "manifest: skill hotel: flags"
+    --- FAIL: TestVerifyFlags/unknown_flag_in_manifest_and_routing (0.01s)
+        review1_test.go:62: Verify failures:
+            index/build.md: differs from regenerated
+            want one containing "unknown flag \"bogus\""
+    --- FAIL: TestVerifyFlags/copyleft_on_non-W (0.01s)
+        review1_test.go:62: Verify failures:
+            index/build.md: differs from regenerated
+            want one containing "flag \"copyleft\" is only allowed on W-tier"
+    --- FAIL: TestVerifyFlags/flag_order_is_irrelevant (0.00s)
+        review1_test.go:58: want clean, got [index/release.md: differs from regenerated]
+--- FAIL: TestBuildOverrideShadowsDisallowed (0.02s)
+    --- FAIL: TestBuildOverrideShadowsDisallowed/readme_GPL (0.00s)
+        review1_test.go:78: err = <nil>
+    --- FAIL: TestBuildOverrideShadowsDisallowed/frontmatter_GPL,_readme_dash (0.00s)
+        review1_test.go:78: err = <nil>
+    --- FAIL: TestBuildOverrideShadowsDisallowed/frontmatter_GPL,_no_readme_row (0.01s)
+        review1_test.go:78: err = <nil>
+--- FAIL: TestBuildRejectsBadContent (0.14s)
+    --- FAIL: TestBuildRejectsBadContent/invalid_utf8_SKILL.md (0.01s)
+        review1_test.go:100: err = <nil>, want "not valid UTF-8"
+    --- FAIL: TestBuildRejectsBadContent/NUL_in_SKILL.md (0.01s)
+        review1_test.go:100: err = <nil>, want "NUL"
+    --- FAIL: TestBuildRejectsBadContent/invalid_utf8_companion_md (0.01s)
+        review1_test.go:100: err = <nil>, want "not valid UTF-8"
+    --- FAIL: TestBuildRejectsBadContent/invalid_utf8_txt (0.01s)
+        review1_test.go:100: err = <nil>, want "not valid UTF-8"
+    --- FAIL: TestBuildRejectsBadContent/NUL_in_LICENSE (0.01s)
+        review1_test.go:100: err = <nil>, want "NUL"
+    --- FAIL: TestBuildRejectsBadContent/invalid_utf8_attribution (0.01s)
+        review1_test.go:100: err = <nil>, want "not valid UTF-8"
+    --- FAIL: TestBuildRejectsBadContent/aggregate_size_cap (0.10s)
+        review1_test.go:116: err = <nil>
+--- FAIL: TestVerifyMasterHardening (0.05s)
+    --- FAIL: TestVerifyMasterHardening/extra_file_in_master_dir (0.01s)
+        review1_test.go:162: Verify failures:
+            
+            want one containing "master SKILL.md: unexpected entry \"extra.md\""
+    --- FAIL: TestVerifyMasterHardening/subdirectory_in_master_dir (0.01s)
+        review1_test.go:162: Verify failures:
+            
+            want one containing "master SKILL.md: unexpected entry \"sub\""
+    --- FAIL: TestVerifyMasterHardening/symlink_in_master_dir (0.01s)
+        review1_test.go:162: Verify failures:
+            
+            want one containing "master SKILL.md: unexpected entry \"ln\""
+    --- FAIL: TestVerifyMasterHardening/lacks_ASP_wins (0.01s)
+        review1_test.go:162: Verify failures:
+            
+            want one containing "master SKILL.md: first 40 lines do not contain \"ASP wins\""
+    --- FAIL: TestVerifyMasterHardening/lacks_Owner-gated (0.01s)
+        review1_test.go:162: Verify failures:
+            
+            want one containing "master SKILL.md: first 40 lines do not contain \"Owner-gated\""
+    --- FAIL: TestVerifyMasterHardening/phrases_only_after_line_40 (0.01s)
+        review1_test.go:162: Verify failures:
+            
+            want one containing "master SKILL.md: first 40 lines do not contain \"ASP wins\""
+--- FAIL: TestVerifyRecompute (0.09s)
+    --- FAIL: TestVerifyRecompute/bytes (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: skill alpha: bytes"
+    --- FAIL: TestVerifyRecompute/lines (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: skill alpha: lines"
+    --- FAIL: TestVerifyRecompute/est_tokens (0.01s)
+        review1_test.go:193: Verify failures:
+            index/build.md: differs from regenerated
+            want one containing "manifest: skill alpha: est_tokens"
+    --- FAIL: TestVerifyRecompute/heavy (0.01s)
+        review1_test.go:193: Verify failures:
+            index/build.md: differs from regenerated
+            want one containing "manifest: skill alpha: heavy"
+    --- FAIL: TestVerifyRecompute/totals_skills (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: totals.skills"
+    --- FAIL: TestVerifyRecompute/totals_est_tokens (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: totals.est_tokens"
+    --- FAIL: TestVerifyRecompute/totals_vendored_files (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: totals.vendored_files"
+    --- FAIL: TestVerifyRecompute/totals_withheld_files (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: totals.withheld_files"
+    --- FAIL: TestVerifyRecompute/commit_short (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: source.commit"
+    --- FAIL: TestVerifyRecompute/commit_uppercase (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: source.commit"
+    --- FAIL: TestVerifyRecompute/license_source_empty (0.01s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: skill alpha: license_source"
+    --- FAIL: TestVerifyRecompute/license_source_bogus (0.00s)
+        review1_test.go:193: Verify failures:
+            
+            want one containing "manifest: skill alpha: license_source"
+    --- FAIL: TestVerifyRecompute/license_source_empty_basis (0.01s)
+        review1_test.go:193: Verify failures:
+            licenses.tsv: no row for override skill alpha
+            want one containing "manifest: skill alpha: license_source"
+--- FAIL: TestSourcesMarkerAndDrift (0.03s)
+    review1_test.go:212: SOURCES.md lacks marker/footnote:
+        # Sources and licences
+        
+        Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, pinned at commit d7ee79f2b696fb1880ecf71e8887e7c3479734ff. Generated by skillindex build; do not edit.
+        
+        | id | upstream source | license |
+        |---|---|---|
+        | alpha | upstream/alpha | MIT |
+        | bravo | upstream/bravo | MIT |
+        | charlie | upstream/charlie | Apache-2.0 |
+        | delta | upstream/delta | MIT |
+        | golf | upstream/golf | MIT |
+        | hotel | upstream/hotel | MIT |
+        
+        Not vendored (withheld):
+        
+        | id | flags |
+        |---|---|
+        | echo | copyleft |
+--- FAIL: TestVerifyNotices (0.08s)
+    --- FAIL: TestVerifyNotices/apache_file_missing (0.01s)
+        review1_test.go:275: Verify failures:
+            
+            want one containing "NOTICES/apache-2.0.LICENSE: missing"
+    --- FAIL: TestVerifyNotices/apache_file_empty (0.01s)
+        review1_test.go:275: Verify failures:
+            
+            want one containing "NOTICES/apache-2.0.LICENSE: empty"
+    --- FAIL: TestVerifyNotices/apache_file_wrong_text (0.01s)
+        review1_test.go:275: Verify failures:
+            
+            want one containing "NOTICES/apache-2.0.LICENSE: does not contain \"Version 2.0\""
+    --- FAIL: TestVerifyNotices/apache_file_lacks_title (0.02s)
+        review1_test.go:275: Verify failures:
+            
+            want one containing "NOTICES/apache-2.0.LICENSE: does not contain \"Apache License\""
+    --- FAIL: TestVerifyNotices/mit_readme_missing (0.01s)
+        review1_test.go:275: Verify failures:
+            
+            want one containing "NOTICES/README.md: missing"
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	1.022s
+FAIL
+```
