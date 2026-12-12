@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"crypto"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	attestation "github.com/in-toto/attestation/go/v1"
+	"github.com/secure-systems-lab/go-securesystemslib/dsse"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+type edSigner struct{ priv ed25519.PrivateKey; id string }
+
+func (s edSigner) Sign(_ context.Context, d []byte) ([]byte, error) { return ed25519.Sign(s.priv, d), nil }
+func (s edSigner) KeyID() (string, error)                           { return s.id, nil }
+func (s edSigner) Public() crypto.PublicKey                         { return s.priv.Public() }
+
+type edVerifier struct{ pub ed25519.PublicKey; id string }
+
+func (v edVerifier) Verify(_ context.Context, d, sig []byte) error {
+	if !ed25519.Verify(v.pub, d, sig) { return fmt.Errorf("bad signature") }
+	return nil
+}
+func (v edVerifier) KeyID() (string, error)           { return v.id, nil }
+func (v edVerifier) Public() crypto.PublicKey         { return v.pub }
+
+func main() {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	pred, _ := structpb.NewStruct(map[string]any{
+		"buildDefinition": map[string]any{"buildType": "https://asp.example/build/v1", "externalParameters": map[string]any{"repo": "x"}},
+		"runDetails":      map[string]any{"builder": map[string]any{"id": "https://asp.example/builder"}, "metadata": map[string]any{"startedOn": time.Unix(0, 0).UTC().Format(time.RFC3339)}},
+	})
+	st := &attestation.Statement{
+		Type: attestation.StatementTypeUri, PredicateType: "https://slsa.dev/provenance/v1",
+		Subject:   []*attestation.ResourceDescriptor{{Name: "asp-linux-amd64", Digest: map[string]string{"sha256": "aa"+fmt.Sprintf("%062d", 0)}}},
+		Predicate: pred,
+	}
+	payload, err := protojson.Marshal(st)
+	must(err)
+	es, err := dsse.NewEnvelopeSigner(edSigner{priv, "k1"})
+	must(err)
+	env, err := es.SignPayload(context.Background(), "application/vnd.in-toto+json", payload)
+	must(err)
+	ev, _ := dsse.NewEnvelopeVerifier(edVerifier{pub, "k1"})
+	_, err = ev.Verify(context.Background(), env)
+	fmt.Println("1 valid envelope verifies:        ", err == nil, err)
+
+	t := *env; t.Payload = env.Payload[:len(env.Payload)-4] + "AAAA"
+	_, err = ev.Verify(context.Background(), &t)
+	fmt.Println("2 tampered payload rejected:      ", err != nil)
+
+	pub2, _, _ := ed25519.GenerateKey(rand.Reader)
+	ev2, _ := dsse.NewEnvelopeVerifier(edVerifier{pub2, "k1"})
+	_, err = ev2.Verify(context.Background(), env)
+	fmt.Println("3 wrong key rejected:             ", err != nil)
+
+	t2 := *env; t2.PayloadType = "text/plain"
+	_, err = ev.Verify(context.Background(), &t2)
+	fmt.Println("4 payloadType swap rejected:      ", err != nil)
+
+	// Library verifies signature only: statement semantics are the caller's job.
+	b, _ := json.Marshal(env); fmt.Println("envelope bytes:", len(b))
+	fmt.Println("5 stale/replay/subject/freshness: NOT checked by DSSE — must be platform policy (see findings)")
+}
+func must(e error) { if e != nil { panic(e) } }
