@@ -165,3 +165,64 @@ FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.168s
 FAIL
 ```
+
+## Tests and expected failures (RED)
+All tests in `internal/skillindex/skillindex_test.go` (synthetic `t.TempDir()` fixtures only; nothing from the AEP checkout was read or run): TestParseFrontmatter, TestBuildManifestContent, TestIndexContents, TestBuildDeterministic, TestBuildRemovesStaleOutput, TestBuildRejects (licence x3, id traversal x2, tier, phase, duplicate, missing/stray ids, three symlink-escape forms, short/uppercase pin, over-budget index; each also asserts no output left behind), TestBuildNeverReadsOutsideOrExecutes (FIFO must not block), TestBuildMalformedFrontmatterNoPanic, TestDescriptionTruncation, TestVerifyClean (source deleted before verify), TestVerifyFailures (one case per verify rule 1-9 plus variants, each asserting the specific message, deterministic and sorted), TestVerifyListsEveryFailure, TestRunCLI. All failed in RED for the stated reason (stub returned not-implemented). The one RED edit after the stub run was correcting an expected line count in the test (506 to 508) before the RED commit.
+
+## Mutation proof (run after GREEN, each reverted)
+- case-sensitive extension compare: 1 test fails
+- index renders R/W skills: 3 fail
+- hash comparison disabled: hash-drift cases fail
+- symlink-escape check disabled in walk: 3 fail
+- verify index size check disabled: 2 fail
+- RenderIndex budget check disabled: 2 fail
+- owner_gated id matched as bare substring: `master_mentions_owner_gated_id_only_as_substring` fails
+- licence check disabled: 4 fail
+- `.claude/skills` check disabled: 4 fail
+- vendor-everything (classification bypassed): 3 fail
+
+## GREEN output
+`go test -count=1 -v ./internal/skillindex` (also clean under `-race`; `go vet` and `gofmt -l` clean):
+
+```
+--- PASS: TestParseFrontmatter (0.00s)
+--- PASS: TestBuildManifestContent (0.01s)
+--- PASS: TestIndexContents (0.00s)
+--- PASS: TestBuildDeterministic (0.01s)
+--- PASS: TestBuildRemovesStaleOutput (0.00s)
+--- PASS: TestBuildRejects (0.07s)
+--- PASS: TestBuildNeverReadsOutsideOrExecutes (0.00s)
+--- PASS: TestBuildMalformedFrontmatterNoPanic (0.02s)
+--- PASS: TestDescriptionTruncation (0.00s)
+--- PASS: TestVerifyClean (0.00s)
+--- PASS: TestVerifyFailures (0.23s)
+--- PASS: TestVerifyListsEveryFailure (0.01s)
+--- PASS: TestRunCLI (0.01s)
+PASS
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.381s
+```
+
+Real repository: `go run ./cmd/skillindex verify` currently exits 1 with `MANIFEST.json: missing` and `master SKILL.md: missing`. Expected: the library and master do not exist yet (TASK-0113/0114). The new CI job `skills-verify` will therefore fail on this branch until the controller commits them; verify was not weakened.
+
+## Design notes
+- Domain: no glossary term touched. Manifest hashes give identity only (P3); nothing here is evidence or signing.
+- Layout: `-out` default `skills/aep`; verify root default `.` reads `<root>/skills/aep/{MANIFEST.json,routing.tsv,lib,index}` and `<root>/.claude/skills`. Build never writes or deletes `routing.tsv`; it removes only `<out>/lib` and `<out>/index` just before writing, after everything validated in memory (a failed build leaves prior output untouched).
+- Paths: manifest `files` and `withheld_files` paths are relative to the skill (or attribution) directory.
+- Licence source: README table row (Skill | Source | License | Notes; header-detected, id may be backticked or a link), else frontmatter `license`.
+- Extra verify checks beyond the brief: manifest schema, `path` shape, routing phases/roles equality, unexpected files under `index/`, non-regular files under `lib/`, unsafe manifest paths.
+
+## Commits
+fb2b56c ci(skillindex): wire skillindex eval into bootstrap and add skills-verify job
+84a3f96 feat(skillindex): build and verify the vendored AEP skill library
+b61c2f0 test(skillindex): RED tests and not-implemented stubs for TASK-0112
+(plus the final report commit)
+
+## Not verified / honest gaps
+- The real library has not been built; no real AEP checkout was read. Behaviour on the real 142-skill tree (README table shape, real phase index sizes against the 10,000-byte budget, licence strings such as variant spellings of Apache-2.0) is unproven. Any README licence spelling other than exactly `MIT` or `Apache-2.0` will fail the build by design.
+- Frontmatter parser handles only the documented subset; inline `# comments` after a value are NOT stripped (only full-line comments), quoted-string escapes are not interpreted, nested YAML maps are flattened into their key's value.
+- Symlinks inside `-src` that do not leave it are recorded as withheld `other`, never followed. Hard links, case-insensitive filesystem collisions and files over 8 MiB (build error) are only lightly handled.
+- `est_tokens` is bytes/4; "heavy" threshold per brief.
+- Verify reads `routing.tsv` from `<root>/skills/aep/` (committed alongside); if the controller places it elsewhere, verify must be told.
+- CLI exit code for build failure is 1 and usage errors 2 (brief only specified verify).
+- The new CI job has not run; the workflow file was only edited by pattern from existing jobs.
+- Independent review not performed (implementer only).
