@@ -19,10 +19,19 @@
 // UTF-8 and lone surrogate escapes are rejected rather than repaired; nesting
 // is limited to 256 levels. Byte-exact mode performs none of these checks.
 //
+// Path contract: a golden path is relative to the test package directory (the
+// working directory of "go test"), already in Clean form (no "..", no "./",
+// no "//"), and no component of it may be a symlink; absolute paths and any
+// violation fail the test, for reads and updates alike. Reads and temp-file
+// creation go through os.Root; the final rename is path-based, so a racing
+// local process that swaps a directory for a symlink between check and rename
+// is the residual (accepted) TOCTOU window.
+//
 // Golden paths must be relative to the test package directory, must not escape
 // it via "..", and no existing component may be a symlink (reads and updates
 // both fail closed). Update writes a temp file beside the golden and renames
-// it into place, and logs every golden it rewrites. Goldens must be checked
+// it into place, keeps an existing golden's permission bits (0644 for a new
+// one), never creates missing directories, and logs every golden it rewrites. Goldens must be checked
 // out byte-for-byte: keep a .gitattributes with "* -text" beside them.
 //
 // A mismatch fails the test with the differing JSON field paths (canonical

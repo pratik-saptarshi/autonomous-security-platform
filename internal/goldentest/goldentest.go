@@ -2,6 +2,8 @@ package goldentest
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -422,7 +424,7 @@ func compare(t T, goldenPath string, got []byte, exact, update bool, getenv func
 		t.Logf("golden updated: %s (%d bytes)", goldenPath, len(out))
 		return
 	}
-	want, err := os.ReadFile(goldenPath)
+	want, err := readGolden(goldenPath)
 	if err != nil {
 		t.Fatalf("cannot read golden %s: %v (run with -update-golden and ASP_GOLDEN_UPDATE=1 locally to create it)", goldenPath, err)
 		return
@@ -518,6 +520,11 @@ func checkPath(p string) error {
 	if c == ".." || strings.HasPrefix(c, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("golden path %q refused: escapes the working directory", p)
 	}
+	if c != p {
+		// The kernel would resolve an unclean path (e.g. link/../x) through symlinks
+		// that the cleaned form never visits, so only already-clean paths are allowed.
+		return fmt.Errorf("golden path %q refused: not in clean form (want %q)", p, c)
+	}
 	cur := ""
 	for _, part := range strings.Split(c, string(filepath.Separator)) {
 		cur = filepath.Join(cur, part)
@@ -535,37 +542,75 @@ func checkPath(p string) error {
 	return nil
 }
 
+// readGolden reads a validated path through an os.Root on ".", so the kernel
+// refuses any resolution that leaves the working directory.
+func readGolden(path string) ([]byte, error) {
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
 // renameFile is swapped by tests to simulate a failed final step of an update.
 var renameFile = os.Rename
 
-// writeAtomic writes data beside path and renames it into place, so a failure
-// leaves the original golden untouched.
+// writeAtomic writes data to a temp file beside path and renames it into
+// place, so a failure leaves the original golden untouched. It never creates
+// directories: a missing parent is an error. The result keeps the original
+// golden's permission bits, or 0644 for a new golden. Temp-file creation goes
+// through an os.Root on "."; the final rename (os.Root has no Rename in Go
+// 1.24) is path-based, which is the residual TOCTOU window.
 func writeAtomic(path string, data []byte) (err error) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".golden-*.tmp")
+	root, err := os.OpenRoot(".")
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
+	defer root.Close()
+	mode := os.FileMode(0o644)
+	if fi, lerr := root.Lstat(path); lerr == nil {
+		mode = fi.Mode().Perm()
+	} else if !os.IsNotExist(lerr) {
+		return lerr
+	}
+	var f *os.File
+	var tmp string
+	for i := 0; ; i++ {
+		var rb [8]byte
+		if _, err = rand.Read(rb[:]); err != nil {
+			return err
+		}
+		tmp = filepath.Join(filepath.Dir(path), ".golden-"+hex.EncodeToString(rb[:])+".tmp")
+		f, err = root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			break
+		}
+		if !os.IsExist(err) || i > 8 {
+			return err
+		}
+	}
 	defer func() {
 		if err != nil {
 			f.Close()
-			os.Remove(tmp)
+			root.Remove(tmp)
 		}
 	}()
 	if _, err = f.Write(data); err != nil {
+		return err
+	}
+	if err = f.Chmod(mode); err != nil {
 		return err
 	}
 	if err = f.Sync(); err != nil {
 		return err
 	}
 	if err = f.Close(); err != nil {
-		return err
-	}
-	if err = os.Chmod(tmp, 0o644); err != nil {
 		return err
 	}
 	return renameFile(tmp, path)

@@ -174,3 +174,17 @@ func TestSelfFix2GitignoreCoversTempFiles(t *testing.T) {
 		t.Fatalf(".gitignore must list .golden-*.tmp: %v", err)
 	}
 }
+
+// readGolden is the second line of defence behind checkPath: even handed an
+// unchecked path, the os.Root-based read must not leave the working directory.
+func TestSelfFix2ReadGoldenKernelConfinement(t *testing.T) {
+	fix2Layout(t)
+	for _, p := range []string{"td/lnk/../x.json", "../outside/x.json", "td/lnk/keep"} {
+		if b, err := readGolden(p); err == nil {
+			t.Errorf("readGolden(%q) escaped the working directory: %q", p, b)
+		}
+	}
+	if b, err := readGolden("td/ok.json"); err != nil || string(b) != `{"a":1}` {
+		t.Fatalf("in-tree read failed: %q %v", b, err)
+	}
+}
