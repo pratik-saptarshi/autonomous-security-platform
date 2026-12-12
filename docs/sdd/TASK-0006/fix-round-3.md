@@ -53,3 +53,14 @@ Each mutant applied, targeted tests run, file restored. All killed by a test fai
 ## Follow-ups NOT fixed (as instructed)
 
 F5 evalcorpus.Parse manifest case-insensitive keys and whitespace-only excluded_dirs reason; F6 ParseIndex absent/null entries, passing eval whose file is empty or unrelated, missing `eval/` dir; F7 ciguard invisible or lone-`\r` description; `internal/skillindex/verify.go:224` `_ = filepath.WalkDir` swallowing errors; goldentest empty-golden and volatile-object-subtree; doclint passing when `docs/` has no `.md` files.
+
+## Addendum: shell-lint failure on PR #9 (head 752d76e)
+
+The `shell-lint` job (`shellcheck -S warning` over tracked `*.sh`) failed on one finding I introduced in this round: `scripts/eval/vendor_test.sh` line 91, `if CI= "$BIN" generate ...`, SC1007. Fixed to `CI='' "$BIN" ...`, which still sets the variable to empty.
+
+Plainly: shellcheck was not among the gates I ran for this round, so the "gates at 3dda9a3" list above did not include it and "gates green" did not cover shell lint. A shellcheck 0.10.0 binary was available in my scratch area from earlier work, but I did not re-run it after adding the shell cases, and the line was added in this round. The CI job caught what I should have.
+
+- Before, `shellcheck -S warning` over all tracked `.sh`: one finding, SC1007 at `vendor_test.sh:91`; exit 123.
+- After: no output, exit 0. No other warning-level findings.
+- Mutation: `vendorpin generate` changed to refuse only a non-empty `CI` (`os.Getenv(v) != ""`). `vendor_test.sh` then fails with "generate must refuse when CI is set but empty and write nothing" (29 passed, 1 failed). Restored: 30 passed, 0 failed.
+- `-S style` findings above warning level, listed and not fixed: SC2016 (single-quoted `$` that is intentional) at `bootgate_test.sh` 52, 79, 177, 179, 181, 190 and `bootstrap.sh` 67, 85, 90; SC2015 (`A && B || C`) at `scripts/ci/bootgate.sh:8` and `vendor_test.sh:97`.
