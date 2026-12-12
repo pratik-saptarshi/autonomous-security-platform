@@ -273,3 +273,8 @@ FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.409s
 FAIL
 ```
+
+### Follow-up 1: GREEN
+Implemented in `internal/skillindex/licenses.go` plus small edits to `build.go` and `verify.go`. Licence precedence: README value only if exactly allowed (so `—` and disallowed values count as missing), then frontmatter if allowed, then `licenses.tsv` (`license_source` = `override:<basis>`, basis whitespace-collapsed and cut to 120 runes). Build errors: unknown id, W-tier id, duplicate, licence outside allowlist, empty basis, wrong field count, redundant override (same licence) and shadowing (different licence). Build reads `<out>/licenses.tsv` and never writes it; a missing file means no overrides. Verify: every `override:` skill needs a row with the same licence and basis; unused rows are `stale override`. `go test -count=1 ./internal/skillindex`: ok (also under `-race`). Mutation proof: redundant check off, stale check off, and "any README value wins" each make tests fail (counts in the run above were non-zero).
+
+Gaps: the override file lives at `<out>/licenses.tsv`, which equals `<root>/skills/aep/licenses.tsv` in the default layout; with a custom `-out` that differs from the routing location it is read from `-out`. Not exercised against the real 142-skill tree. If an override basis is cut at 120 runes, the file's basis is compared in its sanitized form, so a longer basis in the file still verifies. The em dash is handled by the generic "not exactly allowed" rule rather than a special case.
