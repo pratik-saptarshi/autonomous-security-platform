@@ -278,9 +278,16 @@ func Check(root string, m *Manifest) []error {
 	}
 	sort.Strings(missing)
 	for _, p := range missing {
-		// A present non-regular file was already reported as such above.
-		if _, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); serr != nil {
+		// A listed path must have been validated as a regular file (seen).
+		// A present symlink or other non-regular file was already reported
+		// as such by the walk above; a directory is skipped by the walk, so
+		// report it here rather than letting it pass as "present".
+		fi, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(p)))
+		switch {
+		case serr != nil:
 			addf("%s: manifest entry file missing on disk", p)
+		case fi.IsDir():
+			addf("%s: not a regular file (a directory occupies a manifest-listed path)", p)
 		}
 	}
 	return problems
