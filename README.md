@@ -238,6 +238,17 @@ The surviving design is the one above. The rejected ideas — consensus tiering 
 
 If a feature isn't listed as real today, assume it doesn't exist yet — and if you find a place where this README implies otherwise, that's a bug; please file it.
 
+## Building (R0 skeleton)
+
+The repository now contains an empty Go workspace (`kernel`, `control-plane`, `gateway`) and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the pinned toolchains (Go 1.24+, current stable Rust).
+
+```bash
+go build ./kernel/... ./control-plane/... ./gateway/...
+cargo build --locked --offline --manifest-path rust/Cargo.toml
+```
+
+Full check (clean clone, both builds, commit-subject rejection, same-machine reproducible-build check): `scripts/eval/bootstrap.sh`. Branch and commit rules are in [`docs/BRANCHING.md`](docs/BRANCHING.md). Reproducibility across different runners is **not** yet verified.
+
 ## Getting started
 
 > ⚠️ **Design target — not yet runnable.** The invocations below are the planned CLI contract from the adopted architecture. They describe the shape R0 will ship, not commands that work today.
