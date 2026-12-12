@@ -1,0 +1,5071 @@
+{
+  "attribution": [
+    {
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "a3f8d514b2bdd3e16ed555c53add0b3381d3890fe2af312859c0b043867c1fb3"
+        },
+        {
+          "path": "NOTICE",
+          "sha256": "9febf9b3029bd3ff14c5bcd3b7f1375f01c8e9edfd464cb75f884360c5bf6f3f"
+        }
+      ],
+      "name": "paperthin",
+      "withheld_files": []
+    },
+    {
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "a3f8d514b2bdd3e16ed555c53add0b3381d3890fe2af312859c0b043867c1fb3"
+        },
+        {
+          "path": "NOTICE",
+          "sha256": "9febf9b3029bd3ff14c5bcd3b7f1375f01c8e9edfd464cb75f884360c5bf6f3f"
+        },
+        {
+          "path": "README.md",
+          "sha256": "92ad2dd409e69bffca6dd0a52937714926738b91124d5aa07d3ba96b5fa128fb"
+        }
+      ],
+      "name": "paperthin-attribution",
+      "withheld_files": []
+    }
+  ],
+  "schema": 1,
+  "skills": [
+    {
+      "bytes": 14530,
+      "desc": "Use when the owner directs adopting or adapting a third-party skill into this library — installing, amending, validating, and landing a named external skill. A review-only ask (analyze it, should we …",
+      "est_tokens": 3632,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "adopting-external-skills",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 280,
+      "path": "lib/adopting-external-skills/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "ops",
+        "sec"
+      ],
+      "sha256": "c1e771443489255924688abf8a2343fba45ad5ec1900f573cc591bf43c2823ce",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 6699,
+      "desc": "Evaluate an external project or tool for adoption by read-only first-hand inspection at a pinned HEAD, re-measured runtime feasibility on this machine, per-target fit analysis disposing of every adop…",
+      "est_tokens": 1674,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "adoption-evaluation",
+      "license": "MIT",
+      "license_source": "override:owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 99,
+      "path": "lib/adoption-evaluation/SKILL.md",
+      "phases": [
+        "spec",
+        "supply"
+      ],
+      "roles": [
+        "pl",
+        "sec"
+      ],
+      "sha256": "58eb6586f3d41c730f217b48462c95c8246e595279ccbf25ab41e90d5e49ff53",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 1634,
+      "desc": "When data lands with a thin ask — files, a repo, a paste, a chat scrollback — read it and propose what the user is trying to do with it, as a proposal to confirm rather than a question to answer. Use…",
+      "est_tokens": 408,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "aim",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 29,
+      "path": "lib/aim/SKILL.md",
+      "phases": [
+        "intake"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "093fc6a2ca87cef0344728c55b06a5759a65eb560a244b68cf09ca9702f54e00",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9245,
+      "desc": "Fallback route for a remediation cycle or gated execution whose local operations are hard-stopped by a runtime execution-risk or prompt-injection flag: quarantine the flagged content unread, never re…",
+      "est_tokens": 2311,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "api-only-flag-fallback-route",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 178,
+      "path": "lib/api-only-flag-fallback-route/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "f79b8dd4c4ff1dc59f0ce9034059707931afee13eeb2c4b8b496030b849e82fd",
+      "tier": "R",
+      "withheld_files": []
+    },
+    {
+      "bytes": 18522,
+      "desc": "Create validated architecture, workflow, sequence, data-flow, lifecycle/state, ERD, class, tree, timeline, and waterfall diagrams as explorable standalone HTML with dark/light themes, motion and imag…",
+      "est_tokens": 4630,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "b799ab081703e7821ae5096d2c1abdf14bbdc75e8ea1c4045998c36ed6db9706"
+        },
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "sha256": "9e79324166fc7ef416be72aa5af69dc645d21c111f19e33992d543e358507813"
+        },
+        {
+          "path": "assets/JetBrainsMono-OFL.txt",
+          "sha256": "c1ab7c666206842a02b35b30770dac0d7a10156ed401c9defc3f02a754d89e90"
+        },
+        {
+          "path": "brand-marks/README.md",
+          "sha256": "8b771a16322ce9ea47fdc00b9935e33adf0f3af608f2d735235443e15ef622e2"
+        },
+        {
+          "path": "explainer/vendor/pele/LICENSE",
+          "sha256": "311bccc30de6f7b9cbfb64232bb0c911ccb2191abe316550813ae25b2c7925b9"
+        },
+        {
+          "path": "explainer/vendor/pele/README.md",
+          "sha256": "47cb1894b1d248c49b7d79590a97fba294b090a7f2bac178a85baa79f2dae0d6"
+        },
+        {
+          "path": "locales/README.md",
+          "sha256": "f1f59d12d490927bfdb804b1a71e76ea057f2ef8dc1d98f9aa053343e0f80056"
+        },
+        {
+          "path": "references/architecture-layout-repair.md",
+          "sha256": "6c90caa232c004fa43b8770c745b83672919deaf8909f2592a3ad5fcd4031953"
+        },
+        {
+          "path": "references/authoring-contract.md",
+          "sha256": "c7c9918ee28e213defd4cb504f0440ae366a8db4665938d2a0db0b62da565901"
+        },
+        {
+          "path": "references/authoring-defaults.md",
+          "sha256": "11a2c60b31cb8a4bc19e83ff2e8351c1b5af93cfa091512e6d053a13288eaf6c"
+        },
+        {
+          "path": "references/brand-marks.md",
+          "sha256": "d6e1a6ceafd07e48f27caf01655ea642365a5416ed0543b4022ca62750b58f0f"
+        },
+        {
+          "path": "references/delivery-contract.md",
+          "sha256": "0e283a418871a19c7adcc493c461ae6180e9b233f14ad95a19a9c15e109d2415"
+        },
+        {
+          "path": "references/explainer-authoring.md",
+          "sha256": "d5922e477bd0d1286d454bd054825ad26a546e4948ba9bfa01a9f0110cfd57b6"
+        },
+        {
+          "path": "references/repository-authoring.md",
+          "sha256": "c1648fc0c1b85a3a9bfbf3a8919dfa741ff0b5a55ea310d1fcacbf6ee837e139"
+        },
+        {
+          "path": "references/viewer-runtime.md",
+          "sha256": "7d35ef52a8f47e77e8ec827cea7c71219bf1aafa53b5ef72ad4f1e1437f882a4"
+        },
+        {
+          "path": "renderers/class/README.md",
+          "sha256": "33074161e184a98dbb2b65d0ee308779b216a3c97dda4dfaa2bd6e2fb2e9f526"
+        },
+        {
+          "path": "renderers/dataflow/README.md",
+          "sha256": "188e32e601ed23acd0613f6a79c29512524ac9c23741ebff9ae8514803e6bda1"
+        },
+        {
+          "path": "renderers/erd/README.md",
+          "sha256": "2dce4b5da474d2b1f4190d34f5f3b625e2a479460da8ee89b8dbe0481e9245f4"
+        },
+        {
+          "path": "renderers/lifecycle/README.md",
+          "sha256": "f245c6000c6f42a122071b0125d3a209f56a93ff20c6a2a5cb9d1c92095ba2b4"
+        },
+        {
+          "path": "renderers/sequence/README.md",
+          "sha256": "6e721c4f0c39b4aef69aa62880e30c51e4f0325eaa8afa2345822eeddc629c56"
+        },
+        {
+          "path": "renderers/timeline/README.md",
+          "sha256": "377cb185f8ddfca2a0349d122e736a6fc832d5c8e0555039f0e0bcc4f5038c86"
+        },
+        {
+          "path": "renderers/tree/README.md",
+          "sha256": "c1afbcb94e026910987199776d76896b58b7947db2f94d90d1da608e44ca9a35"
+        },
+        {
+          "path": "renderers/waterfall/README.md",
+          "sha256": "13afed9d91d02bdabea0b920c23cd6ee851a42e53d30e80042e2aee4f845ecd0"
+        },
+        {
+          "path": "renderers/workflow/README.md",
+          "sha256": "7cc0fb369a0d679c223528e66afc4b01d35e8c61cb1eebbad9640564faf2719c"
+        },
+        {
+          "path": "schemas/README.md",
+          "sha256": "02a2cd568f7348b5593d840157d7e7a3972b33c41381e977fcc73961dd13d342"
+        }
+      ],
+      "flags": [
+        "needs_env",
+        "scripts_withheld"
+      ],
+      "heavy": false,
+      "id": "archify",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 130,
+      "path": "lib/archify/SKILL.md",
+      "phases": [
+        "spec",
+        "writing"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "cbbb4c47facd2d605e72074e8cbee243f2a552852c6b209255efa900760823af",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "assets/template.html",
+          "reason": "markup"
+        },
+        {
+          "path": "bin/archify.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "bin/finalize.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "bin/open-artifact.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "bin/preview.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "bin/recover-output.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "bin/visual-check.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "brand-marks/catalog.json",
+          "reason": "data"
+        },
+        {
+          "path": "delta/architecture-delta.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "examples/agent-run.lifecycle.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/agent-tool-call.workflow.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/archify-dev-activity.timeline.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/archify-repository.tree.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/async-job-roundtrip.sequence.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/brand-aware-delivery.architecture.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/cache-miss-request.sequence.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/checkout-platform.base.architecture.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/checkout-platform.head.architecture.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/checkout-request.waterfall.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/class-payment-processors-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/class-payments-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/dataflow-product-analytics.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/delivery.explainer.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/deployment-release.lifecycle.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/erd-orders-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/event-stream.dataflow.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/example-rebuild.waterfall.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/holiday-planning.workflow.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/incident-response.workflow.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/lifecycle-agent-run.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/locales/de.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/locales/fr.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/locales/fr.partial.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/locales/it.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/locales/ja.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/locales/pt.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/locales/ru.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/orders.erd.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/payment-incident.timeline.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/payment-platform.tree.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/payment-processors.class.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/payments.class.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/product-analytics.dataflow.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/production-deployment.architecture.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/release-delivery.workflow.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/sequence-cache-miss-request.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/subscription-billing-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/subscription-billing.erd.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/timeline-archify-dev-activity-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/timeline-payment-incident-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/tree-archify-repository-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/tree-payment-platform-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/waterfall-checkout-request-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/waterfall-example-rebuild-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/web-app-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "examples/web-app.architecture.json",
+          "reason": "data"
+        },
+        {
+          "path": "examples/workflow-agent-tool-call-rendered.html",
+          "reason": "markup"
+        },
+        {
+          "path": "explainer/browser-check.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/charts.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/check.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/diagrams.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/diff.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/inline.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/layout.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/page-bundle.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/parse.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/patch.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/prepare.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/reader.css",
+          "reason": "other"
+        },
+        {
+          "path": "explainer/reader.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/render.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/revision.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/sources.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/validate.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/3DKXF73K.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/42UTT654.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/DKTLEL5E.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/EEIX5ZYH.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/EJ5KOXYD.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/GUJTEFZK.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/IZOKQ2GT.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/L4LY553T.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/MSKIJHB2.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/RVARI57O.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/UKSIWDDN.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/UPTXNAXN.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/XTDUIGUI.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/chunks/YAYTP6L5.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/core.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/diagrams/pie.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/diagrams/quadrantChart.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/diagrams/radar.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/diagrams/sankey.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/diagrams/venn.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/vendor/pele/diagrams/xychart.js",
+          "reason": "script"
+        },
+        {
+          "path": "explainer/writing.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "locales/ar.json",
+          "reason": "data"
+        },
+        {
+          "path": "locales/en.json",
+          "reason": "data"
+        },
+        {
+          "path": "locales/es.json",
+          "reason": "data"
+        },
+        {
+          "path": "locales/ko.json",
+          "reason": "data"
+        },
+        {
+          "path": "locales/manifest.json",
+          "reason": "data"
+        },
+        {
+          "path": "locales/zh-CN.json",
+          "reason": "data"
+        },
+        {
+          "path": "locales/zh-TW.json",
+          "reason": "data"
+        },
+        {
+          "path": "migrations/workflow-v2.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "package-lock.json",
+          "reason": "data"
+        },
+        {
+          "path": "package.json",
+          "reason": "data"
+        },
+        {
+          "path": "recipes/scenarios.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/architecture/grid.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/architecture/labels.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/architecture/render-architecture.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/architecture/routing.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/class/render-class.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/dataflow/dataflow-compiler.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/dataflow/joint-label-routing.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/dataflow/label-capacity.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/dataflow/render-dataflow.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/erd/grid.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/erd/render-erd.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/explainer/render-explainer.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/lifecycle/render-lifecycle.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/sequence/render-sequence.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/atomic-output.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/automatic-labels.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/brand-marks.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/cli.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/desktop-readability.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/diagnostics.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/engineering-profiles.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/generated-brand-marks.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/generated-validators.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/geometry.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/i18n.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/layout-report.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/legend.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/node-card-style.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/output-path.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/owned-temp-directory.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/path-semantics.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/portable-path.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/repository-evidence.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/repository-location.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/route-quality.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/sidecar-path.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/spatial-grid.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/svg-path-analysis.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/text-fit.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/utils.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/shared/validator.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/timeline/render-timeline.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/tree/render-tree.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/waterfall/render-waterfall.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/workflow/render-workflow.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/workflow/workflow-compiler.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/workflow/workflow-migration-geometry.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "renderers/workflow/workflow-placement-repair.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "schemas/architecture.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/class.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/common.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/dataflow.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/erd.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/explainer.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/lifecycle.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/sequence.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/timeline.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/tree.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/waterfall.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "schemas/workflow.schema.json",
+          "reason": "data"
+        },
+        {
+          "path": "scripts/check-render-output.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "scripts/generate-brand-marks.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "scripts/generate-validators.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "scripts/render-examples.mjs",
+          "reason": "script"
+        },
+        {
+          "path": "skill-release.json",
+          "reason": "data"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 11992,
+      "desc": "Before executing any owner-authorized work — a remediation cycle, a push, a closure batch, a posting — verify the authorization is still live by checking live state first-hand, in order: already done…",
+      "est_tokens": 2998,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "authorization-currency-check",
+      "license": "MIT",
+      "license_source": "override:owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 105,
+      "path": "lib/authorization-currency-check/SKILL.md",
+      "phases": [
+        "integrate",
+        "release"
+      ],
+      "roles": [
+        "im",
+        "rl"
+      ],
+      "sha256": "d663b3899a0a1391df202fb8691dc3aeade62091abc0f38bad43a86512423090",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4639,
+      "desc": "Treat auto-merge state as a checked tripwire on every PR touch: read it from both REST and GraphQL, flag any arming that coincides with unresolved threads, failing checks, or unruled findings, disarm…",
+      "est_tokens": 1159,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "auto-merge-tripwire",
+      "license": "MIT",
+      "license_source": "override:owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 86,
+      "path": "lib/auto-merge-tripwire/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl",
+        "sec"
+      ],
+      "sha256": "85639c97515eb1029fb09c01e48fa77bc71d0f9fadbf7606e382bf6e5ebb52a4",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 8253,
+      "desc": "Carve guardrail-adjacent items out of scope with safe alternatives before risk-adjacent work starts, then run the safe remainder at full strength in a fresh subagent that only ever sees the carved pr…",
+      "est_tokens": 2063,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "autobahn",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 42,
+      "path": "lib/autobahn/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl",
+        "sec"
+      ],
+      "sha256": "b3dd527a9d0f8990fcc6be530513db02093fc5c659148d16b1da682223ea7a4a",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 10148,
+      "desc": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, …",
+      "est_tokens": 2537,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "4906691fc700d49bcade774f4b3b93cce600eb9556070831c5034bc79a7b041d"
+        },
+        {
+          "path": "builder-check-prompt.md",
+          "sha256": "53d135fd284640c2205578cf4bb7238d467a7e8109b748ad00059faa38e9587c"
+        },
+        {
+          "path": "visual-companion.md",
+          "sha256": "579e87ba4851fd3ddbece7c12ea31c04e52ad39e3ba5bd3426598c9bf29f1a96"
+        }
+      ],
+      "flags": [
+        "scripts_withheld"
+      ],
+      "heavy": false,
+      "id": "brainstorming",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 227,
+      "path": "lib/brainstorming/SKILL.md",
+      "phases": [
+        "intake",
+        "spec"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "08ebda7ce245b9451e068d59184978f429255549bd5cc3d18e6d42b78352d550",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "scripts/frame-template.html",
+          "reason": "markup"
+        },
+        {
+          "path": "scripts/helper.js",
+          "reason": "script"
+        },
+        {
+          "path": "scripts/server.cjs",
+          "reason": "script"
+        },
+        {
+          "path": "scripts/start-server.sh",
+          "reason": "script"
+        },
+        {
+          "path": "scripts/stop-server.sh",
+          "reason": "script"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4473,
+      "desc": "Rebuild the human's lost context on a project from live state, in plain language: what needs them, what changed, what new words mean. Use when the human returns after a gap, says they can't follow th…",
+      "est_tokens": 1118,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "catchup",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 74,
+      "path": "lib/catchup/SKILL.md",
+      "phases": [
+        "intake",
+        "ops"
+      ],
+      "roles": [
+        "ops",
+        "pl"
+      ],
+      "sha256": "0805a569bd711f16fc163881bbc1017d77d25c756fb4ed33ed7c2a1d19ba9924",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2873,
+      "desc": "Convert a defect class into a machine-checked standing check scoped by the invariant, not the finding's location..",
+      "est_tokens": 718,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "census-to-standing-check",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 36,
+      "path": "lib/census-to-standing-check/SKILL.md",
+      "phases": [
+        "review",
+        "supply"
+      ],
+      "roles": [
+        "rv",
+        "sec"
+      ],
+      "sha256": "3ace3a7c73a120085cbe98d770477a1485cca4075db8a8ff1f071d813490e70f",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 10077,
+      "desc": "CI Gate Polling",
+      "est_tokens": 2519,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "ci_gate_polling",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 113,
+      "path": "lib/ci_gate_polling/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "im",
+        "rl"
+      ],
+      "sha256": "b84fb735ee22729d96c47e0c5e28fe84eba5d42ada26509f3ba959b263b9e349",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2196,
+      "desc": "Code Explorer",
+      "est_tokens": 549,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "code_explorer",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 35,
+      "path": "lib/code_explorer/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "d9667c93762aec5805f864c30f75cba57c3a6825e39ac908a278d5ac8889cbed",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2122,
+      "desc": "Re-point automation at a new source of truth, or expand a pilot's scope, only after N consecutive clean runs..",
+      "est_tokens": 530,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "consecutive-clean-run-gate",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 29,
+      "path": "lib/consecutive-clean-run-gate/SKILL.md",
+      "phases": [
+        "ops",
+        "release"
+      ],
+      "roles": [
+        "ops",
+        "rl"
+      ],
+      "sha256": "a952d2432202f387d91c24adb4a2e8c4f8e8313038853649ef64be73d96bc433",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 8848,
+      "desc": "Gate on the words \"proven\" and \"verified\" for toolchain, linter, and dependency migrations: before either word is used, (A) sweep the whole tree for every consumer of the removed or replaced tool — h…",
+      "est_tokens": 2212,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "consumer-sweep-proof-boundary",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 182,
+      "path": "lib/consumer-sweep-proof-boundary/SKILL.md",
+      "phases": [
+        "review",
+        "supply"
+      ],
+      "roles": [
+        "rv",
+        "sec"
+      ],
+      "sha256": "3c799c23cdacbdec6668a7b2769c2bcf83e84c06ef0d84f71c2fa3588403e952",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 2045,
+      "desc": "Before paying for or renewing anything, audit what bundles and existing ownership already cover, dedupe to unique items, and cut redundant tiers..",
+      "est_tokens": 511,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "coverage-overlap-audit",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 29,
+      "path": "lib/coverage-overlap-audit/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "7a1c3e477da756380b669c895e818c96fa8749289f31cd57fa90e93c1e89d4bb",
+      "tier": "R",
+      "withheld_files": []
+    },
+    {
+      "bytes": 9911,
+      "desc": "Use when a reverse-engineering task requires clean-room posture (the target's inspection rights are not affirmatively established) or the deliverable is a recreation-oriented evidence record. This is…",
+      "est_tokens": 2477,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "aee4f5b559106d766a11c63d15153d1ca93b07b775e57dcceb63d074dffb1931"
+        }
+      ],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "craft-anything-protocol",
+      "license": "MIT",
+      "license_source": "override:fork of storytold/craft-anything MIT OR Apache-2.0 (LICENSE-MIT read at 46ed827); owner confirmed 2026-12-12",
+      "lines": 90,
+      "path": "lib/craft-anything-protocol/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "sec"
+      ],
+      "sha256": "073254014ddcd2bacdc5556fcb366c9eba95aa2768b1aefa3f7bc7382008ebcd",
+      "tier": "R",
+      "withheld_files": []
+    },
+    {
+      "bytes": 3268,
+      "desc": "Compress an artifact that has accreted into bloat — padding, over-qualification, fused sentences, walls of enumeration, adjacent restatement — down to its load-bearing density, meaning preserved. Use…",
+      "est_tokens": 817,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "debloat",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 37,
+      "path": "lib/debloat/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "dfc15de621d0ddec7c638bb0760e5d41f42de1d208c0b36123881643e0125af0",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3797,
+      "desc": "Remove em-dashes and the dashes standing in for them from a user-owned scope, reading each occurrence in context and choosing the punctuation or wording that fits.",
+      "est_tokens": 949,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "dedash",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 43,
+      "path": "lib/dedash/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "32b534fc55be9747b8376981a2bc370cd2d6da24373fd8ee4f8e146e30d757dd",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9431,
+      "desc": "Sibling-defect census seeded from one confirmed bug: extract the seed's mechanism, enumerate every sibling site sharing that mechanism, and classify each candidate CONFIRMED (reproduced with controls…",
+      "est_tokens": 2357,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "defect-class-census",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 112,
+      "path": "lib/defect-class-census/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv",
+        "sec"
+      ],
+      "sha256": "e654e8706faf8f041c846c7666233add880d413224112193fdf709b08ec422f2",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3491,
+      "desc": "Delegate Code Review",
+      "est_tokens": 872,
+      "files": [],
+      "flags": [
+        "needs_env",
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "delegate_code_review",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 33,
+      "path": "lib/delegate_code_review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "53dc97bf7ed020f39e9abf321ca10be2e80f73be1ba20de5f7a9ac650dab63a3",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 17268,
+      "desc": "Scope a dependency programme by crossing three independent inventories (Dependabot PRs, Dependabot alerts, cargo audit) and classifying every finding patch-only / transitive-major / structural-replac…",
+      "est_tokens": 4317,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "dependency-triage-by-source",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 131,
+      "path": "lib/dependency-triage-by-source/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "im",
+        "sec"
+      ],
+      "sha256": "028727a696f789e66b37674a21348cad0d4a415cc30aadd31e63d41325141cdc",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4424,
+      "desc": "Make durable artifacts portable by replacing incidental stack, vendor, model, CLI, path, quota, or harness nouns with the mechanism they mean, while keeping provenance, runbooks, and tool-subject cla…",
+      "est_tokens": 1106,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "detool",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 54,
+      "path": "lib/detool/SKILL.md",
+      "phases": [
+        "plan",
+        "writing"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "ba44b6bee3af4f341262b982eb285c677e23c8b8610f35f87b3784d2ba81f5f9",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 8981,
+      "desc": "Use when a superpowers session went wrong and your human partner wants to know why — repeated work, ignored plans, stumbles, poor results, a skill that didn't fire, \"it took too long\", \"why is it so …",
+      "est_tokens": 2245,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "404f44862501018001d9e2a6fdfcbc07d467a4a4b653675bb7dfa6402612f78e"
+        },
+        {
+          "path": "prompts/analyst-common.md",
+          "sha256": "221a5806131575009462de052fa3c525a1f2478925b52fbf3bca52b3754a155c"
+        },
+        {
+          "path": "prompts/cost-and-time.md",
+          "sha256": "fe97a66d4db3b436816ef82694bda413b522b3a862dd41978da01e358fffecc4"
+        },
+        {
+          "path": "prompts/plan-adherence.md",
+          "sha256": "1dcbab82033598a2e9c9ee42e950d4b1822d2c871c02cef9e102cdd5cbbda113"
+        },
+        {
+          "path": "prompts/quality-evidence.md",
+          "sha256": "749d11cf678f379ed77a29274cad456634e0284aa523639a1a214a9f2b986eb1"
+        },
+        {
+          "path": "prompts/repeated-work.md",
+          "sha256": "a6ce12d2f7dea166f7ef6a7850a506999c082c63ce29c3370d9ee8b2e5c689a9"
+        },
+        {
+          "path": "prompts/request-conflicts.md",
+          "sha256": "e800e38d8b7752c212c76c5c3ed75cd78b749684263ea0c313586f26af6f4b5c"
+        },
+        {
+          "path": "prompts/scrub-audit.md",
+          "sha256": "8d635e43acc2736e0d1017b5a636d26e7aa26aebfb927599c1a95b6371376cb6"
+        },
+        {
+          "path": "prompts/scrub.md",
+          "sha256": "77886177459647b2fc3cf42ba7909b058ea3788d5ebf0ff046b891ed527b1ee5"
+        },
+        {
+          "path": "prompts/similar-session.md",
+          "sha256": "bbc9f1b84ae1d3801d692128527a4261ce4c3473b8dcd16745d5296073b9a67c"
+        },
+        {
+          "path": "prompts/skill-timeline.md",
+          "sha256": "45d604d583b57a77b9033eced8eb875ef342af70fcd66cf7d15c6dc89964890f"
+        },
+        {
+          "path": "prompts/stumbles.md",
+          "sha256": "548c8ebf2247ae01d23c163ee03174309bcd588999fdecca8630099d5184807f"
+        },
+        {
+          "path": "references/context-safety.md",
+          "sha256": "e6be2bd3495f454d4bedee9484d728d245d1fa656e11fc4ceec5693c16e4730a"
+        },
+        {
+          "path": "references/github-issues.md",
+          "sha256": "b8797f2c4c92670f642a9a3c1b985af273908866a87cf741e6ca9894d7da3ac0"
+        },
+        {
+          "path": "references/redaction-policy.md",
+          "sha256": "5cd1605a3656aafd1a1b618e926e929d00512cfa5d59336c525dabfdcf694f50"
+        },
+        {
+          "path": "references/session-discovery.md",
+          "sha256": "6d1dced083e5d978448a78df298cf515531b0eb39b2854a4a2afbffeb69a7435"
+        },
+        {
+          "path": "templates/bundle-README.md",
+          "sha256": "f47535ad42e70b36eb31a8640a09fe38f491e4a8193436b7de6901a218c6a167"
+        },
+        {
+          "path": "templates/case.md",
+          "sha256": "15cb1bc27903d19ed525dc8454d136fb1b165280c55ca485f53cbdde839e3d67"
+        },
+        {
+          "path": "templates/issue.md",
+          "sha256": "a92e67044e1d62f6a99816fb47c669df5def2b3f703ee366c57a0c4e1bf7e516"
+        },
+        {
+          "path": "templates/report.md",
+          "sha256": "436a0a71befc18c6f7527ad5e6b34b3ec7d6dd8e16955697212ef0c441f6bc01"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "diagnosing-superpowers",
+      "license": "MIT",
+      "license_source": "override:upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 155,
+      "path": "lib/diagnosing-superpowers/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "ee50ef9a009ec51ec0b83c24e9804439f1ee5da95dcb8dade3f673bbd943193f",
+      "tier": "R",
+      "withheld_files": []
+    },
+    {
+      "bytes": 2083,
+      "desc": "A review counts as independent only if the reviewer is a different model family from the implementer, enforced by an allowlist in code..",
+      "est_tokens": 520,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "different-family-reviewer",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 29,
+      "path": "lib/different-family-reviewer/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "d35e2b14dce5b89f7c9c0172ebd03c91c83ffb9c57e47cec48076e54d1e4258d",
+      "tier": "C",
+      "withheld_files": []
+    },
+    {
+      "bytes": 2225,
+      "desc": "Direct-Drive Execution",
+      "est_tokens": 556,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "direct_drive_execution",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 41,
+      "path": "lib/direct_drive_execution/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "0b8a72df853acc282064ae15c3d258cefe944f4527b15603fc29c4ca5d49878a",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": ".write-lock",
+          "reason": "other"
+        }
+      ]
+    },
+    {
+      "bytes": 6157,
+      "desc": "Survey storage on this VM read-only first, reconcile du against df, categorize every deletion candidate, delete only under an explicit owner ruling naming the category, and verify exclusions and phys…",
+      "est_tokens": 1539,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "disk-triage",
+      "license": "MIT",
+      "license_source": "override:owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 80,
+      "path": "lib/disk-triage/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "8122668a7dc58195af8facaaaf23d617a329169872ecbc3e096a51d87f94ccc4",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 6092,
+      "desc": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies",
+      "est_tokens": 1523,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "dispatching-parallel-agents",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 177,
+      "path": "lib/dispatching-parallel-agents/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im",
+        "pl"
+      ],
+      "sha256": "ff2779440eb599f63f5a6492d4f365515b7ba06ad931c3069c12e5aef0a6159e",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2399,
+      "desc": "Tracker discipline — never delete or silently overwrite a tracked item; flip its status in place and append the old value to history first..",
+      "est_tokens": 599,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "disposition-in-place",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 30,
+      "path": "lib/disposition-in-place/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "d4e1042e67822b217346cdbadd97f541161b5fbe5cb3102cfaec93a5215b7faf",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 3354,
+      "desc": "Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR.",
+      "est_tokens": 838,
+      "files": [
+        {
+          "path": "ADR-FORMAT.md",
+          "sha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0"
+        },
+        {
+          "path": "GLOSSARY-FORMAT.md",
+          "sha256": "21dcc40cdec8e151a829b98ab1517c1867bc444e3665134a98c6983411996801"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "domain-modeling",
+      "license": "MIT",
+      "license_source": "override:upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 74,
+      "path": "lib/domain-modeling/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "a73b404fcf1091db1c176d2c7b3d5c6548e431fd5c087d0c5751a4148d9e1b24",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2917,
+      "desc": "Re-verify a delegated/external review verdict first-hand before publishing it..",
+      "est_tokens": 729,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "dual-verification",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 33,
+      "path": "lib/dual-verification/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "ba8f1dc555354adac04f01be2b89cf728fc7af7aa8bb4bad240b94dcd21423a3",
+      "tier": "C",
+      "withheld_files": []
+    },
+    {
+      "bytes": 28098,
+      "desc": "Bootstrap directory README.md files across a repository subtree.",
+      "est_tokens": 7024,
+      "files": [],
+      "flags": [],
+      "heavy": true,
+      "id": "egm-bootstrap",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 486,
+      "path": "lib/egm-bootstrap/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "670f8a4cdfbd2975af7d46b6188b7d98008e1828ade2014edc5fadcb9376ce6e",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 16751,
+      "desc": "Interactive ideation and brainstorming skill for the Elephant & Goldfish Model (EGM). Helps turn half-baked concepts into structured hypotheses via clarifying questions, review, and iterative refinem…",
+      "est_tokens": 4187,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "egm-brainstorm",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 294,
+      "path": "lib/egm-brainstorm/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "45113a68c4ddb95c5f11b23d8689d57aab72fa624588b36eb9d3274b3884f7d4",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 17968,
+      "desc": "Drafts a design document section-by-section using the concepts brief from egm-brainstorm (or user notes). This is the second step in the Elephant-Goldfish (EGM) feature flow. Use when you are ready t…",
+      "est_tokens": 4492,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "egm-draft",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 327,
+      "path": "lib/egm-draft/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "f2cd8faac96c6396c2fb09eb257cf9717820cd488922648d3d611a9c69cda6a9",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3550,
+      "desc": "Runs drift detection on all design documents to check for document and code consistency. Produces an actionable report with differences. Use when the user asks to detect drift or check for consistenc…",
+      "est_tokens": 887,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "egm-drift-report",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 73,
+      "path": "lib/egm-drift-report/SKILL.md",
+      "phases": [
+        "review",
+        "spec"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "3ba3f7cb587fdef7e4264e607c8abae7ca7989a40063e29959f6973453b299b8",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 24135,
+      "desc": "Executes a lightweight 5-step EGM (Elephant-Goldfish-Model) protocol for small, rapid iterations, specification revisions, code refactors, and bug fixes. Use when the user invokes /egm-lite, issues a…",
+      "est_tokens": 6033,
+      "files": [],
+      "flags": [],
+      "heavy": true,
+      "id": "egm-lite",
+      "license": "Apache-2.0",
+      "license_source": "frontmatter",
+      "lines": 434,
+      "path": "lib/egm-lite/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "im",
+        "pl"
+      ],
+      "sha256": "31da7878a2c5486f99df246137333d3fa0cbf5793a67fecc99e4e655445866cd",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9095,
+      "desc": "The Elephant resolution skill. Ingests flat deficiency reports from concurrent Goldfish reviewers, applies automated fixes for PROPOSE FIX items via UI multiple-choice gates, and presents interactive…",
+      "est_tokens": 2273,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "egm-resolve",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 196,
+      "path": "lib/egm-resolve/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "d249ecf4f1daad8ace0e947c70469afba47d3195c99f1947d2da637e3b8e144f",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 28283,
+      "desc": "Orchestrates the EGM Goldfish Review Protocol. Used as part of the EGM process to perform design document reviews. Executes five review phases: Initial Zoom Out Review, Comprehension Review, Design C…",
+      "est_tokens": 7070,
+      "files": [],
+      "flags": [],
+      "heavy": true,
+      "id": "egm-review",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 487,
+      "path": "lib/egm-review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "1ea5dfa28752c311dd75a5bccd58b4b0453a5d364a344aa742e8415c70ac689f",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 14820,
+      "desc": "Executes the Antagonistic-Review process from the Elephant-Goldfish Model (EGM) via an automated multi-agent review loop to audit documents against qualitative standards and structural templates, and…",
+      "est_tokens": 3705,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "egm-review-loop",
+      "license": "Apache-2.0",
+      "license_source": "readme",
+      "lines": 263,
+      "path": "lib/egm-review-loop/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "3033f9b5a0df91e6a85b94e082e6e221045269fa4c96706eb7312c653a8d05fc",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 1981,
+      "desc": "Remediates repository bugs/issues using multi-phase Roundtable bead plans, atomic edits, and Camelot/GitHub issue synchronizations.",
+      "est_tokens": 495,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "826c25ef0f52e24619307109ee2344e96cdec6435ea4960d22d64b584e4188e4"
+        },
+        {
+          "path": "docs/implementation_plan.md",
+          "sha256": "1acc72e407fb898a9574a99f42fb0cea73cefc23cfa9741e6a0dafd225ae5588"
+        },
+        {
+          "path": "docs/walkthrough.md",
+          "sha256": "62f1246f02692f4f76d72412814005e9f9732aff163049a64ea0f6b22f310f87"
+        },
+        {
+          "path": "references/arthurian_bead_notes.md",
+          "sha256": "444bfd9e47c5c8f0cd46793ebb3161fa5958ea6932a08be60f817d6636ba0c2a"
+        }
+      ],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "excalibur-quest",
+      "license": "MIT",
+      "license_source": "override:source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 67,
+      "path": "lib/excalibur-quest/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "531e1f9def4cbe6ccc077ddd0336febf65f9245bb032d7149cae683257f15752",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "scripts/quest_helper.js",
+          "reason": "script"
+        }
+      ]
+    },
+    {
+      "bytes": 2679,
+      "desc": "Any recurring sweep reads a persistent seen/owned ledger before generating picks, and appends only after a confirmed outcome..",
+      "est_tokens": 669,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "exclusion-ledger-first-sweep",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 35,
+      "path": "lib/exclusion-ledger-first-sweep/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "60b391b7c9728c9c685710964c084a811111f8118273cf464e097631d5533759",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 20413,
+      "desc": "Use when executing an implementation plan in the current session as the implementer yourself — your human partner chose inline execution, or no subagent tool is available",
+      "est_tokens": 5103,
+      "files": [],
+      "flags": [
+        "scripts_withheld"
+      ],
+      "heavy": false,
+      "id": "executing-plans",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 373,
+      "path": "lib/executing-plans/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "53157268d172e2ebe491db5aaf888d676966944519fbec4e9465a8b9b183c290",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "scripts/task-done",
+          "reason": "other"
+        },
+        {
+          "path": "scripts/task-start",
+          "reason": "other"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5171,
+      "desc": "Verify reality-grounded claims against external sources in both directions before they ship — could the 'absurd' be real, could the 'obvious' be false or long-established? Use whenever an artifact, o…",
+      "est_tokens": 1292,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "factchk",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 48,
+      "path": "lib/factchk/SKILL.md",
+      "phases": [
+        "release",
+        "spec"
+      ],
+      "roles": [
+        "pl",
+        "rl",
+        "rv"
+      ],
+      "sha256": "75301bb35c58352cc94ff7eb6d406bdbb40c8e241a18d4f516b07a44dea24707",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 12964,
+      "desc": "Standardized feature-to-PR workflow — plan, implement with subagent-driven TDD, independent whole-branch review, hygiene pass, then PR with CI and review-comment gating. Use when the user asks for th…",
+      "est_tokens": 3241,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "a789890e6629456a09de62c1227a68cc3a161ee5f9b3a94593e964eab66e892d"
+        }
+      ],
+      "flags": [
+        "defer_asp",
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "feature-pr-pipeline",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 109,
+      "path": "lib/feature-pr-pipeline/SKILL.md",
+      "phases": [
+        "build",
+        "integrate"
+      ],
+      "roles": [
+        "im",
+        "pl",
+        "rl"
+      ],
+      "sha256": "68fef86c1c6458b9715464b0ba86cef8be673b81a8dc73240db9acfcc20fdc95",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4180,
+      "desc": "Press a decision you just made until you can explain it to a skeptic in your own words, or surface the gap where you can't. The Feynman test aimed at a choice: understanding is cheapest to fake the m…",
+      "est_tokens": 1045,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "feynman",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 37,
+      "path": "lib/feynman/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "618a6ccc4bfa55270726568f5fcb51317869f9d93230e7cc45e82ffad2c9b5c3",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 13659,
+      "desc": "Use when taking a change that landed or is landing on a fork and filing it as a pull request against the upstream repository — especially a public or maintainer-controlled upstream, or when the chang…",
+      "est_tokens": 3414,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "filing-upstream-prs",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 135,
+      "path": "lib/filing-upstream-prs/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "e884f0750ed1e7029fb9a2fbb2d5f63969afb4583e2a9df8b19114720175f683",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 8891,
+      "desc": "Use when filing a GitHub issue that carries evidence — a defect report, a blocked-work tracking issue, or an audit or advisory finding — especially on an upstream or public repository you do not cont…",
+      "est_tokens": 2222,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "filing-validated-issues",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 112,
+      "path": "lib/filing-validated-issues/SKILL.md",
+      "phases": [
+        "integrate",
+        "supply"
+      ],
+      "roles": [
+        "rl",
+        "sec"
+      ],
+      "sha256": "6e6661457c3b3744586ff02289172f99b96b9511d6123e7365b9e3d89be48122",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 7821,
+      "desc": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
+      "est_tokens": 1955,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "finishing-a-development-branch",
+      "license": "MIT",
+      "license_source": "override:upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 225,
+      "path": "lib/finishing-a-development-branch/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "092cd0364dcc6c8477a0fde8ce7b6e713b8c227084b4b03ab0de9414514376cc",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 5751,
+      "desc": "Validate a fix someone else landed against the findings it claims to close: map every finding to its diff hunk, prove the tests non-vacuous by mutation, re-list review threads at the latest head, ver…",
+      "est_tokens": 1437,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "fix-validation-protocol",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 90,
+      "path": "lib/fix-validation-protocol/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "1ce4d3cde72954268951f68f9ccf74170a0754c1c9e3b27358b6c71fc321201c",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 8546,
+      "desc": "Adjudicate the fork fleet under the fork model: license gate before any upstream sync, same-name mirror discipline, named exceptions for forks with substantial owner work, and unknown states reported…",
+      "est_tokens": 2136,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "fork-fleet-maintenance",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 96,
+      "path": "lib/fork-fleet-maintenance/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "80b02ec473847b04b7012870537595160df281f18749f8882c9f057eef41cd90",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2333,
+      "desc": "Verify a fork sync PR by exact tree delta against the upstream tip, not by commit count or PR title..",
+      "est_tokens": 583,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "fork-sync-tree-delta",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 29,
+      "path": "lib/fork-sync-tree-delta/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "23cc61886fcb9581c5ca1d4f7be7027a04fb6a62681988f5ccf17e458b89dc2b",
+      "tier": "R",
+      "withheld_files": []
+    },
+    {
+      "bytes": 6890,
+      "desc": "Govern an exception to a finding that has no fix route — a bare ignore is never allowed: every governed exception carries a cohort-aligned review_by date, a multi-limb exit condition, a renewal evide…",
+      "est_tokens": 1722,
+      "files": [],
+      "flags": [
+        "defer_asp"
+      ],
+      "heavy": false,
+      "id": "governed-exception",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 152,
+      "path": "lib/governed-exception/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "sec"
+      ],
+      "sha256": "84dd786cb5a21dd654d5b32ca4ec91be57e0c221403dcfd5701a48443ee14de9",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 157,
+      "desc": "A relentless interview to sharpen a plan or design.",
+      "est_tokens": 39,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "grill-me",
+      "license": "MIT",
+      "license_source": "override:upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 7,
+      "path": "lib/grill-me/SKILL.md",
+      "phases": [
+        "intake"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 247,
+      "desc": "A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.",
+      "est_tokens": 61,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "grill-with-docs",
+      "license": "MIT",
+      "license_source": "override:upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 7,
+      "path": "lib/grill-with-docs/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2053,
+      "desc": "Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.",
+      "est_tokens": 513,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "grilling",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 30,
+      "path": "lib/grilling/SKILL.md",
+      "phases": [
+        "intake"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "090bf988e2f001bb972721dd96c3a6b5ae678a9e0ba94d889b91f78a2d5fb13f",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3012,
+      "desc": "Compact the current conversation into a handoff document for another agent to pick up.",
+      "est_tokens": 753,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "0be74f882845165ab1e3adcf8822659005c14f28cf68df7f430d2160b22b0d39"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "handoff",
+      "license": "MIT",
+      "license_source": "override:upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 37,
+      "path": "lib/handoff/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "im",
+        "ops",
+        "pl"
+      ],
+      "sha256": "090d592b54fd9f7c5916e9a2acdba596df454d43df77d7166f8893227d401296",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2445,
+      "desc": "Attack a plan, design, or argument like you want it to fail before you commit real effort — return the single load-bearing objection and the cheapest experiment that would prove it matters, not a che…",
+      "est_tokens": 611,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "hate",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 31,
+      "path": "lib/hate/SKILL.md",
+      "phases": [
+        "plan",
+        "review"
+      ],
+      "roles": [
+        "pl",
+        "rv"
+      ],
+      "sha256": "57252bb878e73e9c97e138a672e258efcc9afce4eef2eb344052747d98aaea02",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 36768,
+      "desc": "Rewrite AI-sounding text so it reads like the writer without changing what it says. Use when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line closers, staged openers, forced t…",
+      "est_tokens": 9192,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "c989a1f11d96b22bc83323b2a4353fe73ac00193cef8849abad7f804b09e67db"
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96"
+        }
+      ],
+      "flags": [],
+      "heavy": true,
+      "id": "humanizer",
+      "license": "MIT",
+      "license_source": "frontmatter",
+      "lines": 433,
+      "path": "lib/humanizer/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "017f8165e69aa5bfec94d81293c0321dc6b5ae14e33b5bcc199df5c704d1a94c",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 3733,
+      "desc": "Census drift between a live working copy and its canonical repo copy before copying anything — classify each delta by direction (live-ahead, repo-ahead, stale-pin), re-anchor in the ruled direction o…",
+      "est_tokens": 933,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "live-canonical-drift-census",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 32,
+      "path": "lib/live-canonical-drift-census/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "058422f5c94df86aac7248f0da420ffe442a2ea87cf1bd01453c4ad9fe3c2f6e",
+      "tier": "R",
+      "withheld_files": []
+    },
+    {
+      "bytes": 11218,
+      "desc": "Capture or inventory a live production store without mutating it: guard-hash the store's config before and after, work from a backup copy under a scratch HOME when a freshness gate refuses live expor…",
+      "est_tokens": 2804,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "live-store-capture",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 231,
+      "path": "lib/live-store-capture/SKILL.md",
+      "phases": [
+        "ops",
+        "supply"
+      ],
+      "roles": [
+        "ops",
+        "sec"
+      ],
+      "sha256": "236da2d85d4db44da53c23570f8c057892447cd5108eb6dbbc78c03f38ed805e",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 15157,
+      "desc": "Repair a diverged Cargo.lock by discarding the branch lock, taking main's lock wholesale as the base, and applying only targeted cargo update -p <pkg> --precise <ver> updates for the intended edges, …",
+      "est_tokens": 3789,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "lockfile-repair-by-regeneration",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 124,
+      "path": "lib/lockfile-repair-by-regeneration/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "im",
+        "sec"
+      ],
+      "sha256": "0f23126b603dab77b78d06ee2098fd890d4cfddc8cb7f39c9cfa8d3c0b333513",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4011,
+      "desc": "User-invoked read-only pass for checking whether the current direction is tunnel-visioned: strip the session's bait, fan out 2 to 5 same-model fresh reads, and report divergence first without treatin…",
+      "est_tokens": 1002,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "macrothink",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 51,
+      "path": "lib/macrothink/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "4f7808b62054416ad983043c4cd5dc107ece312a07a872c3b64e4113a20c80d2",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3503,
+      "desc": "Audit any eval, metric, experiment, or benchmark for leakage — does external ground-truth enter independently, or are the model, scorer, and designer just confirming a result no outside truth ever pr…",
+      "est_tokens": 875,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "mandela",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 43,
+      "path": "lib/mandela/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "2cffb3a6e4b856305136516b4677c656f61af329db891420a8244bd35e5b6d0b",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 8689,
+      "desc": "Merge Integration Verification",
+      "est_tokens": 2172,
+      "files": [],
+      "flags": [
+        "no_frontmatter",
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "merge_integration_verification",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 115,
+      "path": "lib/merge_integration_verification/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "a3acc26ead55a7fb9ece2df96bfce19b6d03abd4a6b27322460f1fe4a25234a1",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 8674,
+      "desc": "Use when the owner gives a conditional merge instruction for a pull request — \"merge if clean and green\", \"merge when checks pass and nothing is outstanding\" — or when a standing conditional covers a…",
+      "est_tokens": 2168,
+      "files": [],
+      "flags": [
+        "defer_asp",
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "merging-gated-prs",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 158,
+      "path": "lib/merging-gated-prs/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "35941e09102120f3dc47faa1a1bbfd735a99424a7d06f5800b994243f404e9ed",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 6260,
+      "desc": "Size a task's run before spending it: the cheapest sufficient capability tier (fast, standard, frontier) and the reasoning effort within it, on a neutral scale that binds to whatever levels the model…",
+      "est_tokens": 1565,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "modelchk",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 77,
+      "path": "lib/modelchk/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "e8c04bfd320361a039a65bed21d098df6122b68ae83006b4dff53a6b014a7769",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2157,
+      "desc": "Read the live cycle state and return the single highest-leverage next best action, not a menu. Use when a project is between phases, the author asks what to do next, too many valid threads are open, …",
+      "est_tokens": 539,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "nba",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 37,
+      "path": "lib/nba/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops",
+        "pl"
+      ],
+      "sha256": "ca95493abdbcd3c21b50692392f1d731591b72e87f98cf6a710d6b6c4103ba15",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 13614,
+      "desc": "NeuroGenesis Skill",
+      "est_tokens": 3403,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "34d7f510292da33029974c8e5b9e83a02c8b3399c42f6039775b12d963415d69"
+        }
+      ],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "neurogenesis",
+      "license": "MIT",
+      "license_source": "override:per-skill LICENSE file is MIT (read by controller); owner confirmed 2026-12-12",
+      "lines": 132,
+      "path": "lib/neurogenesis/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "5bdc4c1a807f54fae809354068addc93b4ebaa8ba6d03d1f9c0d28406d5014e3",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 4506,
+      "desc": "Design High-Integrity Agent Teams",
+      "est_tokens": 1126,
+      "files": [
+        {
+          "path": "references/integrity-blocks.md",
+          "sha256": "112509bd3a74274a065a42f8cb4ba81ff385966d23a4f8c4dc31ff3b6ea5d87f"
+        }
+      ],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "neurogenesis_teams",
+      "license": "MIT",
+      "license_source": "override:source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 75,
+      "path": "lib/neurogenesis_teams/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "3f6f11c62c7fd8704597bd34afd5a4ce22c042c230677bd70efd2a0f9d9e7997",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 6612,
+      "desc": "Memory Hygiene",
+      "est_tokens": 1653,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "a789890e6629456a09de62c1227a68cc3a161ee5f9b3a94593e964eab66e892d"
+        }
+      ],
+      "flags": [
+        "defer_asp",
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "neurostrata_memory",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 66,
+      "path": "lib/neurostrata_memory/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "im",
+        "ops",
+        "pl"
+      ],
+      "sha256": "90a03fe399d84789847f4c46e744aebe24fcc24bfa7087aca1bcab1038b0497b",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9097,
+      "desc": "Delegation mode for open-code-review (OCR). Instead of OCR calling an LLM endpoint, this skill instructs the host agent to perform the code review itself, using OCR only for deterministic engineering…",
+      "est_tokens": 2274,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "open-code-review-delegate",
+      "license": "Apache-2.0",
+      "license_source": "frontmatter",
+      "lines": 212,
+      "path": "lib/open-code-review-delegate/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "52e060ece7dbc04d0bec7c6cff1e4c89d19618566663b04836796c96efe5f412",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 22082,
+      "desc": "Delegate bounded, verifiable execution work to the OpenCode CLI (v2.4.5) as an independent runner/executor layer, using only OpenCode Go-plan and free models. Transport is the local server's HTTP API…",
+      "est_tokens": 5520,
+      "files": [],
+      "flags": [
+        "needs_env",
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "opencode-runner",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 440,
+      "path": "lib/opencode-runner/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "e2a1e8fd0f2a9fd3d76f1ce08954a191572de5e093da6930ca3e3060dc1cd155",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 7587,
+      "desc": "Composite publication gate for every text destined to be published — issue and PR descriptions, PR and issue comments, review comments. Orchestrates humanizer, factchk, and a conciseness pass under a…",
+      "est_tokens": 1896,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "outgoing-text-gate",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 167,
+      "path": "lib/outgoing-text-gate/SKILL.md",
+      "phases": [
+        "integrate",
+        "release"
+      ],
+      "roles": [
+        "im",
+        "rl"
+      ],
+      "sha256": "7f9cd809b00c91d6eef4e8560fbb8eadd87baa7b9edf5319b5cc6ac4ae2e787e",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 10305,
+      "desc": "Use when setting up an unattended coding run — overnight or otherwise — where a milestone should be split into independent workstreams built in parallel with review gating the merge",
+      "est_tokens": 2576,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "6112e6e3fe4c6ea64ed9280ee89047ed7f62c080a840827fd61a24017545133a"
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "a789890e6629456a09de62c1227a68cc3a161ee5f9b3a94593e964eab66e892d"
+        }
+      ],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "overnight-parallel-lanes",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 82,
+      "path": "lib/overnight-parallel-lanes/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "2dcd91ef0b28385a62fb0f07b0d9d3097d0ac60c66852537db7d808842cdfef5",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 86409,
+      "desc": "Run a multi-agent adversarial review panel for code, plans, or docs. Use when the user wants a review panel, multi-agent review, adversarial review, multiple perspectives, deep review, red-team style…",
+      "est_tokens": 21602,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "1f1fb7e0b262ea8eecfe11781c3daf6ca5828e66430b9b4b9b41aea0428ccede"
+        },
+        {
+          "path": "references/changelog.md",
+          "sha256": "cb04f7bc630e350db432f8b2d9e992300ebe5e3f7bda2b9a3af1b8fe48969418"
+        },
+        {
+          "path": "references/prompt-templates.md",
+          "sha256": "c67d56f27b212f75435655ff1d41256d21c83d523d7a5f48adb8517bc3fd8a9e"
+        },
+        {
+          "path": "references/signals-and-checklists.md",
+          "sha256": "20801e674237705ffb81773268daa40f189d4caea7040c8bd5f85d00fe3f67da"
+        }
+      ],
+      "flags": [],
+      "heavy": true,
+      "id": "overseer",
+      "license": "MIT",
+      "license_source": "override:upstream author wan-huiyan; upstream repo not reachable, likely successor wan-huiyan/agent-review-panel is MIT (mapping…",
+      "lines": 1690,
+      "path": "lib/overseer/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "68e77c21646de0f6f06a2b87b8d9ca7fd51349d2c4642acd7f66839fd542fd18",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 36367,
+      "desc": "Integrate structured review panel findings into an implementation plan document. Takes output from overseer (or any structured review with severity-rated findings) and cross-references each finding a…",
+      "est_tokens": 9091,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "05d3cb2410d26c15ff070520509dceecf4e9fcb5325ab718ca37791514b21b0a"
+        }
+      ],
+      "flags": [],
+      "heavy": true,
+      "id": "plan-review-integrator",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 687,
+      "path": "lib/plan-review-integrator/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "1555b6200f2431e417a2a0e45fae287ed58f8a4a32d6075971df311cde78dda2",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3671,
+      "desc": "Plan Review Integrator",
+      "est_tokens": 917,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "plan_review_integrator",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 45,
+      "path": "lib/plan_review_integrator/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "5dfd3b6265818832705f54afcb3f3ebd3fd3ebcfc9b6a6b1c1eb5b6bae9f9852",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4725,
+      "desc": "Use when a plan needs adversarial validation before implementation — when building the wrong thing is expensive, when a plan gates downstream work or unblocks tracked items, or when an issue/beads cl…",
+      "est_tokens": 1181,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "planning-wringer",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 56,
+      "path": "lib/planning-wringer/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl",
+        "rv"
+      ],
+      "sha256": "5cd499d4354b67e0d8c085ef6a35c66dcfdd68d4c1d46493b7bd0c174aa7aac4",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 5004,
+      "desc": "Route supported plan approvals through the locally pinned, hardened Plannotator gate: the owner reviews and annotates a plan before the agent proceeds, a denial returns structured feedback for revisi…",
+      "est_tokens": 1251,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "plannotator-gate",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 77,
+      "path": "lib/plannotator-gate/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "7b212af761048eec413f062e2a131b8d26a423482bd106f74eeaeb6c2c10ef0c",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5242,
+      "desc": "Batch agent decision questions to the owner through the locally pinned, hardened Plannotator Inbox and route the owner's answers back to the asking session. Use when several related rulings can be an…",
+      "est_tokens": 1310,
+      "files": [],
+      "flags": [
+        "needs_env"
+      ],
+      "heavy": false,
+      "id": "plannotator-inbox",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 92,
+      "path": "lib/plannotator-inbox/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "16b80357142497dac882d16cad1c4b91672a1d7ad0adb87d01ac517ce6b08355",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 11523,
+      "desc": "Run a gate battery against a merged PR's base at its pinned head: behavioural tests on the merged tree, version-over-version byte comparison where a dependency changed, an independent oracle for expe…",
+      "est_tokens": 2880,
+      "files": [],
+      "flags": [
+        "defer_asp"
+      ],
+      "heavy": false,
+      "id": "post-merge-spot-check",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 105,
+      "path": "lib/post-merge-spot-check/SKILL.md",
+      "phases": [
+        "release"
+      ],
+      "roles": [
+        "rl",
+        "rv"
+      ],
+      "sha256": "e1c089e0160bdb62cc477c7f50b424000d14e7c31a8743f36b5d1e6c8961943d",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 11728,
+      "desc": "Batch review of a fleet of open PRs on one repository: pin the inventory (head SHA, base, size per PR), run one independent reviewer per PR with premise-checking, then an adversarial panel and judge …",
+      "est_tokens": 2932,
+      "files": [],
+      "flags": [
+        "defer_asp"
+      ],
+      "heavy": false,
+      "id": "pr-fleet-review",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 126,
+      "path": "lib/pr-fleet-review/SKILL.md",
+      "phases": [
+        "integrate",
+        "review"
+      ],
+      "roles": [
+        "rl",
+        "rv"
+      ],
+      "sha256": "5fcbab1bd2a61af31cad7db2e451ff40a6d1b026eb9567d28508d18dee525fda",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2341,
+      "desc": "The agent prepares everything up to an irreversible step; the owner executes that step; verification is by resulting state, not receipt..",
+      "est_tokens": 585,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "prepare-to-checkpoint",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 30,
+      "path": "lib/prepare-to-checkpoint/SKILL.md",
+      "phases": [
+        "release"
+      ],
+      "roles": [
+        "im",
+        "rl"
+      ],
+      "sha256": "6c874c3aef0df302adce80bb2b2a2db1a4a7bfdca908077bbe1a126c6d15aafa",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 8004,
+      "desc": "Run a tool or capability pilot whose verdict cannot be negotiated after the fact: select the subject from a classified census of real work, freeze the pre-registration before building, register every…",
+      "est_tokens": 2001,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "preregistered-pilot",
+      "license": "MIT",
+      "license_source": "override:owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 99,
+      "path": "lib/preregistered-pilot/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "pl",
+        "sec"
+      ],
+      "sha256": "3f21fd6a135dc98aca0157e219102f5a5f475311e5cbbfde7ee80bb3778a9909",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3110,
+      "desc": "Split one artifact — a claim, plan, or file — across 2 to 5 independent lenses, one per genuinely distinct failure mode (correctness, security, readability, cost, adversarial-user), and return their …",
+      "est_tokens": 777,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "prism",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 34,
+      "path": "lib/prism/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "c7ed6a24e508c8fd3e04c1c4dc45fc92af03aac230502d8df7ada5cc3533ae97",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9305,
+      "desc": "The PR-lifecycle umbrella: sequence an open PR — or a fleet of them — from intake and independent review through a fixed verdict taxonomy, the owner's ruling, verified remediation, merge gating, post…",
+      "est_tokens": 2326,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "product-pr-workflow",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 114,
+      "path": "lib/product-pr-workflow/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "pl",
+        "rl"
+      ],
+      "sha256": "f4c77cf2655399029badb77a365c2b9468e6f3842399238a1ed73f372d8fbad0",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5727,
+      "desc": "Product Refinement Loop",
+      "est_tokens": 1431,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "a789890e6629456a09de62c1227a68cc3a161ee5f9b3a94593e964eab66e892d"
+        }
+      ],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "product-refinement-loop",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 98,
+      "path": "lib/product-refinement-loop/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "064ffb1d6b6c5898c2097f23021a1047050ba022275af350433536d11e26574b",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 18188,
+      "desc": "Use when turning a feature list, source plan, or product idea into a staged roadmap that agents will execute against — when capabilities need evidence-checking, features need acceptance criteria and …",
+      "est_tokens": 4547,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "product-roadmapping",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 179,
+      "path": "lib/product-roadmapping/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "e986d889061416924ab5595cd8a9b7e9de1385d267bbd24a6f49690e1934ce69",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2998,
+      "desc": "Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like.",
+      "est_tokens": 749,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "b23b598c4e85c02fb454f24e18e13785fb714ff181bbd73d34e3df15e07596ba"
+        },
+        {
+          "path": "LOGIC.md",
+          "sha256": "40ea7879348f374b8a3380fc1283bd070c347dde402890f36bc683e64d3160c5"
+        },
+        {
+          "path": "UI.md",
+          "sha256": "723211e878acbc7b6ff09755263f3295cde724ba902ff0064da41eed51d45ad3"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "prototype",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 28,
+      "path": "lib/prototype/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "im",
+        "pl"
+      ],
+      "sha256": "412518fd2a660ba2a13a84b0f1b8027ddf57d811bc96ca5a586d9ff8d4dae6bf",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 10352,
+      "desc": "Ralph Loop",
+      "est_tokens": 2588,
+      "files": [
+        {
+          "path": "references/roles.md",
+          "sha256": "707716ffd7e659e0d59601fcadba0c175328a097f709e9acb670cae88003039e"
+        }
+      ],
+      "flags": [
+        "needs_env",
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "ralph_loop",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 80,
+      "path": "lib/ralph_loop/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "1a2c2ca063e534dae64e899cac4d5e2fefde9404d3c994fbccef52c5fbb5669a",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2870,
+      "desc": "Refresh an existing artifact into the current best v0. Use when the user asks to clean up, sync up, dedupe, de-noise, smooth, rewrite, or update an artifact after iteration; when nearby artifacts may…",
+      "est_tokens": 717,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "re0",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 38,
+      "path": "lib/re0/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "8f418bc55bbbbd5fea0f09aa72ee9ae0ea672df3f36606c3856abed265e9560a",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4150,
+      "desc": "Rewrite a finished commit's message into a clean, handoff-ready form in your own log style, so `git log` alone tells the story. User-invoked: run it after a commit.",
+      "est_tokens": 1037,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "re0-git",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 36,
+      "path": "lib/re0-git/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "3fa554214ebc58318c1c72697a6ea4a64a03aa28c1e89f72f6d8fc6a7d4ddd9a",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2316,
+      "desc": "Run repeated build -> QA -> re0-memo -> re0-work cycles while preserving learning and letting code die. Use for long agentic projects where progress must be measured by quality-cleared templates, reu…",
+      "est_tokens": 579,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "re0-loop",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 44,
+      "path": "lib/re0-loop/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "31eeb611bf1eef72ab77e5e949bc55f7eb2630f0997d55b8dd98ade8a0c47719",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3261,
+      "desc": "Turn a finished, failed, or disappointing work cycle into portable lessons, anti-patterns, quality gates, and next-cycle vocabulary. Use after a build, QA pass, demo, user complaint, or abandoned att…",
+      "est_tokens": 815,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "re0-memo",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 43,
+      "path": "lib/re0-memo/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "10d2a533ad928f9e7a34741aa980c220f90d3ec21889dbc6fe4b2507671a7a10",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4716,
+      "desc": "Review and land an external contribution the way this suite does: gate it against the thesis, land it with the author's credit intact, complete a new skill rather than merging it raw, then approve, c…",
+      "est_tokens": 1179,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "re0-merge",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 39,
+      "path": "lib/re0-merge/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "f07ed97a8212b79a6220bf0dbf8f5fe0b7ace2ddaa88b2cec36a4482ca92590d",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5316,
+      "desc": "Open a paperthin iteration's casebook before re0-loop's first turn — seeded with real content the moment the folder exists, never an empty directory. User-invoked, paperthin-only: assumes the full sk…",
+      "est_tokens": 1329,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "re0-plan",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 42,
+      "path": "lib/re0-plan/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "6df41243c0314447d7ba7063bcbc1a05a4014188b11c303ecc25a20a5b4be91b",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 7503,
+      "desc": "Walk a pending change through this repo's shipping and releasing checklist end to end, then tag and publish once confirmed. User-invoked: run it when you've decided to ship.",
+      "est_tokens": 1875,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "re0-release",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 52,
+      "path": "lib/re0-release/SKILL.md",
+      "phases": [
+        "release"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "1b4ad371cdc816b60f344b12f39a677a897094bdb2c8a36997d7cef251a58279",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2263,
+      "desc": "Restart a project or artifact from v0 while preserving only proven lessons, contracts, gates, vocabulary, real-surface tests, and negative corpus. Use when the foundation is wrong, accumulated code i…",
+      "est_tokens": 565,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "re0-work",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 37,
+      "path": "lib/re0-work/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "38ef29777e173d0ba0fe994497f4ba947f5323da1c5f5bc5830050e82089c4ce",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2751,
+      "desc": "Verify the model's understanding of a user's instruction before spending non-trivial work. Use when a request is long, bundled, high-stakes, hard to undo, or has ambiguous scope or referents such as …",
+      "est_tokens": 687,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "readchk",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 33,
+      "path": "lib/readchk/SKILL.md",
+      "phases": [
+        "intake"
+      ],
+      "roles": [
+        "im",
+        "pl"
+      ],
+      "sha256": "ad031663c912f08c7ac90ea011a4bd208ab4940577751c8433e7f25538c3aa63",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 11417,
+      "desc": "Use when creating a README for a new repository, rewriting or refreshing an existing repository's README, auditing a README for marketing-readiness, honesty, or drift against the repo's actual state,…",
+      "est_tokens": 2854,
+      "files": [
+        {
+          "path": "templates/README.template.md",
+          "sha256": "d293bac00742ac6e031f0f4bce1d64a88ebc53b960fd7765931c9766942bfc56"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "readme-forge",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 107,
+      "path": "lib/readme-forge/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "47c4970a7f70f275f8eb4b1ca598b07f19e89f1da23b5c054591f1d0a0d00c33",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 6268,
+      "desc": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performativ…",
+      "est_tokens": 1567,
+      "files": [],
+      "flags": [
+        "defer_asp"
+      ],
+      "heavy": false,
+      "id": "receiving-code-review",
+      "license": "MIT",
+      "license_source": "override:upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 218,
+      "path": "lib/receiving-code-review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "e279ed8cdbc9be8874d66158dab14089c48d62bf96881f5ffeb8f8e6ef5aed4a",
+      "tier": "C",
+      "withheld_files": []
+    },
+    {
+      "bytes": 1837,
+      "desc": "Receiving Review",
+      "est_tokens": 459,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "receiving-review",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 33,
+      "path": "lib/receiving-review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "64e8a719214f77b5a57139d529f02df74b7b211ba64428083ac5afacc0dd0c69",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 1926,
+      "desc": "Recurring Workflows",
+      "est_tokens": 481,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "recurring-workflows",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 27,
+      "path": "lib/recurring-workflows/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "e5b615dd033a2a1778a6118e6e99dc4462d4478ef4b198a1176c9ce7af1caa2e",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 28785,
+      "desc": "Verified Remediation Cycle — the standard response when an external reviewer (e.g. Codex) files findings on a pushed pull request: independent verification round, owner ruling, a remediation force (d…",
+      "est_tokens": 7196,
+      "files": [],
+      "flags": [
+        "defer_asp"
+      ],
+      "heavy": true,
+      "id": "remediation-cycle",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 556,
+      "path": "lib/remediation-cycle/SKILL.md",
+      "phases": [
+        "review",
+        "supply"
+      ],
+      "roles": [
+        "im",
+        "rv",
+        "sec"
+      ],
+      "sha256": "62e93448d24cc32b18784165f3a6a406d8f9340ae26b607460380989866e78b9",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2442,
+      "desc": "Realign a listing whose order has gone arbitrary — a list, table, catalog, sections, an enum — into a logical sequence under one stated principle. Move items only: nothing is reworded, added, or remo…",
+      "est_tokens": 610,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "reorder",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 34,
+      "path": "lib/reorder/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "5cf49e3c87584e3fd2e8e33d05bd8ef2eb67e938fb06ce97e6770bab96d19810",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2989,
+      "desc": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
+      "est_tokens": 747,
+      "files": [
+        {
+          "path": "code-reviewer.md",
+          "sha256": "cc88d8fe911d817fb128f128998e9e3bd5da5104b6de07885bbf73b780f740c6"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "requesting-code-review",
+      "license": "MIT",
+      "license_source": "override:upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 102,
+      "path": "lib/requesting-code-review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "im",
+        "rl"
+      ],
+      "sha256": "4ed6dfa2cb436a0df8758758b6964f7ee03bc8fe2b5e3b53b451bf5b9263cdf3",
+      "tier": "C",
+      "withheld_files": []
+    },
+    {
+      "bytes": 1381,
+      "desc": "Requesting Review",
+      "est_tokens": 345,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "requesting-review",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 25,
+      "path": "lib/requesting-review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "c3bbb742baaf105a191391f8f6ba5df65db45e81dd346e795da6939c8e65052a",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 1191,
+      "desc": "Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading l…",
+      "est_tokens": 297,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "research",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 14,
+      "path": "lib/research/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "538e27d4577469e7684f140f85979964c74851b0c31059a90628fde2c069d944",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4369,
+      "desc": "Conduct a retrospective on a coding session.",
+      "est_tokens": 1092,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "retro",
+      "license": "MIT",
+      "license_source": "override:upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 44,
+      "path": "lib/retro/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops",
+        "pl"
+      ],
+      "sha256": "e852b653078b8e29046962589c38b65f63055ba2322588b2080b66ae01be4d12",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 8013,
+      "desc": "Reverse Engineering",
+      "est_tokens": 2003,
+      "files": [],
+      "flags": [
+        "no_frontmatter",
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "reverse_engineering",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 74,
+      "path": "lib/reverse_engineering/SKILL.md",
+      "phases": [
+        "spec"
+      ],
+      "roles": [
+        "sec"
+      ],
+      "sha256": "a11371a69941aa1fad931ea998fb9f72e3c967ea055c4010d38f5a5309d2767d",
+      "tier": "R",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4402,
+      "desc": "Validate automated review comments red-first before any fix — check each claim first-hand against the code and reproduce it with execution; validated findings get fixes, non-reproducing findings get …",
+      "est_tokens": 1100,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "review-comment-validation",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 33,
+      "path": "lib/review-comment-validation/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "im",
+        "rv"
+      ],
+      "sha256": "c14d023780ba5ff1d466468739e95d9f38549454b3eb20456ff5e44a0a68d12f",
+      "tier": "C",
+      "withheld_files": []
+    },
+    {
+      "bytes": 10468,
+      "desc": "Roundtable Review",
+      "est_tokens": 2617,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "roundtable_review",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 97,
+      "path": "lib/roundtable_review/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "cacef283c440cfc3ab45c05478a5e1d4879fe786fb93d6ab68dbee615c0ea1b9",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 6079,
+      "desc": "The standing pre-PR gate for Rust repos: before opening or pushing to a PR, run cargo fmt, clippy, deny, audit, and a Windows-target check via ~/workspace/bin/rust-pre-pr-gate.sh, installed as the pr…",
+      "est_tokens": 1519,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "rust-pre-pr-gate",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 67,
+      "path": "lib/rust-pre-pr-gate/SKILL.md",
+      "phases": [
+        "build",
+        "integrate"
+      ],
+      "roles": [
+        "im",
+        "rl"
+      ],
+      "sha256": "72cf5337575bb79ad960d2c0c2d553d092a87167ace04629a5543e9ea5495327",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 11360,
+      "desc": "Use when preparing an agent-built repo or branch for public viewing — after agentic implementation work, before opening a PR or publishing. Triggers: docs or comments containing agent headers, absolu…",
+      "est_tokens": 2840,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "a789890e6629456a09de62c1227a68cc3a161ee5f9b3a94593e964eab66e892d"
+        }
+      ],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "scrubbing-public-tree",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 114,
+      "path": "lib/scrubbing-public-tree/SKILL.md",
+      "phases": [
+        "release"
+      ],
+      "roles": [
+        "rl",
+        "sec"
+      ],
+      "sha256": "6457ae76402843efbb4ab88fa86181c0baa2d93d6aa4addf32296949c8e5033d",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3116,
+      "desc": "Self-Testing Gym",
+      "est_tokens": 779,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "self_test_gym",
+      "license": "MIT",
+      "license_source": "override:source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 45,
+      "path": "lib/self_test_gym/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "aef15a498650f5de03ad108d5f5ff13d3e7b7e4fa32047a51d2731b0aef838c0",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5800,
+      "desc": "Shape Assumption Audit",
+      "est_tokens": 1450,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "shape_assumption_audit",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 73,
+      "path": "lib/shape_assumption_audit/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "461b41acfe62f821570a5dea1beb2c2c8c54bcd24e5e344db26d1da296091f7f",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3293,
+      "desc": "Cold-read the artifact you're focused on from a fresh, zero-context sub-session to confirm it stands on its own — a shower-thought reset for accumulated session bias. Use when a long session has worn…",
+      "est_tokens": 823,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "shower",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 37,
+      "path": "lib/shower/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "8e81a802dcd3a74390b0bf9703d8e1da9f31c46d06a779abbe47635022792dc1",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3068,
+      "desc": "After you create or change an artifact or skill, taste-test it with our own skills instead of trusting your in-session judgment — recursive self-improvement, made automatic. Use right after writing o…",
+      "est_tokens": 767,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "sip",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 36,
+      "path": "lib/sip/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "e92f71a7519789257069d4db36da892c997b2b2a64f015c030322469dc2c0e9e",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4600,
+      "desc": "Screen a Third-Party Skill Through the Security Gate",
+      "est_tokens": 1150,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "skill_ingestion_gate",
+      "license": "MIT",
+      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "lines": 63,
+      "path": "lib/skill_ingestion_gate/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "sec"
+      ],
+      "sha256": "e5f7effd6010befd53596c2b2eb446725186702ce2d54c0cc4ad9d8fd0b5c4f8",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5396,
+      "desc": "Audit and consolidate a fact that's scattered across places into one canonical source, after approval, and replace the rest with references. Use when asked to find duplication, check consistency, loc…",
+      "est_tokens": 1349,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "ssotize",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 52,
+      "path": "lib/ssotize/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "65a5097919bf5fd787b50217c33e84237a77d33bca641f57acfc2fd9dabc35ce",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9492,
+      "desc": "Rebuild a reviewed PR branch onto a moved base carrying exactly the reviewed residual: capture the three-dot diff first, rebuild as a single commit on the new base, prove the new diff equivalent to t…",
+      "est_tokens": 2373,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "stacked-pr-restack",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 87,
+      "path": "lib/stacked-pr-restack/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "603c1fe4757560adbb292e8299551fced08b5329cc0b107e44f6b92be71ba189",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 5924,
+      "desc": "Recover a multi-phase coordinator-driven programme (panel, cycle, evaluation) whose coordinator has stalled, without re-running completed work and without trusting status claims: inventory the progra…",
+      "est_tokens": 1481,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "stalled-lane-resume",
+      "license": "MIT",
+      "license_source": "override:owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12",
+      "lines": 83,
+      "path": "lib/stalled-lane-resume/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "e16fc895186c7ede12a1f706e7b8cbb2e403c8d97afaca39d0e3b2231ae55b21",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 10835,
+      "desc": "Refresh a stored integrity manifest only by that system's documented procedure, prove the regeneration moved exactly the expected entries, and verify both integrity legs locally before anything is co…",
+      "est_tokens": 2708,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "stored-manifest-refresh",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 89,
+      "path": "lib/stored-manifest-refresh/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "rl",
+        "sec"
+      ],
+      "sha256": "d20a6d52f1bcfc142d1c3c7e0b36b2ec9d1e4c87380b9bff4467433dd1aecaae",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 34822,
+      "desc": "Use when executing implementation plans with independent tasks in the current session",
+      "est_tokens": 8705,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "a52a6604510756e2e2b25ad7e21f4acb3523198b5462dc49892b2dd6fc0343b7"
+        },
+        {
+          "path": "implementer-prompt.md",
+          "sha256": "8a77cb1334c70b56eba03f96ff1a513c092371d904ff0dd5482e9c25b12e648d"
+        },
+        {
+          "path": "re-review-prompt.md",
+          "sha256": "b892bd04c2b708dbf4085b14298d6078b866a2773aa01454134057ebd588d14b"
+        },
+        {
+          "path": "task-reviewer-prompt.md",
+          "sha256": "38f772c35e0ccef88f935fa31efb0df208aff15d8fe41e214d189f8733fdf6eb"
+        }
+      ],
+      "flags": [
+        "scripts_withheld"
+      ],
+      "heavy": true,
+      "id": "subagent-driven-development",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 575,
+      "path": "lib/subagent-driven-development/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im",
+        "pl"
+      ],
+      "sha256": "10c24ec1d74f7563b8a29c2b4860d6219ab32071d0e9e1a57c83492b60cd868c",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "scripts/review-package",
+          "reason": "other"
+        },
+        {
+          "path": "scripts/sdd-workspace",
+          "reason": "other"
+        },
+        {
+          "path": "scripts/task-brief",
+          "reason": "other"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3278,
+      "desc": "Close a PR that another PR has superseded, without losing its record: post a signed comment preserving the verification chain — what was reviewed, at which head, what landed instead and where, and wh…",
+      "est_tokens": 819,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "superseded-pr-closure",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 54,
+      "path": "lib/superseded-pr-closure/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "217ab3f8fc08194fd8cf7b5643106105929f1f09603e0d13201bbbc5e5ab70eb",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 13137,
+      "desc": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+      "est_tokens": 3284,
+      "files": [
+        {
+          "path": "CREATION-LOG.md",
+          "sha256": "181c593ba0b21405772e767665c08a29c61555926daabd076006519b659b84d3"
+        },
+        {
+          "path": "condition-based-waiting.md",
+          "sha256": "76ee3749e5aed8a47e0139d7f6033b3276f495544e022e226e03060d614e8d26"
+        },
+        {
+          "path": "defense-in-depth.md",
+          "sha256": "6f9b55188bde3bfd0cc4652f1e80ea3a76c16feb7af41acb8e63f75712288db1"
+        },
+        {
+          "path": "root-cause-tracing.md",
+          "sha256": "543a2eb1a86d5b284d093ce2ccac62088da1c3df9abd42ce2de4f84a663242d8"
+        },
+        {
+          "path": "test-academic.md",
+          "sha256": "fe2ba480d78ac0d686dc025f41c2a32a43d642bf533f91b0c6053a04d35d6486"
+        },
+        {
+          "path": "test-pressure-1.md",
+          "sha256": "bfeef1bf2c8a348ab2a7f634c6769f564cb0762cc3d1327c757c573ac2acc500"
+        },
+        {
+          "path": "test-pressure-2.md",
+          "sha256": "406b1898191119306c885bbde36c595aa27e87ea4940635f622598068567df15"
+        },
+        {
+          "path": "test-pressure-3.md",
+          "sha256": "09ce570d57beef4948466a6ecff0d7be7bd458c2f84e3c015bfc073e8f846029"
+        }
+      ],
+      "flags": [
+        "scripts_withheld"
+      ],
+      "heavy": false,
+      "id": "systematic-debugging",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 312,
+      "path": "lib/systematic-debugging/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "4cbd64686d2d5bb5a5bbbb73f4697fec90c5d1a242a838d489af576e34cb9026",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "condition-based-waiting-example.ts",
+          "reason": "script"
+        },
+        {
+          "path": "find-polluter.sh",
+          "reason": "script"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 2391,
+      "desc": "Teach",
+      "est_tokens": 597,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "teach",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 38,
+      "path": "lib/teach/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "a2adfcaf208c7c118ef3b68749bc4611bc5d319198ad250ecb6920986ef46358",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 9618,
+      "desc": "Use when implementing any feature or bugfix, before writing implementation code",
+      "est_tokens": 2404,
+      "files": [
+        {
+          "path": "writing-good-tests.md",
+          "sha256": "5f1ef29b8ab4e384eb0968d78fb711398cf256eca6ef3247f32cbacfdd33317d"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "test-driven-development",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 344,
+      "path": "lib/test-driven-development/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "3d8e4993293539f2a16a554a4f3a9d00a3f7186793642fdfd362ce23a4a27387",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 1729,
+      "desc": "To Questionnaire",
+      "est_tokens": 432,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "to-questionnaire",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 21,
+      "path": "lib/to-questionnaire/SKILL.md",
+      "phases": [
+        "intake"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "d2166a714c8f49d78e7a43f54ff2b9e6df6028f8baa1b761c2a439bcfd2f4aab",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 13292,
+      "desc": "Census a codebase for coupling problems — hidden links, needless links, surplus, special cases — and produce a decision log of redesign fixes grouped into clusters that the feature-PR pipeline execut…",
+      "est_tokens": 3323,
+      "files": [
+        {
+          "path": "FORK.md",
+          "sha256": "e832a81949b1880209b98c419cc569a3dec041b1b641d72895a56faf7d0db336"
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "cbe11503c54a6eeecf65772e66fbbca7a37750bff9812c742b11dca47ceb539c"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "untangle-codebase",
+      "license": "MIT",
+      "license_source": "override:per-skill LICENSE file is MIT (read by controller); owner confirmed 2026-12-12",
+      "lines": 198,
+      "path": "lib/untangle-codebase/SKILL.md",
+      "phases": [
+        "review"
+      ],
+      "roles": [
+        "rv"
+      ],
+      "sha256": "32bdaddf94f28c01dcf5011eaeac842e04742e3ef1a4946474f2b94924698965",
+      "tier": "S",
+      "withheld_files": []
+    },
+    {
+      "bytes": 10740,
+      "desc": "File a defect issue in an upstream or fork repository only after the defect has been reproduced with controls, the correct target repo identified, and duplicates ruled out. Use when a verified bug be…",
+      "est_tokens": 2685,
+      "files": [],
+      "flags": [
+        "owner_gated"
+      ],
+      "heavy": false,
+      "id": "upstream-issue-filing",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 223,
+      "path": "lib/upstream-issue-filing/SKILL.md",
+      "phases": [
+        "integrate"
+      ],
+      "roles": [
+        "rl"
+      ],
+      "sha256": "21bc277608340250f1047b8694c3754ecd5722871d446675063f95b92cc9699b",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 6828,
+      "desc": "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspace exists via native tools or git worktree fallback",
+      "est_tokens": 1707,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "using-git-worktrees",
+      "license": "MIT",
+      "license_source": "override:upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 170,
+      "path": "lib/using-git-worktrees/SKILL.md",
+      "phases": [
+        "build"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "1310faf946eec24cf1140574d8a7d42e6473383a9d1e8aab455771f4c671dc80",
+      "tier": "M",
+      "withheld_files": []
+    },
+    {
+      "bytes": 5222,
+      "desc": "Disposition CodeQL alerts that originate in vendored snapshots of other repos: pin the attributed set from check annotations, classify each alert by origin repo, verify it first-hand, file confirmed …",
+      "est_tokens": 1305,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "vendored-codeql-disposition",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 71,
+      "path": "lib/vendored-codeql-disposition/SKILL.md",
+      "phases": [
+        "supply"
+      ],
+      "roles": [
+        "sec"
+      ],
+      "sha256": "a28cb5dc7e8abe0f796a5e8594480dfc96e3e4888f0d5111fa4af68a47fd7549",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 3691,
+      "desc": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidenc…",
+      "est_tokens": 922,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "verification-before-completion",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 127,
+      "path": "lib/verification-before-completion/SKILL.md",
+      "phases": [
+        "build",
+        "integrate",
+        "release"
+      ],
+      "roles": [
+        "im",
+        "pl",
+        "rl",
+        "rv",
+        "sec"
+      ],
+      "sha256": "0fd08a88810cb7daec721610a16d9c90cfed91b40754965b617a4cbc6b0145a3",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 6634,
+      "desc": "Template for periodic watch loops that monitor an external surface (open PRs, fork divergence, live-vs-repo script drift) and report only on change: a seen-state watermark file, a silent first-run ba…",
+      "est_tokens": 1658,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "watch-loop-template",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 87,
+      "path": "lib/watch-loop-template/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "9ff245916f4627b710e4d9f4b7697683695ac6159da18f08882fb4a307df1d22",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 4123,
+      "desc": "Generate an interactive bash wizard that walks a human through steps only they can perform. Use when provisioning infrastructure, setting up credentials or CI secrets, walking an unfamiliar third-par…",
+      "est_tokens": 1030,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "wizard",
+      "license": "MIT",
+      "license_source": "override:upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12",
+      "lines": 44,
+      "path": "lib/wizard/SKILL.md",
+      "phases": [
+        "ops"
+      ],
+      "roles": [
+        "ops"
+      ],
+      "sha256": "bdf31d48211ea559878f95a4f344aeabf8d85897488ba564382bab0b000daac1",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        },
+        {
+          "path": "template.sh",
+          "reason": "script"
+        }
+      ]
+    },
+    {
+      "bytes": 2127,
+      "desc": "Writing Articles",
+      "est_tokens": 531,
+      "files": [],
+      "flags": [
+        "no_frontmatter"
+      ],
+      "heavy": false,
+      "id": "writing-articles",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 29,
+      "path": "lib/writing-articles/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im"
+      ],
+      "sha256": "b2c4925d8c353dabecb380a82ad678809e54a59ae1db45cb99f5eb1cb1459a1f",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 10886,
+      "desc": "Writing documents for agents. Use when creating or editing skills, or modifying AGENTS.md or CLAUDE.md.",
+      "est_tokens": 2721,
+      "files": [
+        {
+          "path": "SKILL-MECHANICS.md",
+          "sha256": "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059"
+        }
+      ],
+      "flags": [],
+      "heavy": false,
+      "id": "writing-for-agents",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 81,
+      "path": "lib/writing-for-agents/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "im",
+        "pl"
+      ],
+      "sha256": "551adca942227b44192edba88acd4e8db911f0121ce58ad16944ccf6a896a74a",
+      "tier": "M",
+      "withheld_files": [
+        {
+          "path": "agents/openai.yaml",
+          "reason": "data"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 10339,
+      "desc": "Use when you have a spec or requirements for a multi-step task, before touching code",
+      "est_tokens": 2584,
+      "files": [],
+      "flags": [],
+      "heavy": false,
+      "id": "writing-plans",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 208,
+      "path": "lib/writing-plans/SKILL.md",
+      "phases": [
+        "plan"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "f69ebbbdc6d1b6e2351c65ded57b9300702ccab87e5693583fc3d650ca3bb480",
+      "tier": "C",
+      "withheld_files": [
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    },
+    {
+      "bytes": 26712,
+      "desc": "Use when creating new skills, editing existing skills, or verifying skills work before deployment",
+      "est_tokens": 6678,
+      "files": [
+        {
+          "path": "anthropic-best-practices.md",
+          "sha256": "5407ace0a08db7f3c9b154ea7e6f647b8023fdecc4c653c932a35bdf1bf23b18"
+        },
+        {
+          "path": "examples/CLAUDE_MD_TESTING.md",
+          "sha256": "2c5a7e979db13f7d5477d1211541fc68c11fe44594f14541048d68ea59a3e144"
+        },
+        {
+          "path": "persuasion-principles.md",
+          "sha256": "6e7b959646a30f9c36121c9d0edf7819f2d7569b4a4da8fedcb98e5284b8caf5"
+        },
+        {
+          "path": "testing-skills-with-subagents.md",
+          "sha256": "52f2d302ca6a062cc90df93165ecf7a4451393f420b12799a61ce55d02283f1a"
+        }
+      ],
+      "flags": [
+        "scripts_withheld"
+      ],
+      "heavy": true,
+      "id": "writing-skills",
+      "license": "MIT",
+      "license_source": "readme",
+      "lines": 732,
+      "path": "lib/writing-skills/SKILL.md",
+      "phases": [
+        "writing"
+      ],
+      "roles": [
+        "pl"
+      ],
+      "sha256": "f0fc28a11d47275ac66529f09a8f9d0fd435aea95240b87e99d758e7315ceb97",
+      "tier": "S",
+      "withheld_files": [
+        {
+          "path": "graphviz-conventions.dot",
+          "reason": "other"
+        },
+        {
+          "path": "render-graphs.js",
+          "reason": "script"
+        },
+        {
+          "path": "skill.yaml",
+          "reason": "data"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "branch": "develop",
+    "commit": "d7ee79f2b696fb1880ecf71e8887e7c3479734ff",
+    "repo": "pratik-saptarshi/autonomous-engineering-platform"
+  },
+  "totals": {
+    "est_tokens": 302405,
+    "skills": 140,
+    "vendored_files": 242,
+    "withheld_files": 301
+  },
+  "withheld": [
+    {
+      "flags": [
+        "copyleft"
+      ],
+      "id": "agent_operations"
+    },
+    {
+      "flags": [
+        "python"
+      ],
+      "id": "ste80-humanizer"
+    }
+  ]
+}

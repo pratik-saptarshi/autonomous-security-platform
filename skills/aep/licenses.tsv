@@ -1,0 +1,42 @@
+# id	license	basis
+# Hand-authored licence overrides for skills with no row in the source README table and no frontmatter licence.
+# Only MIT and Apache-2.0 are allowed. Every row records its basis; 'unverified upstream' rows rest on the owner's confirmation alone.
+# Owner confirmation recorded in session 2026-12-12 ("Confirm the licences and unlock the withheld skills").
+adopting-external-skills	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+adoption-evaluation	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
+api-only-flag-fallback-route	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+authorization-currency-check	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
+auto-merge-tripwire	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
+consumer-sweep-proof-boundary	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+craft-anything-protocol	MIT	fork of storytold/craft-anything MIT OR Apache-2.0 (LICENSE-MIT read at 46ed827); owner confirmed 2026-12-12
+diagnosing-superpowers	MIT	upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12
+direct_drive_execution	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+disk-triage	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
+domain-modeling	MIT	upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12
+excalibur-quest	MIT	source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12
+filing-upstream-prs	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+filing-validated-issues	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+finishing-a-development-branch	MIT	upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12
+grill-me	MIT	upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12
+grill-with-docs	MIT	upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12
+handoff	MIT	upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12
+merging-gated-prs	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+neurogenesis	MIT	per-skill LICENSE file is MIT (read by controller); owner confirmed 2026-12-12
+neurogenesis_teams	MIT	source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12
+opencode-runner	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+overseer	MIT	upstream author wan-huiyan; upstream repo not reachable, likely successor wan-huiyan/agent-review-panel is MIT (mapping inferred); local fork via owner repo; owner confirmed 2026-12-12
+plan-review-integrator	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+planning-wringer	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+preregistered-pilot	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
+product-roadmapping	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+readme-forge	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+receiving-code-review	MIT	upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12
+requesting-code-review	MIT	upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12
+retro	MIT	upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12
+self_test_gym	MIT	source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12
+shape_assumption_audit	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+skill_ingestion_gate	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+stalled-lane-resume	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
+untangle-codebase	MIT	per-skill LICENSE file is MIT (read by controller); owner confirmed 2026-12-12
+using-git-worktrees	MIT	upstream obra/superpowers MIT (LICENSE read at 522986d, skill present upstream); owner confirmed 2026-12-12
+wizard	MIT	upstream mattpocock/skills MIT (LICENSE read at 26fa27a, skill present upstream); owner confirmed 2026-12-12

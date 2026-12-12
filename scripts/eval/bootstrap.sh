@@ -66,6 +66,7 @@ check_in "$A" "byte-exact golden is checked out without EOL translation (.gitatt
 check_in "$A" "self-test passes in a clone with core.autocrlf=true" "git clone -q -c core.autocrlf=true --no-hardlinks \"$A\" \"$TMP/crlf\" && cd \"$TMP/crlf\" && go test -count=1 ./internal/goldentest -run TestSelf"
 
 check_in "$A" "root go.mod declares no require" 'test -f go.mod && ! grep -q "^[[:space:]]*require" go.mod'
+check_in "$A" "skillindex build/verify tool (go vet + go test ./internal/skillindex)" 'go vet ./internal/skillindex ./cmd/skillindex && go test -count=1 ./internal/skillindex'
 
 echo "-- zero third-party deps, no Python"
 check_in "$A" "go.mod files declare no require" '
