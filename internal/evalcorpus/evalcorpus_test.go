@@ -230,3 +230,88 @@ func TestSymlinkInCorpusFails(t *testing.T) {
 	}
 	expectProblem(t, Check(root, m), "not a regular file")
 }
+
+// ---- fix loop round 1: excluded-dir bypass and cheap minors ----
+
+func TestExcludedDirsCannotShadowCorpusDirs(t *testing.T) {
+	for _, d := range append([]string{"normalized", "manifest.json", "README.md"}, Formats...) {
+		doc := `{"schema_version":1,"excluded_dirs":[{"dir":"` + d + `","reason":"x"}],"fixtures":[]}`
+		if _, err := Parse([]byte(doc)); err == nil {
+			t.Errorf("excluded dir %q accepted, want rejection", d)
+		}
+	}
+}
+
+func TestExcludedDirBypassDoesNotHideTampering(t *testing.T) {
+	root := copyCorpus(t)
+	b, err := os.ReadFile(filepath.Join(root, ManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := strings.Replace(string(b), `"excluded_dirs": [`, `"excluded_dirs": [{"dir":"sarif","reason":"x"},`, 1)
+	if _, err := Parse([]byte(doc)); err == nil {
+		t.Fatal("manifest excluding a format dir was accepted")
+	}
+}
+
+func TestExcludedDirCannotContainListedFixtureOrCollide(t *testing.T) {
+	h := strings.Repeat("0", 64)
+	doc := `{"schema_version":1,"excluded_dirs":[{"dir":"SARIF","reason":"x"}],"fixtures":[]}`
+	if _, err := Parse([]byte(doc)); err == nil {
+		t.Error("case-variant of a format dir accepted as excluded")
+	}
+	_ = h
+}
+
+func TestCaseInsensitiveCollisionsRejected(t *testing.T) {
+	h := strings.Repeat("0", 64)
+	e := func(id, p string) string {
+		return `{"id":"` + id + `","format":"sarif","path":"` + p + `","sha256":"` + h + `","expected":{"outcome":"reject"},"provenance":"x"}`
+	}
+	cases := map[string]string{
+		"id case":   `{"schema_version":1,"fixtures":[` + e("A", "sarif/a") + `,` + e("a", "sarif/b") + `]}`,
+		"path case": `{"schema_version":1,"fixtures":[` + e("a", "sarif/X.json") + `,` + e("b", "sarif/x.json") + `]}`,
+		"blank id":  `{"schema_version":1,"fixtures":[` + e("   ", "sarif/a") + `]}`,
+		"padded id": `{"schema_version":1,"fixtures":[` + e(" a", "sarif/a") + `]}`,
+	}
+	for n, doc := range cases {
+		if _, err := Parse([]byte(doc)); err == nil {
+			t.Errorf("%s: accepted, want rejection", n)
+		}
+	}
+}
+
+func TestSymlinkManifestRejected(t *testing.T) {
+	root := copyCorpus(t)
+	real := filepath.Join(root, "real-manifest.json")
+	if err := os.Rename(filepath.Join(root, ManifestFile), real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real-manifest.json", filepath.Join(root, ManifestFile)); err != nil {
+		t.Skip("symlinks unsupported")
+	}
+	if _, err := Load(filepath.Join(root, ManifestFile)); err == nil {
+		t.Fatal("symlinked manifest accepted")
+	}
+}
+
+func TestDuplicateJSONKeysRejected(t *testing.T) {
+	h := strings.Repeat("0", 64)
+	docs := []string{
+		`{"schema_version":1,"schema_version":1,"fixtures":[]}`,
+		`{"schema_version":1,"fixtures":[{"id":"a","id":"b","format":"sarif","path":"sarif/a","sha256":"` + h + `","expected":{"outcome":"reject"},"provenance":"x"}]}`,
+		`{"schema_version":1,"fixtures":[{"id":"a","format":"sarif","path":"sarif/a","sha256":"` + h + `","expected":{"outcome":"accept","outcome":"reject"},"provenance":"x"}]}`,
+	}
+	for _, d := range docs {
+		if _, err := Parse([]byte(d)); err == nil {
+			t.Errorf("duplicate key accepted: %s", d)
+		}
+	}
+}
+
+func TestParseSizeCap(t *testing.T) {
+	big := `{"schema_version":1,"fixtures":[],"x":"` + strings.Repeat("a", 1<<20) + `"}`
+	if _, err := Parse([]byte(big)); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("want 'too large' error, got %v", err)
+	}
+}

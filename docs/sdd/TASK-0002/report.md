@@ -50,3 +50,40 @@ Eval registry (TASK-0008) does not exist yet: `eval/corpus/manifest-integrity` i
 - The Rust-side reader agreement (TASK-0004) is only documented, not tested.
 - Seed `.rego` files are not validated by OPA (not available); "malformed" is by inspection.
 - Toolchain pinning left to TASK-0007.
+
+## Fix loop round 1 (run 3): RED record
+Finding (Important): `excluded_dirs` could name a corpus dir (e.g. `sarif`), silently disabling integrity checking of it. Minors (a) case-insensitive id/path collisions, blank/padded ids, (b) symlinked manifest, (c) duplicate JSON keys, (d) Parse size cap.
+New tests added to `internal/evalcorpus/evalcorpus_test.go`; no implementation changed. Command: `go test -count=1 ./internal/evalcorpus`, exit 1. Failing output (all for the stated reasons: validation absent):
+```
+--- FAIL: TestExcludedDirsCannotShadowCorpusDirs (0.00s)
+    evalcorpus_test.go:240: excluded dir "normalized" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "manifest.json" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "README.md" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "sarif" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "cyclonedx" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "vex" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "in-toto" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "snapshots" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "policies" accepted, want rejection
+    evalcorpus_test.go:240: excluded dir "receipts" accepted, want rejection
+--- FAIL: TestExcludedDirBypassDoesNotHideTampering (0.00s)
+    evalcorpus_test.go:253: manifest excluding a format dir was accepted
+--- FAIL: TestExcludedDirCannotContainListedFixtureOrCollide (0.00s)
+    evalcorpus_test.go:261: case-variant of a format dir accepted as excluded
+--- FAIL: TestCaseInsensitiveCollisionsRejected (0.00s)
+    evalcorpus_test.go:279: id case: accepted, want rejection
+    evalcorpus_test.go:279: path case: accepted, want rejection
+    evalcorpus_test.go:279: blank id: accepted, want rejection
+    evalcorpus_test.go:279: padded id: accepted, want rejection
+--- FAIL: TestSymlinkManifestRejected (0.00s)
+    evalcorpus_test.go:294: symlinked manifest accepted
+--- FAIL: TestDuplicateJSONKeysRejected (0.00s)
+    evalcorpus_test.go:307: duplicate key accepted: {"schema_version":1,"schema_version":1,"fixtures":[]}
+    evalcorpus_test.go:307: duplicate key accepted: {"schema_version":1,"fixtures":[{"id":"a","id":"b","format":"sarif","path":"sarif/a","sha256":"00000000000000000000000000000000000000000000000000000
+    evalcorpus_test.go:307: duplicate key accepted: {"schema_version":1,"fixtures":[{"id":"a","format":"sarif","path":"sarif/a","sha256":"00000000000000000000000000000000000000000000000000000000000000
+--- FAIL: TestParseSizeCap (0.01s)
+    evalcorpus_test.go:315: want 'too large' error, got manifest: json: unknown field "x"
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/evalcorpus	0.046s
+```
+Note: TestParseSizeCap fails with a different error ("unknown field") than the asserted "too large" because no cap exists; it asserts the cap message.
