@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func okEnv() func(string) string { return envOf("ASP_GOLDEN_UPDATE", "1") }
+func okEnv() func(string) (string, bool) { return envOf("ASP_GOLDEN_UPDATE", "1") }
 
 // chdirTemp moves into a fresh temp dir (golden paths are cwd-relative) and
 // returns its path.
@@ -62,7 +62,7 @@ func TestSelfFix1ArrayLength(t *testing.T) {
 func TestSelfFix1ArrayLengthThroughCompare(t *testing.T) {
 	chdirTemp(t)
 	write(t, "g.golden.json", "{\n  \"a\": [\n    1,\n    2\n  ]\n}\n")
-	f := run(func(x T) { compare(x, "g.golden.json", []byte(`{"a":[1,2,3]}`), false, false, os.Getenv) })
+	f := run(func(x T) { compare(x, "g.golden.json", []byte(`{"a":[1,2,3]}`), false, false, os.LookupEnv) })
 	if !f.failed {
 		t.Fatal("array length mismatch must fail the test")
 	}
@@ -163,15 +163,15 @@ func TestSelfFix1PathConfinement(t *testing.T) {
 	}
 	// reads fail closed too, even when the symlink target would match
 	for _, p := range []string{"testdata/inlink.golden", "testdata/link.golden", "testdata/dirlink/target", filepath.Join(outside, "target"), "../outside/target"} {
-		if f := run(func(x T) { compare(x, p, []byte(`{"a":1}`), false, false, os.Getenv) }); !f.failed {
+		if f := run(func(x T) { compare(x, p, []byte(`{"a":1}`), false, false, os.LookupEnv) }); !f.failed {
 			t.Errorf("read of %s must fail closed", p)
 		}
-		if f := run(func(x T) { compare(x, p, []byte("OUTSIDE"), true, false, os.Getenv) }); !f.failed {
+		if f := run(func(x T) { compare(x, p, []byte("OUTSIDE"), true, false, os.LookupEnv) }); !f.failed {
 			t.Errorf("byte-exact read of %s must fail closed", p)
 		}
 	}
 	// a plain in-tree golden still works
-	if f := run(func(x T) { compare(x, "testdata/inside.golden", []byte(`{"a":1}`), false, false, os.Getenv) }); f.failed {
+	if f := run(func(x T) { compare(x, "testdata/inside.golden", []byte(`{"a":1}`), false, false, os.LookupEnv) }); f.failed {
 		t.Fatalf("plain golden rejected: %s", f.out())
 	}
 }
@@ -222,15 +222,15 @@ func TestSelfFix1InvalidUnicodeFailsClosed(t *testing.T) {
 	// compare path
 	chdirTemp(t)
 	write(t, "g.json", `{"v":"x"}`)
-	if f := run(func(x T) { compare(x, "g.json", []byte("{\"v\":\"\xff\"}"), false, false, os.Getenv) }); !f.failed {
+	if f := run(func(x T) { compare(x, "g.json", []byte("{\"v\":\"\xff\"}"), false, false, os.LookupEnv) }); !f.failed {
 		t.Fatal("invalid UTF-8 output must fail in canonical mode")
 	}
 	// byte-exact is unaffected
 	write(t, "b.golden", "\xff\xfe raw")
-	if f := run(func(x T) { compare(x, "b.golden", []byte("\xff\xfe raw"), true, false, os.Getenv) }); f.failed {
+	if f := run(func(x T) { compare(x, "b.golden", []byte("\xff\xfe raw"), true, false, os.LookupEnv) }); f.failed {
 		t.Fatalf("byte-exact must accept identical invalid-UTF-8 bytes: %s", f.out())
 	}
-	if f := run(func(x T) { compare(x, "b.golden", []byte("\xff\xff raw"), true, false, os.Getenv) }); !f.failed {
+	if f := run(func(x T) { compare(x, "b.golden", []byte("\xff\xff raw"), true, false, os.LookupEnv) }); !f.failed {
 		t.Fatal("byte-exact must fail on differing invalid bytes")
 	}
 }
@@ -284,10 +284,20 @@ func TestSelfFix1NestingBound(t *testing.T) {
 
 // --- 6. empty CI -----------------------------------------------------------
 
-func TestSelfFix1EmptyCIIsNotCI(t *testing.T) {
-	got, err := CheckUpdate(true, envOf("CI", "", "GITHUB_ACTIONS", "", "ASP_GOLDEN_UPDATE", "1"))
-	if err != nil || !got {
-		t.Fatalf("CI=\"\" (empty) is treated as not-CI by design: got=%v err=%v", got, err)
+// Fix round 3 (F8) reverses the round-1 decision that an empty CI is not CI:
+// the documented rule is "set to any value", so presence is what counts.
+func TestSelfFix1EmptyCIIsStillCI(t *testing.T) {
+	for _, kv := range [][]string{
+		{"CI", "", "ASP_GOLDEN_UPDATE", "1"},
+		{"GITHUB_ACTIONS", "", "ASP_GOLDEN_UPDATE", "1"},
+		{"CI", "", "GITHUB_ACTIONS", "", "ASP_GOLDEN_UPDATE", "1"},
+	} {
+		if got, err := CheckUpdate(true, envOf(kv...)); err == nil || got {
+			t.Fatalf("%q: set-but-empty must refuse: got=%v err=%v", kv, got, err)
+		}
+	}
+	if got, err := CheckUpdate(true, envOf("ASP_GOLDEN_UPDATE", "1")); err != nil || !got {
+		t.Fatalf("both absent must allow update: got=%v err=%v", got, err)
 	}
 }
 

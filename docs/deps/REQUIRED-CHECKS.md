@@ -1,0 +1,69 @@
+# Required CI checks for `develop` (TASK-0006)
+
+Status: **owner action pending.** Marking a status check as required is a repository
+setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
+it. Until the owner does, nothing here blocks a merge; the jobs only report.
+
+## The one context to mark required: `ci-required`
+
+Mark exactly one status check as required on `develop`: **`ci-required`**
+(job id in `.github/workflows/ci.yml`, workflow `ci`). It is the standard way to make
+"each CI job a required check" hold without listing every job in the repository settings,
+and it keeps the list in version control.
+
+How it works:
+
+- It runs on `pull_request` only, and with `always()`, so it still runs when a needed job failed.
+- `needs:` lists every other job. It builds `bootgate` and runs `bootgate needs`, which reads
+  `toJSON(needs)` from the `NEEDS` environment variable (never interpolated into the script body).
+- Every job in `-required` must have result `success`. `skipped`, `cancelled`, `failure`,
+  an empty result and a missing result all block. A job in `needs` that is in neither list also blocks.
+- `policy-delta` is `-reported`: it must be `success` (it fails if `policy/` appears) but it is
+  printed as `SKIP: policy-delta: reported only ...`, never `PASS`. The list is explicit in the workflow and
+  covered by `internal/ciworkflow`. When a real policy-delta check exists, move it to `-required`.
+
+If `ci-required` is not marked required, nothing changes; and a required status check that is
+skipped counts as passing on GitHub, which is why this job's `if:` is limited to PRs, where every needed job runs.
+
+## Caveat: the aggregate is only as strong as who can change it
+
+`ci-required` is computed by the same workflow file and the same gate binary that a pull request can edit. A PR can change
+`.github/workflows/ci.yml` and the gate binary source in `control-plane/cmd/bootgate` and still make `ci-required` green
+(for example by emptying the `-required` list or making `bootgate needs` always succeed). Making the aggregate meaningful needs,
+on `develop`: branch protection that requires `ci-required` and a pull request review, and CODEOWNERS covering `.github/` and
+`control-plane/cmd/bootgate` with code-owner review required. **No CODEOWNERS file exists, and none of these settings is applied.**
+Creating CODEOWNERS and enabling the protection are the owner's decisions; until then `ci-required` is a convenience report,
+not a control that holds against a PR that edits the gate itself.
+
+## Individual jobs (informational; not separately required)
+
+| Job | Family | Notes |
+|---|---|---|
+| `bootstrap-eval` | all-family clean-clone eval (TASK-0001) | see overlap below |
+| `go-checks` | Go: gofmt, vet, test over all workspaces | |
+| `rust-checks` | Rust: fmt, clippy, test over `rust/` | no Rust tests exist yet |
+| `security` | gitleaks tree and history, run through the scan gate | checksum-verified install |
+| `vendor-integrity` | `vendorpin verify -all` | also fails a PROVENANCE.md outside a registered tree |
+| `docs-lint` | relative links and anchors in README, AGENTS, docs | README.md and AGENTS.md must exist |
+| `shell-lint` | shellcheck (warning and above) on tracked `*.sh` | |
+| `skills-verify` | skill library index | |
+| `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
+| `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
+| `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
+
+## Known limits
+
+- **Overlap (SUB-0006.1 "only go-checks").** `bootstrap-eval` (TASK-0001) is a clean-clone, all-family eval. It runs
+  `go build/vet/test` (overlaps `go-checks`), `cargo build/test` (overlaps `rust-checks`),
+  `vendorpin verify -all` and the vendor eval (overlaps `vendor-integrity`), `doclint` (overlaps `docs-lint`), the
+  gate eval and the ci.yml shape test (new here), the skill-index tests and the commit-subject checks. A deliberate Go
+  vet failure therefore fails `go-checks` and `bootstrap-eval`, and a broken doc link fails `docs-lint` and `bootstrap-eval`.
+  Slimming `bootstrap-eval` to remove the overlap needs an owner ruling and is not done.
+- `security` installs gitleaks v8.28.0 and verifies the pinned sha256 of the archive before extracting it. The pinned
+  checksum came from the same release channel, so this gives integrity, not authenticity (same limitation as NeuroStrata
+  issue #750). The scan gate blocks on a non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
+- Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
+  `persist-credentials: false` are a later hardening decision.
+- The Rust toolchain is not pinned: a new clippy lint on a newer runner toolchain can fail `rust-checks` without a code change.
+- `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
+- `internal/ciworkflow` checks the text shape of `ci.yml` only. Nothing here has run on GitHub yet; the first pull request is the first real run.

@@ -6,10 +6,17 @@ Where this file and the full adopted architecture brief (v1.1) disagree, the bri
 
 ## 1. Project status — read first
 
-- **Design-stage, pilot-only.** The repo currently holds documentation only: `README.md`, `LICENSE`, `docs/ARCHITECTURE.md`, and plan documents under `docs/plans/`. There is **no code, no build, no tests, no CI** yet (R0 / M0 is in progress).
+- **Design-stage, pilot-only; R0 / M0 skeleton only.** Beyond the documentation (`README.md`, `LICENSE`, `docs/`, plan documents under `docs/plans/`), the repo holds build and verification scaffolding for R0. It implements **no platform functionality**: no scanner, kernel logic, policy evaluation, signing, receipts or `asp` CLI exists. What is present:
+  - Go: a root module (`go.mod`: `cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex` and their `internal/` packages, including the fixture-corpus integrity check `internal/evalcorpus`, the golden harness `internal/goldentest` and the `ci.yml` shape test `internal/ciworkflow`) and three workspace modules in `go.work` (`kernel`, `control-plane`, `gateway`). Of those, `kernel/cmd/kernel` and `gateway/doc.go` are empty stubs; `control-plane/cmd/bootgate` and `control-plane/cmd/ciguard` are the CI gate helpers.
+  - Rust: a separate workspace in `rust/` (`worker-runner`, `parsers`), empty stubs with zero tests.
+  - Evals: the eval registry `eval/index.json` (80 entries: 6 `passing`, 74 `planned`), the fixture corpus `testdata/` with its integrity manifest `testdata/manifest.json`, the golden harness, and the eval drivers `scripts/eval/*.sh`.
+  - Vendor pinning: `cmd/vendorpin` with the manifest registry in `.github/vendor/`; the one pinned tree is `skills/aep`.
+  - Skills: the vendored AEP library `skills/aep` and the master skill `.claude/skills/autonomous-secure-SDLC/` (build-lane tooling only).
+  - CI: `.github/workflows/ci.yml` defines 12 jobs (`bootstrap-eval`, `commit-subjects`, `promotion-guard`, `skills-verify`, `go-checks`, `rust-checks`, `security`, `vendor-integrity`, `docs-lint`, `shell-lint`, `policy-delta`, `ci-required`). **The workflow has not yet run on GitHub**; it has only been checked by local text-shape tests, and `policy-delta` is a SKIP stub. Marking `ci-required` a required check is an owner action not yet taken (`docs/deps/REQUIRED-CHECKS.md`).
+  - Nothing is built beyond the R0 skeleton, and nothing is production-ready. Toolchains (Go, Rust) are not pinned, and reproducible builds are verified on one machine only.
 - **Production deployment is not authorized.** Do not write docs or code that imply otherwise.
 - Never describe a planned feature as shipped. The README "Status & honesty" table is authoritative; if you change what is real, update it in the same PR.
-- Default branch: `develop`. Open plan PRs (#1 execution breakdown, #3 Amendment A1 + fixes) carry docs not yet on `develop`.
+- Default branch: `develop`. Plan PRs #1 (execution breakdown), #3 (Amendment A1 + fixes) and #8 (skills library, A3) are merged; their documents are on `develop` (see §6).
 
 ## 2. What this platform is
 
@@ -63,12 +70,14 @@ Three zones: untrusted repo code → isolated ephemeral workers (no keys/credent
 |---|---|---|
 | Execution plan v2 | `docs/plans/2026-12-08-execution-plan-v2.html` | Governing execution plan: 5 pillar gates, 7-context DDD model, TASK-0079–0097 |
 | User stories | `docs/plans/2026-12-08-user-stories.html` | 35 stories + 7 abuse stories with G/W/T acceptance criteria and eval-fixture tags |
-| Execution breakdown | PR #1 (`docs/plans-execution-breakdown`) | Task registry: 10 capabilities → 37 features → 76 functions → 78 tasks → 167 subtasks |
-| Amendment A1, v1.2, amendments record | PR #3 (`docs/plans-amendments-a1`) | NeuroStrata runtime memory (TASK-0098–0105), F1–F5/N1–N4 fixes |
+| Execution breakdown | `docs/plans/2026-12-08-execution-breakdown.html` (merged, PR #1) | Task registry: 10 capabilities → 37 features → 76 functions → 78 tasks → 167 subtasks |
+| Amendment A1 (runtime memory) | `docs/plans/2026-12-08-runtime-amendment.html` (merged, PR #3) | NeuroStrata runtime memory (TASK-0098–0105) |
+| Architecture v1.2, amendments record | `docs/plans/2026-12-08-architecture-v1.2.html`, `docs/plans/2026-12-08-plan-amendments.html` (merged, PR #3) | F1–F5/N1–N4 fixes |
+| Runtime amendment A2 | [`docs/plans/2026-12-12-runtime-amendment-a2.md`](docs/plans/2026-12-12-runtime-amendment-a2.md) | NeuroStrata as a declared, pinned platform dependency (build-lane `asp-build` instance) |
 | Research & related work | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Related OSS projects and papers mapped to roadmap items |
 | Spike findings (entry-gate notes) | [`docs/spikes/FINDINGS-REGISTER.md`](docs/spikes/FINDINGS-REGISTER.md) | Verified/sourced/unverified findings keyed to the tasks that consume them — read when briefing a task |
 | SDD ledger & plan evaluation | [`docs/sdd/`](docs/sdd/) | `progress.md` ledger, plan evaluation, per-task briefs/reports |
-| Skills amendment A3 (draft) | [`docs/plans/2026-12-12-skills-amendment-a3.md`](docs/plans/2026-12-12-skills-amendment-a3.md) | Vendored AEP skill library (`skills/aep`) and the `autonomous-secure-SDLC` master skill; build-lane tooling only |
+| Skills amendment A3 (draft; merged in PR #8, file still marked DRAFT) | [`docs/plans/2026-12-12-skills-amendment-a3.md`](docs/plans/2026-12-12-skills-amendment-a3.md) | Vendored AEP skill library (`skills/aep`) and the `autonomous-secure-SDLC` master skill; build-lane tooling only |
 
 Spec anchor chain: **CAP → FEAT → US (acceptance criteria) → TASK**. A task with no story anchor is not executable.
 Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project #6 + `docs/plans/`) is never a runtime dependency; the Canonical Event Ledger + evidence store is the runtime execution record; NeuroStrata (`asp` namespace) is runtime memory and is **never** gate evidence (the build lane uses a separate `asp-build` instance; see A2).
@@ -92,11 +101,25 @@ Never skip, disable, or quarantine a test to get green.
 - Do not open a PR unless asked. Never merge: **merge is the owner's explicit word**; auto-merge is unarmed.
 - Do not edit existing plan documents in place to resolve conflicts — conflicts are ruled on in the SDD ledger; amend via a new amendment doc.
 - Doc style: keep claims honest (real / in progress / planned); preserve Mermaid diagrams and badges unless the change is the point of the PR; quotes attributed to the architecture brief must be verbatim.
-- Planned layout once code starts (M0, not yet present): Go module(s) at repo root, `/bin` and `/dist` ignored, per-context `GLOSSARY.md` plus root `GLOSSARY-MAP.md`, golden fixtures under `testdata/`.
+- Layout that now exists: Go root module plus `go.work` with `kernel`, `control-plane`, `gateway`; Rust workspace in `rust/`; `/bin` and `/dist` git-ignored; fixtures under `testdata/` with `testdata/manifest.json`; eval registry `eval/index.json`. Still planned and **not present**: per-context `GLOSSARY.md` files and the root `GLOSSARY-MAP.md` (TASK-0079/0080).
 
 ## 9. Commands
 
-There are no build, test, or lint commands yet. When M0 lands, document them here and keep this section accurate; until then do not invent or claim any. Planned CLI contract (not runnable): `asp scan`, `asp evaluate`, `asp receipt verify`.
+All commands below were run once on 2026-12-12 at the time of writing and passed (Go 1.24.7, Rust/cargo 1.97.0). Run from the repo root unless noted. Go and Rust toolchains are not pinned.
+
+```bash
+bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
+go vet ./... && go test ./...                        # root module only (cmd/, internal/)
+(cd kernel && go vet ./... && go test ./...)         # likewise in control-plane and gateway; the workspace modules are separate, root ./... does not cover them
+go build ./kernel/... ./control-plane/... ./gateway/...
+cargo build --locked --offline --manifest-path rust/Cargo.toml
+cargo test --locked --offline --manifest-path rust/Cargo.toml   # passes with 0 tests; none exist yet
+go run ./cmd/doclint                                 # relative links and anchors in README.md, AGENTS.md, docs/**/*.md
+go run ./cmd/vendorpin verify -all                   # vendored-tree hash manifests (.github/vendor/)
+go run ./cmd/skillindex verify                       # skills/aep index
+```
+
+The `asp` CLI is **not runnable**: `asp scan`, `asp evaluate` and `asp receipt verify` are the planned contract only, and no `asp` binary or code exists. Do not invent other commands.
 
 ## 10. Before you finish a change
 

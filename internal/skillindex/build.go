@@ -38,14 +38,12 @@ type builtSkill struct {
 // Build vendors the library from an untrusted source tree. Everything is
 // computed and validated in memory first; on any error nothing is written.
 func Build(o BuildOptions) error {
-	if o.Out == "" {
-		o.Out = defaultOut
-	}
-	if o.Upstream == "" {
-		o.Upstream = defaultUpstream
-	}
-	if o.Branch == "" {
-		o.Branch = defaultBranch
+	// Defaults belong to the CLI flag declarations; an empty value here is a
+	// caller bug, not a request for the default.
+	for name, v := range map[string]string{"out": o.Out, "upstream": o.Upstream, "branch": o.Branch} {
+		if v == "" {
+			return fmt.Errorf("build option %s is empty", name)
+		}
 	}
 	if !pinRe.MatchString(o.Pin) {
 		return fmt.Errorf("invalid pin %q: want 40 lowercase hex characters", o.Pin)

@@ -230,9 +230,9 @@ The surviving design is the one above. The rejected ideas — consensus tiering 
 
 | | |
 |---|---|
-| **Real today** | The adopted architecture brief (v1.1), the product and architecture roadmaps, the decision record, and this repository's design documentation. |
-| **In progress** | R0 / M0 — repository, toolchain, and gate skeleton. |
-| **Planned (design targets)** | The CLI, kernel, control plane, signing service, adapters, and every capability described above. None of it is shipped yet. |
+| **Real today** | The adopted architecture brief (v1.1), the product and architecture roadmaps, the decision record, and this repository's design documentation. Also real, but scaffolding only: a Go workspace (mostly empty stubs; `control-plane` holds only the CI gate helpers) and a Rust workspace of empty stubs, both of which build, a fixture corpus and eval registry (6 of 80 entries `passing`, the rest `planned`), a golden-file harness, a vendor-pinning verifier, a vendored skills library for the build lane, a doc-link linter, and a CI workflow definition. None of this is platform functionality. |
+| **In progress** | R0 / M0 — repository, toolchain, and gate skeleton. M0 is not complete: toolchains are not pinned, cross-runner reproducibility is unverified, and several M0 tasks are not started. The CI workflow (`.github/workflows/ci.yml`, 12 jobs) is defined but **has not yet run on GitHub**; `ci-required` is not yet a required check and no CODEOWNERS exists (see [`docs/deps/REQUIRED-CHECKS.md`](docs/deps/REQUIRED-CHECKS.md)). |
+| **Planned (design targets)** | The CLI, kernel, control plane, signing service, adapters, and every capability described above. None of it is shipped yet, and nothing in this repository is production-ready. |
 | **Not authorized** | Production deployment. This is a pilot, for one operator's own repositories. Graduating, staying a pilot, shrinking, or retiring is a separate decision, made on pilot evidence. |
 | **Not claimed** | No compliance certification, no CNAPP/SIEM/GRC replacement, no enterprise/multi-tenant readiness. |
 
@@ -240,14 +240,25 @@ If a feature isn't listed as real today, assume it doesn't exist yet — and if 
 
 ## Building (R0 skeleton)
 
-The repository now contains an empty Go workspace (`kernel`, `control-plane`, `gateway`) and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the installed toolchains (Go 1.24+ minimum, current stable Rust).
+The repository contains a Go workspace (`kernel`, `control-plane`, `gateway`; the first and last are empty stubs, and `control-plane` holds only the CI gate helpers `bootgate` and `ciguard`), a root Go module with the verification tools (`cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex`), and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`, empty stubs with no tests). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the installed toolchains (Go 1.24+ minimum, current stable Rust).
 
 ```bash
 go build ./kernel/... ./control-plane/... ./gateway/...
 cargo build --locked --offline --manifest-path rust/Cargo.toml
 ```
 
-Full check (clean clone, both builds, commit-subject rejection, same-machine reproducible-build check): `scripts/eval/bootstrap.sh`. Branch and commit rules are in [`docs/BRANCHING.md`](docs/BRANCHING.md). Reproducibility across different runners is **not** yet verified.
+Verification (each was run once and passed on 2026-12-12; nothing here has run on GitHub yet):
+
+```bash
+go vet ./... && go test ./...                 # root module; repeat inside kernel/, control-plane/, gateway/ (separate modules)
+cargo test --locked --offline --manifest-path rust/Cargo.toml   # 0 tests exist yet
+go run ./cmd/doclint                          # links and anchors in README, AGENTS, docs
+go run ./cmd/vendorpin verify -all            # vendored-tree hash manifests
+go run ./cmd/skillindex verify                # skills library index
+bash scripts/eval/bootstrap.sh                # full clean-clone eval; must end "0 failed"
+```
+
+The last is the full check (clean clone, both builds, commit-subject rejection, same-machine reproducible-build check). Branch and commit rules are in [`docs/BRANCHING.md`](docs/BRANCHING.md). Reproducibility across different runners is **not** yet verified.
 
 ## Getting started
 
@@ -288,7 +299,7 @@ This is a single-operator pilot, built in the open. The working conventions are 
 
 ## Security
 
-This platform handles security evidence and signing keys, so its own security posture is part of the design: signing keys never co-locate with untrusted workers, evidence access is audit-logged, and secrets are redacted before reports are shared. Please **do not** file suspected vulnerabilities in this project's own code as public issues — open a private report to the maintainer instead. (A formal `SECURITY.md` lands with the first runnable release, M0.)
+This platform handles security evidence and signing keys, so its own security posture is part of the design: signing keys never co-locate with untrusted workers, evidence access is audit-logged, and secrets are redacted before reports are shared. Please **do not** file suspected vulnerabilities in this project's own code as public issues — open a private report to the maintainer instead. (There is no `SECURITY.md` yet; it needs the maintainer's private contact route and has not been written.)
 
 ## License
 

@@ -45,12 +45,12 @@ func run(fn func(T)) (f *fakeT) {
 	return f
 }
 
-func envOf(kv ...string) func(string) string {
+func envOf(kv ...string) func(string) (string, bool) {
 	m := map[string]string{}
 	for i := 0; i+1 < len(kv); i += 2 {
 		m[kv[i]] = kv[i+1]
 	}
-	return func(k string) string { return m[k] }
+	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
 }
 
 const (
@@ -220,7 +220,7 @@ func TestSelfUpdateGuard(t *testing.T) {
 	cases := []struct {
 		name    string
 		flag    bool
-		env     func(string) string
+		env     func(string) (string, bool)
 		want    bool
 		wantErr string
 	}{
@@ -230,6 +230,8 @@ func TestSelfUpdateGuard(t *testing.T) {
 		{"wrong env guard value refused", true, envOf("ASP_GOLDEN_UPDATE", "true"), false, "ASP_GOLDEN_UPDATE"},
 		{"CI=true refused even with guard", true, envOf("ASP_GOLDEN_UPDATE", "1", "CI", "true"), false, "CI"},
 		{"CI=false still refused (fail closed)", true, envOf("ASP_GOLDEN_UPDATE", "1", "CI", "false"), false, "CI"},
+		{"CI set but empty refused", true, envOf("ASP_GOLDEN_UPDATE", "1", "CI", ""), false, "CI"},
+		{"GITHUB_ACTIONS set but empty refused", true, envOf("ASP_GOLDEN_UPDATE", "1", "GITHUB_ACTIONS", ""), false, "CI"},
 		{"GITHUB_ACTIONS refused", true, envOf("ASP_GOLDEN_UPDATE", "1", "GITHUB_ACTIONS", "true"), false, "CI"},
 	}
 	for _, c := range cases {
