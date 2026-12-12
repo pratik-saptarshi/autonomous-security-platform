@@ -213,7 +213,7 @@ func TestSelfFix1InvalidUnicodeFailsClosed(t *testing.T) {
 	if d, err := DiffCanonical([]byte("{\"v\":\"\xff\"}"), []byte("{\"v\":\"\xfe\"}"), nil); err == nil && d == "" {
 		t.Fatal("\\xff vs \\xfe compared equal")
 	}
-	good := []string{`{"v":"😀"}`, "{\"v\":\"hé\"}", `{"v":"\\ud800"}`, "{\"v\":\"�\"}"}
+	good := []string{"{\"v\":\"" + `\ud83d` + `\ude00` + "\"}", "{\"v\":\"hé\"}", `{"v":"\\ud800"}`, "{\"v\":\"�\"}"}
 	for _, in := range good {
 		if _, err := Canonicalize([]byte(in), nil); err != nil {
 			t.Errorf("valid input %q rejected: %v", in, err)

@@ -80,34 +80,47 @@ func TestSelfFix2UncleanPathsRefused(t *testing.T) {
 }
 
 func TestSelfFix2SurrogateBoundaries(t *testing.T) {
+	// The escapes are assembled from halves: a source file containing a complete
+	// escaped pair would be a different (literal-emoji) test.
+	const (
+		hi   = `\ud83d`
+		lo   = `\ude00`
+		HI   = `\uD83D`
+		LO   = `\uDE00`
+		lone = `\ud800`
+	)
+	wrap := func(s string) []byte { return []byte(`{"v":"` + s + `"}`) }
+	pair := hi + lo
 	ok := []string{
-		`{"v":"😀"}`,
-		`{"v":"😀x"}`,
-		`{"v":"😀😀"}`,
-		`{"v":"a😀A"}`,
-		`{"v":"😀"}`,
-		`{"v":"😀\\ud800"}`, // escaped backslash then literal text
+		pair,
+		pair + "x",
+		pair + pair,
+		"a" + pair + `A`,
+		HI + LO,
+		pair + `\\ud800`, // escaped backslash then literal text
 	}
 	for _, in := range ok {
-		if _, err := Canonicalize([]byte(in), nil); err != nil {
+		if _, err := Canonicalize(wrap(in), nil); err != nil {
 			t.Errorf("valid %s rejected: %v", in, err)
 		}
 	}
-	out, err := Canonicalize([]byte(`{"v":"😀"}`), nil)
+	out, err := Canonicalize(wrap(pair), nil)
 	if err != nil || !strings.Contains(string(out), "\U0001F600") {
 		t.Errorf("pair must decode to U+1F600: %q %v", out, err)
 	}
 	bad := []string{
-		`{"v":"\ud800"}`,
-		`{"v":"😀\ud800"}`,      // pair then lone high: needs correct skip of the pair
-		`{"v":"😀\udc00"}`,      // pair then lone low
-		`{"v":"\ud800"}`,      // second escape above the low-surrogate range
-		`{"v":"\ud800\udbff"}`, // second escape is another high surrogate
-		`{"v":"\ud800\uZZZZ"}`,
-		`{"v":"😀\ud83d"}`,
+		lone,
+		pair + lone, // pair then lone high: needs the exact skip over the pair
+		pair + `\udc00`,
+		lone + `\u` + `e000`, // second escape above the low-surrogate range
+		lone + `\udbff`,      // second escape is another high surrogate
+		lone + `\uZZZZ`,
+		pair + hi,
+		hi + hi + lo,
+		`x` + lone + `y`,
 	}
 	for _, in := range bad {
-		if o, err := Canonicalize([]byte(in), nil); err == nil {
+		if o, err := Canonicalize(wrap(in), nil); err == nil {
 			t.Errorf("invalid %s accepted: %q", in, o)
 		}
 	}
