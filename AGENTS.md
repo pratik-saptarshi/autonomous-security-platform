@@ -68,6 +68,7 @@ Three zones: untrusted repo code → isolated ephemeral workers (no keys/credent
 | Research & related work | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Related OSS projects and papers mapped to roadmap items |
 | Spike findings (entry-gate notes) | [`docs/spikes/FINDINGS-REGISTER.md`](docs/spikes/FINDINGS-REGISTER.md) | Verified/sourced/unverified findings keyed to the tasks that consume them — read when briefing a task |
 | SDD ledger & plan evaluation | [`docs/sdd/`](docs/sdd/) | `progress.md` ledger, plan evaluation, per-task briefs/reports |
+| Skills amendment A3 (draft) | [`docs/plans/2026-12-12-skills-amendment-a3.md`](docs/plans/2026-12-12-skills-amendment-a3.md) | Vendored AEP skill library (`skills/aep`) and the `autonomous-secure-SDLC` master skill; build-lane tooling only |
 
 Spec anchor chain: **CAP → FEAT → US (acceptance criteria) → TASK**. A task with no story anchor is not executable.
 Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project #6 + `docs/plans/`) is never a runtime dependency; the Canonical Event Ledger + evidence store is the runtime execution record; NeuroStrata (`asp` namespace) is runtime memory and is **never** gate evidence (the build lane uses a separate `asp-build` instance; see A2).
@@ -81,6 +82,8 @@ Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project
 5. **DDD.** Code is organised by bounded context (Component, Application, Exception, Evidence, Policy, Identity, Governance/Reporting) using glossary terms as type/event/API names. Invariants are enforced inside the aggregate; upstream models are translated at an ACL and never imported.
 
 Never skip, disable, or quarantine a test to get green.
+
+**Skills (build lane).** At the start of a task, and before briefing any subagent or runner, invoke the `autonomous-secure-SDLC` master skill (`.claude/skills/autonomous-secure-SDLC/`) before any other skill. It selects a small, budgeted set from the vendored library in `skills/aep` and passes paths, not inlined text. Skills are advisory: this file and the invariants in §3 override them, they grant no authority, and they are never gate evidence. Owner-gated skills (merge, approve, force-push, public posting) are never given to agent-surface roles. Status and limits: Amendment A3.
 
 ## 8. Repo conventions
 
