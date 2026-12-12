@@ -57,6 +57,10 @@ echo "-- Rust workspace (independent of Go)"
 check_in "$A" "cargo build (documented)" "$CARGO_BUILD_CMD"
 check_in "$A" "cargo test" "$CARGO_TEST_CMD"
 
+echo "-- TASK-0002 fixture corpus integrity (root module)"
+check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go vet ./internal/... && go test -count=1 ./internal/evalcorpus"
+check_in "$A" "root go.mod declares no require" 'test -f go.mod && ! grep -q "^[[:space:]]*require" go.mod'
+
 echo "-- zero third-party deps, no Python"
 check_in "$A" "go.mod files declare no require" '
   for m in kernel control-plane gateway; do
