@@ -9,6 +9,7 @@ Defect D1: TASK-0001 RED-reason text is garbled in the card; read as "no workspa
 ## Tasks
 | Task | Status | Runs used | Notes |
 |---|---|---|---|
+| TASK-0001 | **complete** | 4 (implementer, reviewer, fix round 1, scoped re-review) | Task 0001: complete (commits 750f24d..36a05b1, review clean). Eval 49/0. Both verdicts ✅ twice (initial + scoped). |
 
 ## Plan defects found by independent validation of the plan evaluation (2026-12-12)
 - D2 (High): the R0 budget (30 tasks, ≤120 agent-runs, 15 days) predates v2, which adds about ten R0 tasks (0079, 0080, 0084, 0085, 0086, 0091, 0093, 0094, 0096, 0097). The midpoint kill criterion ("fewer than half GREEN") uses a stale denominator. **Owner ruling needed**: 30 vs ~40 tasks; until then the ledger tracks against ~40/160 and reports both.
@@ -21,3 +22,9 @@ Spike/research findings are stored in `docs/spikes/FINDINGS-REGISTER.md`, keyed 
 
 ## Owner instruction: NeuroStrata runtime dependency (2026-12-12)
 Ruling: not implemented as given. It conflicts with adopted A1 (NeuroStrata memory-only, no authority; ledger = runtime task record) and with offline-CLI/gate and zero-extra-deployment rules. Draft A2 filed: `docs/plans/2026-12-12-runtime-amendment-a2-draft.md`, awaiting owner decisions O1–O4. Upstream pinned by digest in the draft; nothing vendored (TASK-0007 not yet executed; eval-first).
+
+### TASK-0001 closure notes (controller)
+Evidence: RED 853aa97 (1 pass / 25 fail, reason 'no workspaces exist yet') → GREEN 6110c78 → report 3d14821; fix round 1 RED 908a0a0 → GREEN 84ca48a → record 36a05b1. Controller re-run: `bash scripts/eval/bootstrap.sh` exit 0, 49 passed / 0 failed; no tracked Python. Bootstrap protocol: pillar templates retrofitted at TASK-0097.
+Not verified (carried, not claimed): CI has never run on GitHub; branch protection is a repo setting (owner must mark CI jobs required); cross-runner reproducibility (SUB-0001.4 'different runners') unmet; ci.yml `head.repo.full_name` expression unexercised; actions tag-pinned not SHA-pinned; toolchains not pinned.
+Minor findings ledgered for the R0 whole-branch review: fork-reject/empty-repo eval assertions accept any non-zero exit (unit tests pin 1 vs 2); ci.yml wiring check is a grep; PR titles/branch names not checked (documented); valid.txt lacks a `type(scope)!:` fixture; merge-commit-only PR exits 2; eval does not sandbox network; bootstrap.sh is 119+ lines of shell (card-mandated path); ciguard unit tests co-written with code in GREEN (eval fixtures were the RED driver).
+Entry-gate notes for later tasks: TASK-0006 — reuse `control-plane/cmd/ciguard` and the shim pattern, SHA-pin actions, make branch rules a required-check list; TASK-0007 — pin Go/Rust toolchains (rust-toolchain.toml, go.mod toolchain line) and record in PROVENANCE; TASK-0002 — eval corpus lives under `testdata/`, `testdata/commit-subjects/` already exists (do not collide with the manifest layout).
