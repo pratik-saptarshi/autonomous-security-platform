@@ -197,3 +197,26 @@ FAIL
     fix2_test.go:161: .gitignore must list .golden-*.tmp: <nil>
 ```
 The first run of the bypass test showed the update bypass but masked the read bypass (an earlier update had rewritten the outside file so the later read mismatched); the test was reordered (read-that-matches first) before the RED commit, and now shows both. TestSelfFix2SurrogateBoundaries passes at RED by design (it kills the reviewer's survivors; see mutation list).
+
+### Test-fixture correction found during GREEN (commit: test(goldentest) build surrogate fixtures from escape halves)
+The reviewer's surrogate survivors (`i += 6`, `r2 > 0xDFFF`) also survived my first Fix2 test, and investigation showed why: the text channel I author files through decodes complete JSON `\uXXXX` escapes (a full surrogate pair, ``) into literal characters, so the test files held literal emoji / U+E000 instead of escapes and never exercised checkStrings' pair logic (the same applied to one entry in fix1_test.go's accepted list). The tests now assemble escapes from halves (`\ud83d` + `\ude00`, `\u` + `e000`). Lesson recorded: fixtures that depend on escape sequences must be checked with od -c / grep in the written file.
+
+### GREEN (commit: fix(goldentest) refuse unclean golden paths ...)
+- checkPath refuses any path where filepath.Clean(p) != p (so `td/lnk/../x.json`, `./td/ok.json`, `td//ok.json`, `td/./ok.json`, trailing slash are all refused; pinned), and the validated string is the one used for every operation.
+- Defence in depth with os.Root (Go 1.24, stdlib): reads (readGolden), the Lstat of the existing golden, temp-file creation (O_EXCL, random name) and temp removal go through an os.Root on ".", so the kernel refuses resolution outside the working directory even if checkPath were bypassed (test calls readGolden directly with escaping paths). os.Root has no Rename in 1.24, so the final rename is path-based. TOCTOU residual after this change: a local process with write access to the package tree that swaps a parent directory for a symlink between checkPath and the rename can redirect the rename; the temp file would already have been created inside the root, and the golden path's final component is replaced, never followed. Accepted for a local developer tool; CI refuses update mode entirely.
+- Updated golden keeps the original's permission bits; a new golden is 0644 (explicit chmod, independent of umask).
+- Update never creates directories (a typo'd path fails); a new golden in an existing directory works.
+- `.golden-*.tmp` added to .gitignore; doc.go documents the path contract.
+- fix1_test.go symlink Skip is now Fatal except on windows (fix2_test.go helper does the same).
+
+### Mutation re-runs (applied by hand, reverted)
+- `i += 6` -> `i += 7`: KILLED (SurrogateBoundaries). `i += 6` -> `i += 5`: SURVIVES; it is an equivalent mutant (the remaining characters are hex digits, which the scanner ignores inside a string).
+- `r2 > 0xDFFF` removed: KILLED. `r2 < 0xDC00` removed: KILLED. `i += 4` -> 3: KILLED.
+- clean-form check removed: KILLED (DotDotThroughSymlinkRefused, UncleanPathsRefused). Symlink check off: KILLED (Fix1 PathConfinement). Mode preservation off: KILLED. mkdir re-added: KILLED. readGolden via os.Open: KILLED (ReadGoldenKernelConfinement).
+
+### Result
+`bash scripts/eval/bootstrap.sh`: see final line in the hand-back (55 passed, 0 failed expected).
+
+### Fix round 2 not verified
+- Windows (path separators in the clean-form check, os.Root, symlinks) untested.
+- Hard links to the golden are still not detected; rename replaces the link instead of writing through it.
