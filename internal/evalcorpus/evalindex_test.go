@@ -3,8 +3,10 @@ package evalcorpus
 import (
 	"bufio"
 	"encoding/json"
+	"html"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -67,9 +69,22 @@ func TestEvalIndexLoaderRejects(t *testing.T) {
 		doc  []byte
 		want string
 	}{
-		{"unknown status", validDoc(func(e map[string]any) { e["status"] = "done" }), "status"},
-		{"empty status", validDoc(func(e map[string]any) { e["status"] = "" }), "status"},
-		{"wrong case status", validDoc(func(e map[string]any) { e["status"] = "Planned" }), "status"},
+		{"unknown status", validDoc(func(e map[string]any) { e["status"] = "done" }), "unknown status"},
+		{"unknown status with files present", validDoc(func(e map[string]any) {
+			e["status"] = "done"
+			e["files"] = []string{"a/b.go"}
+		}), "unknown status"},
+		{"empty status", validDoc(func(e map[string]any) { e["status"] = "" }), "unknown status"},
+		{"wrong case status", validDoc(func(e map[string]any) { e["status"] = "Planned" }), "unknown status"},
+		{"asserts invalid utf-8", []byte("{\"schema_version\":1,\"entries\":[{\"task\":\"TASK-0099\",\"path\":\"eval/a/b\",\"runner\":\"r\",\"asserts\":\"bad\xff\",\"release\":\"R0\",\"status\":\"planned\"}]}"), "UTF-8"},
+		{"runner invalid utf-8", []byte("{\"schema_version\":1,\"entries\":[{\"task\":\"TASK-0099\",\"path\":\"eval/a/b\",\"runner\":\"r\xc3\",\"asserts\":\"a\",\"release\":\"R0\",\"status\":\"planned\"}]}"), "UTF-8"},
+		{"asserts escaped NUL", validDoc(func(e map[string]any) { e["asserts"] = "a\x00b" }), "control"},
+		{"runner escaped NUL", validDoc(func(e map[string]any) { e["runner"] = "a\x00b" }), "control"},
+		{"asserts newline", validDoc(func(e map[string]any) { e["asserts"] = "a\nb" }), "control"},
+		{"asserts lone surrogate", []byte(`{"schema_version":1,"entries":[{"task":"TASK-0099","path":"eval/a/b","runner":"r","asserts":"x\ud800","release":"R0","status":"planned"}]}`), "control"},
+		{"case-variant key", []byte(`{"schema_version":1,"entries":[{"TASK":"TASK-0099","path":"eval/a/b","runner":"r","asserts":"a","release":"R0","status":"planned"}]}`), "unknown field"},
+		{"case-variant duplicate key", []byte(`{"schema_version":1,"entries":[{"task":"TASK-0099","TASK":"TASK-0098","path":"eval/a/b","runner":"r","asserts":"a","release":"R0","status":"planned"}]}`), "unknown field"},
+		{"case-variant top-level key", []byte(`{"schema_version":1,"Entries":[]}`), "unknown field"},
 		{"unknown field", validDoc(func(e map[string]any) { e["extra"] = 1 }), "unknown field"},
 		{"bad task id", validDoc(func(e map[string]any) { e["task"] = "T-1" }), "task"},
 		{"empty asserts", validDoc(func(e map[string]any) { e["asserts"] = "  " }), "asserts"},
@@ -93,7 +108,7 @@ func TestEvalIndexLoaderRejects(t *testing.T) {
 		{"empty input", []byte(``), "index"},
 		{"trailing data", append(validDoc(nil), []byte(` {}`)...), "trailing"},
 		{"duplicate json key", []byte(`{"schema_version":1,"schema_version":1,"entries":[]}`), "duplicate"},
-		{"too large", []byte(strings.Repeat(" ", MaxIndexBytes+1)), "too large"},
+		{"too large", []byte(strings.Repeat(" ", 1048576+1)), "too large"},
 		{"duplicate task+path", func() []byte {
 			e := map[string]any{"task": "TASK-0099", "path": "eval/a/b", "runner": "r", "asserts": "a", "release": "R0", "status": "planned"}
 			b, _ := json.Marshal(map[string]any{"schema_version": 1, "entries": []any{e, e}})
@@ -116,6 +131,23 @@ func TestEvalIndexLoaderRejects(t *testing.T) {
 				t.Fatalf("error %q lacks %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestEvalIndexSizeCapIsExactlyOneMiB(t *testing.T) {
+	if MaxIndexBytes != 1048576 {
+		t.Fatalf("MaxIndexBytes = %d, want 1048576", MaxIndexBytes)
+	}
+	doc := validDoc(nil)
+	atCap := append(append([]byte{}, doc...), []byte(strings.Repeat(" ", 1048576-len(doc)))...)
+	if len(atCap) != 1048576 {
+		t.Fatalf("test setup: %d", len(atCap))
+	}
+	if _, err := ParseIndex(atCap); err != nil {
+		t.Errorf("document of exactly 1048576 bytes rejected: %v", err)
+	}
+	if _, err := ParseIndex(append(atCap, ' ')); err == nil {
+		t.Error("document of 1048577 bytes accepted")
 	}
 }
 
@@ -318,7 +350,7 @@ func TestEvalIndexPreRegistration(t *testing.T) {
 			t.Errorf("%s: %s not registered", task, p)
 			continue
 		}
-		if e.Task != task || e.Runner != runner || e.Release != release {
+		if e.Task != task || e.Runner != runner || e.Release != release || e.Asserts != strings.TrimSpace(cols[3]) {
 			t.Errorf("%s: entry %+v disagrees with extract (%s, %q, %s)", p, e, task, runner, release)
 		}
 	}
@@ -356,4 +388,114 @@ func TestEvalIndexSeedStatuses(t *testing.T) {
 			t.Errorf("%s: status %q, want %q", p, got[p], s)
 		}
 	}
+}
+
+// Symlinked path components: Lstat on a joined path resolves intermediate
+// components, so every component under the root must be checked.
+func implementedIdx(t *testing.T, file string) *Index {
+	return mustIndex(t, validDoc(func(e map[string]any) {
+		e["status"] = "passing"
+		e["files"] = []string{file}
+	}))
+}
+
+func TestEvalIndexSymlinkedParentInsideRepoFails(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "internal/real/x_test.go", "package x")
+	if err := os.Symlink(filepath.Join(root, "internal", "real"), filepath.Join(root, "internal", "goldentest")); err != nil {
+		t.Skip("symlink unsupported")
+	}
+	expectProblem(t, CheckIndex(root, implementedIdx(t, "internal/goldentest/x_test.go"), emptyManifest()), "symlink")
+}
+
+func TestEvalIndexSymlinkedParentOutsideRepoFails(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	writeFile(t, outside, "x_test.go", "package x")
+	if err := os.MkdirAll(filepath.Join(root, "internal"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "internal", "goldentest")); err != nil {
+		t.Skip("symlink unsupported")
+	}
+	expectProblem(t, CheckIndex(root, implementedIdx(t, "internal/goldentest/x_test.go"), emptyManifest()), "symlink")
+}
+
+func TestEvalIndexSymlinkedEvalDirFails(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "evalcopy/area/thing/README.md", "x")
+	if err := os.Symlink(filepath.Join(root, "evalcopy"), filepath.Join(root, "eval")); err != nil {
+		t.Skip("symlink unsupported")
+	}
+	idx := mustIndex(t, validDoc(nil)) // registers eval/area/thing
+	expectProblem(t, CheckIndex(root, idx, emptyManifest()), "symlink")
+}
+
+func TestEvalIndexSymlinkedEvalAreaOrNameFails(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "elsewhere/thing/README.md", "x")
+	if err := os.MkdirAll(filepath.Join(root, "eval"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "elsewhere"), filepath.Join(root, "eval", "area")); err != nil {
+		t.Skip("symlink unsupported")
+	}
+	idx := mustIndex(t, validDoc(nil))
+	expectProblem(t, CheckIndex(root, idx, emptyManifest()), "eval/area")
+}
+
+func TestEvalIndexFileUnderNonDirectoryComponentFails(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "internal/file", "x")
+	p := CheckIndex(root, implementedIdx(t, "internal/file/x_test.go"), emptyManifest())
+	if len(p) == 0 {
+		t.Fatal("file under a regular-file component accepted")
+	}
+}
+
+var breakdownLiRe = regexp.MustCompile(`(?s)<li><code>([^<]*)</code> · <span class="mut">(.*?)</span><br>Asserts: (.*?)</li>`)
+var htmlTagRe = regexp.MustCompile(`<[^>]*>`)
+
+func plainText(s string) string {
+	return strings.TrimSpace(html.UnescapeString(htmlTagRe.ReplaceAllString(s, "")))
+}
+
+// The breakdown's eval cards are the source of truth for runner and asserts.
+func TestEvalIndexAssertsAndRunnersMatchBreakdown(t *testing.T) {
+	idx, err := LoadIndex(filepath.Join(repoRoot, filepath.FromSlash(IndexFile)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]IndexEntry{}
+	for _, e := range idx.Entries {
+		byPath[e.Path] = e
+	}
+	src, err := os.ReadFile(filepath.Join(repoRoot, "docs", "plans", "2026-12-08-execution-breakdown.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards := breakdownLiRe.FindAllStringSubmatch(string(src), -1)
+	if len(cards) != 80 {
+		t.Fatalf("breakdown eval cards: %d, want 80", len(cards))
+	}
+	bad := 0
+	for _, c := range cards {
+		p, runner, asserts := plainText(c[1]), plainText(c[2]), plainText(c[3])
+		e, ok := byPath[p]
+		if !ok {
+			t.Errorf("%s: in breakdown but not in index", p)
+			continue
+		}
+		if e.Runner != runner {
+			bad++
+			t.Errorf("%s: runner %q != source %q", p, e.Runner, runner)
+		}
+		if e.Asserts != asserts {
+			bad++
+			t.Errorf("%s: asserts differ from source (index %d chars, source %d chars)", p, len(e.Asserts), len(asserts))
+		}
+	}
+	if len(idx.Entries) != len(cards) {
+		t.Errorf("index has %d entries, breakdown %d cards", len(idx.Entries), len(cards))
+	}
+	t.Logf("mismatches: %d", bad)
 }

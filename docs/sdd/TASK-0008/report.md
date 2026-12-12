@@ -108,3 +108,20 @@ Found: none with an explicit eval id, path or runner. `docs/plans/2026-12-08-exe
 - Corpus-fixture agreement is by manifest id references (every fixture id must be referenced by some entry); this couples fixture additions to an index edit by design, but means TASK-0002's entry carries all 14 ids.
 - The stub RED run was not committed (by design); only its output is recorded here.
 - Extract rows other than 0011/0012 were not diffed against the breakdown text for truncation.
+
+## Fix round 1 (review: PASS WITH FINDINGS, no Critical)
+
+### RED record (tests only, before any fix)
+New/changed tests in `internal/evalcorpus/evalindex_test.go`: `TestEvalIndexAssertsAndRunnersMatchBreakdown` (compares the index to the 80 eval cards of the breakdown HTML, tags stripped and entities decoded), `TestEvalIndexPreRegistration` (now also compares asserts to the extract), three symlink tests plus an area/name symlink test and a non-directory-component test, loader cases (unknown status with files present, invalid UTF-8, NUL/control/lone surrogate, case-variant keys, case-variant duplicate), and a literal-1048576 size-cap test.
+
+```
+$ go test -count=1 ./internal/evalcorpus
+--- FAIL: TestEvalIndexAssertsAndRunnersMatchBreakdown   (34 "asserts differ from source"; 0 runner mismatches; tasks 0003 0004 0010 0015 ... 0075)
+--- FAIL: TestEvalIndexPreRegistration                    (extract rows 0011/0012 still carry folded/truncated text)
+--- FAIL: TestEvalIndexSymlinkedParentInsideRepoFails
+--- FAIL: TestEvalIndexSymlinkedParentOutsideRepoFails
+--- FAIL: TestEvalIndexSymlinkedEvalDirFails
+--- FAIL: TestEvalIndexLoaderRejects  (9 subcases: asserts/runner invalid UTF-8, asserts/runner escaped NUL,
+      asserts newline, lone surrogate, case-variant key, case-variant duplicate key, case-variant top-level key)
+```
+Failure reasons match the review findings. Tests that passed at RED: the unknown-status-with-files case, the area/name symlink test (ReadDir entries already classify symlinks as non-directories), the non-directory-component test (Lstat already fails with ENOTDIR), and the exact-1 MiB size test (the constant already equals 1048576). The unknown-status case is a mutation test: its value is shown in GREEN below by deleting the explicit check.
