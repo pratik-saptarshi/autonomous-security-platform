@@ -33,3 +33,11 @@ Entry-gate notes for later tasks: TASK-0006 — reuse `control-plane/cmd/ciguard
 O1 NeuroStrata for the cloud build lane and the control-plane agent surface; O2 ledger authoritative; O3 independent supervised secondary process; O4 pinned upstream binary = non-platform code but a declared, always-installed platform dependency (ADR-0001). Registered TASK-0106–0111 (FEAT-9.8). Open: O5 — persistence of build-lane memory across ephemeral cloud containers; R0 budget ruling (30 vs ~40 tasks) still pending. Independent validation of the A2/ADR adoption requested (milestone).
 
 Validator ruling (A2 adoption): APPROVE WITH CORRECTIONS applied in A2 §3.1/§3.2 — explicit D5/P10 amendment, build-lane supersession of A1 §4/§21.6/§21.7/TASK-0103/0105 and the R0 exit bullet (suspended until O5), role split rebuildable vs learnings, and a list of points awaiting owner confirmation.
+
+### Rulings adopted 2026-12-12 ("proceed with your recommendations for all R-zero tasks")
+- R0 budget: tracked as ~40 tasks / 160 agent-runs, 15-day box from 2026-12-12; midpoint kill check against 40. (Walkthrough item 1a.)
+- O5: build-lane memory treated as a cache; secret-scanned exports committed to `docs/sdd/memory/` at milestones (item 2a).
+- Merge path: no PR opened unasked; plan stays on this branch (item 3c). Branch protection: owner sets required checks after first CI run (item 4a).
+- Agent-signed observations: rejected (item 5). SUB-0008.2 scope extended to v2/A1/A2 evals (item 6a). Per-brief independent failure reasons (item 7a).
+- Deferred to later gates: DSSE ADR at M3 entry, no transparency log by default, Chainloop adapter demand-gated, VM-isolation evaluation and Python-agent decisions at R4 entry.
+- Execution: sequential per task (shared working tree), implementer ≠ reviewer, fix loop max 5, milestone validators at TASK-0008 and R0 exit.
