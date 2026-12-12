@@ -70,6 +70,10 @@ check_in "$A" "self-test passes in a clone with core.autocrlf=true" "git clone -
 check_in "$A" "root go.mod declares no require" 'test -f go.mod && ! grep -q "^[[:space:]]*require" go.mod'
 check_in "$A" "skillindex build/verify tool (go vet + go test ./internal/skillindex)" 'go vet ./internal/skillindex ./cmd/skillindex && go test -count=1 ./internal/skillindex'
 
+echo "-- TASK-0007 vendor pinning (library tests + eval/vendor/broken-pin)"
+check_in "$A" "vendorpin library (go vet + go test ./internal/vendorpin ./cmd/vendorpin)" 'go vet ./internal/vendorpin ./cmd/vendorpin && go test -count=1 ./internal/vendorpin'
+check_in "$A" "vendor-pin eval (scripts/eval/vendor_test.sh)" 'bash scripts/eval/vendor_test.sh'
+
 echo "-- zero third-party deps, no Python"
 check_in "$A" "go.mod files declare no require" '
   for m in kernel control-plane gateway; do
