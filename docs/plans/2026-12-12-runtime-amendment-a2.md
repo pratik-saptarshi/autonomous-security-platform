@@ -58,5 +58,16 @@ Scope of "always installed" = control-plane/agent profile deployment, not the of
 | TASK-0111 | Licence scan of the pinned artifact and its transitive dependencies (P7) | before first runtime deployment | scan report reproducible against the pinned digest |
 Traceability: CAP-9 → FEAT-9.8 → TASK-0106–0111; architecture v1.2 §21 (A1) plus this amendment. Modeling note: the projection (0108) touches the Evidence and Governance contexts; model-first per v2 §6.
 
+### 5.1 Story anchoring (answers review finding on PR #5)
+The anchor chain is CAP → FEAT → US (acceptance criteria) → TASK; INTERNAL features are anchored CAP → FEAT → TASK with task fixtures standing in for story criteria (amendment F4, only where ruled internal with a reason). A2 introduces FEAT-9.8; this table gives each task its anchor. **The INTERNAL rulings are the controller's proposal and take effect on the owner's confirmation; until then none of these tasks may start.** No new user story is invented: only TASK-0107 has an operator-observable edge, and A1's US-9.9 already covers it.
+| Task | Anchor | Reason / story criterion it relies on |
+|---|---|---|
+| TASK-0106 pin & verify | CAP-9 → FEAT-9.8 → TASK (INTERNAL) | Deployment plumbing; no persona observes it except as a refused install; eval fixtures stand in (wrong digest fails closed). |
+| TASK-0107 supervisor | CAP-9 → FEAT-9.8 → **US-9.9** (A1) → TASK | Observable edge: with NeuroStrata down, the run carries the NO-CONTEXT marker and outcomes are unaffected (US-9.9 criterion, eval `neurostrata-unavailable-no-context-marker`). Remaining supervisor behaviour is internal. |
+| TASK-0108 projection | CAP-9 → FEAT-9.8 → TASK (INTERNAL) | Read-model rebuild; observable only through governance reports (existing stories). Fixtures: replay equality, write-attempt fails. |
+| TASK-0109 isolated AST ingest + hook suppression | CAP-9 → FEAT-9.8 → TASK (INTERNAL) | Hardening of an internal boundary; fixtures: hostile-repo ingest cannot reach keys, no hook/plugin file written. |
+| TASK-0110 build-lane instance | CAP-9 → FEAT-9.8 → TASK (INTERNAL) | Build tooling, not a product surface; fixtures: cannot read or write the runtime `asp` store. |
+| TASK-0111 licence scan | CAP-9 → FEAT-9.8 → TASK (INTERNAL) | Pre-deployment gate evidence; fixture: reproducible report against the pinned digest. |
+
 ## 6 · Not verified
 Runtime behaviour of the binary in a deployment, whether its embedding model downloads at run time (network need), memory and disk footprint, transitive licences, cross-platform parity, upstream build reproducibility, and the Releases page beyond API-listed assets.
