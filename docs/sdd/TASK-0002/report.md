@@ -30,3 +30,23 @@ Observation 2 (throwaway uncommitted stub that only walks files and has no manif
 FAIL
 ```
 Both failures match the independently stated reasons; neither passed first time.
+
+## Tests and expected failures (mutation proofs)
+All in `internal/evalcorpus/evalcorpus_test.go`; each mutant must make `Check`/`Parse` fail: duplicate id (SUB-0002.1), 13 invalid-manifest variants, one flipped byte in a fixture copy and in a normalized file (SUB-0002.2), unlisted file, entry with deleted file, deleted normalized file, orphan normalized file, unknown top-level dir, removal of the `commit-subjects` exclusion, symlink in corpus. Coverage test asserts each of 7 formats has an accept and a reject seed (SUB-0002.3).
+
+## GREEN
+`go test -count=1 -v ./internal/evalcorpus`: 13 tests PASS. `bash scripts/eval/bootstrap.sh` (clean clone of committed files): `== result: 51 passed, 0 failed ==` (includes 2 new checks: corpus integrity with `go vet ./internal/...`, and root go.mod has no `require`).
+
+## Commits
+1. `test(evalcorpus): add manifest-integrity eval, seed fixtures and RED record`
+2. `feat(evalcorpus): manifest schema v1, loader and corpus integrity check`
+3. `docs(sdd): TASK-0002 green record` (this update)
+Eval registry (TASK-0008) does not exist yet: `eval/corpus/manifest-integrity` is not registered; note for TASK-0008. The eval is wired into `scripts/eval/bootstrap.sh` (extended in place).
+
+## Not verified / honest gaps
+- Expected outcome (accept/reject) is pinned but cannot be checked against a parser (none exists); "disagree on expected outcome" is enforced only structurally (accept needs a pinned, hashed normalized file; reject must not have one).
+- Normalized outputs are placeholders, not real parser output.
+- CI (`.github/workflows/ci.yml`) was not run; it invokes `scripts/eval/bootstrap.sh`, which now covers the new eval. `go build/vet/test` documented commands in README still list only the three original modules; the root module is covered by bootstrap only.
+- The Rust-side reader agreement (TASK-0004) is only documented, not tested.
+- Seed `.rego` files are not validated by OPA (not available); "malformed" is by inspection.
+- Toolchain pinning left to TASK-0007.
