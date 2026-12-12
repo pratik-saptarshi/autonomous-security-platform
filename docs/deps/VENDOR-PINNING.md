@@ -1,7 +1,8 @@
 # Vendor pinning (TASK-0007)
 
 Status: the apparatus is implemented and run by `scripts/eval/bootstrap.sh`. The CI job that runs it on every PR
-(`vendor-integrity`) is not wired yet: that belongs to TASK-0006. Only one real vendored tree exists today,
+(`vendor-integrity`) is defined in `.github/workflows/ci.yml` (TASK-0006) but **has not run on GitHub yet**; it has been exercised
+locally only. Only one real vendored tree exists today,
 `skills/aep`; toolchain, OPA bundle, grammar and upstream-artifact trees arrive with later tasks.
 
 ## Rules

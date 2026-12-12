@@ -25,6 +25,16 @@ How it works:
 If `ci-required` is not marked required, nothing changes; and a required status check that is
 skipped counts as passing on GitHub, which is why this job's `if:` is limited to PRs, where every needed job runs.
 
+## Caveat: the aggregate is only as strong as who can change it
+
+`ci-required` is computed by the same workflow file and the same gate binary that a pull request can edit. A PR can change
+`.github/workflows/ci.yml` and the gate binary source in `control-plane/cmd/bootgate` and still make `ci-required` green
+(for example by emptying the `-required` list or making `bootgate needs` always succeed). Making the aggregate meaningful needs,
+on `develop`: branch protection that requires `ci-required` and a pull request review, and CODEOWNERS covering `.github/` and
+`control-plane/cmd/bootgate` with code-owner review required. **No CODEOWNERS file exists, and none of these settings is applied.**
+Creating CODEOWNERS and enabling the protection are the owner's decisions; until then `ci-required` is a convenience report,
+not a control that holds against a PR that edits the gate itself.
+
 ## Individual jobs (informational; not separately required)
 
 | Job | Family | Notes |
