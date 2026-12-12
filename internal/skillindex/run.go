@@ -8,7 +8,7 @@ import (
 
 const usage = `usage:
   skillindex build -src DIR -pin SHA -routing FILE [-out DIR] [-upstream OWNER/REPO] [-branch NAME]
-  skillindex verify [-root DIR]
+  skillindex verify [-root DIR]   (an explicit empty value for any flag is a usage error)
 `
 
 // Run is the CLI entry point. Exit codes: 0 ok, 1 build error or verify
@@ -32,7 +32,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
 		}
-		if fs.NArg() != 0 || o.Src == "" || o.Pin == "" || o.Routing == "" {
+		if fs.NArg() != 0 || o.Src == "" || o.Pin == "" || o.Routing == "" || o.Out == "" || o.Upstream == "" || o.Branch == "" {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
@@ -49,7 +49,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
 		}
-		if fs.NArg() != 0 {
+		if fs.NArg() != 0 || *root == "" {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}

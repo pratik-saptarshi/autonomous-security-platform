@@ -38,10 +38,10 @@ func fix2Layout(t *testing.T) (outside string) {
 func TestSelfFix2DotDotThroughSymlinkRefused(t *testing.T) {
 	outside := fix2Layout(t)
 	// a read that would match must be refused (no data from outside); done first, before any update can alter the file
-	if f := run(func(x T) { compare(x, "td/lnk/../x.json", []byte(`{"a":1}`), false, false, os.Getenv) }); !f.failed {
+	if f := run(func(x T) { compare(x, "td/lnk/../x.json", []byte(`{"a":1}`), false, false, os.LookupEnv) }); !f.failed {
 		t.Fatal("read via symlink/.. must fail closed even when content matches")
 	}
-	if f := run(func(x T) { compare(x, "td/lnk/../x.json", []byte(`{"a":1}`), true, false, os.Getenv) }); !f.failed {
+	if f := run(func(x T) { compare(x, "td/lnk/../x.json", []byte(`{"a":1}`), true, false, os.LookupEnv) }); !f.failed {
 		t.Fatal("byte-exact read via symlink/.. must fail closed")
 	}
 	paths := []string{"td/lnk/../x.json", "td/lnk/../new.json", "td/inlinkdir/../td/ok.json", "td/inlinkdir/../ok.json"}
@@ -70,11 +70,11 @@ func TestSelfFix2UncleanPathsRefused(t *testing.T) {
 	fix2Layout(t)
 	// pinned: any path that is not already in Clean form is refused, including a leading "./"
 	for _, p := range []string{"./td/ok.json", "td//ok.json", "td/./ok.json", "td/real/../ok.json", "td/ok.json/"} {
-		if f := run(func(x T) { compare(x, p, []byte(`{"a":1}`), false, false, os.Getenv) }); !f.failed {
+		if f := run(func(x T) { compare(x, p, []byte(`{"a":1}`), false, false, os.LookupEnv) }); !f.failed {
 			t.Errorf("unclean path %q must be refused", p)
 		}
 	}
-	if f := run(func(x T) { compare(x, "td/ok.json", []byte(`{"a":1}`), false, false, os.Getenv) }); f.failed {
+	if f := run(func(x T) { compare(x, "td/ok.json", []byte(`{"a":1}`), false, false, os.LookupEnv) }); f.failed {
 		t.Fatalf("clean path must work: %s", f.out())
 	}
 }

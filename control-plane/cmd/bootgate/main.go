@@ -18,6 +18,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -185,6 +186,13 @@ func checkBlob(path string) error {
 		return errors.New("not a regular file")
 	case fi.Size() == 0:
 		return errors.New("file is empty")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return errors.New("file is empty (whitespace only)")
 	}
 	return nil
 }
@@ -381,6 +389,64 @@ func parseCSV(s string) ([]string, bool) {
 	return parts, true
 }
 
+// firstDuplicate returns a name that appears more than once, if any.
+func firstDuplicate(vs []string) (string, bool) {
+	seen := map[string]bool{}
+	for _, v := range vs {
+		if seen[v] {
+			return v, true
+		}
+		seen[v] = true
+	}
+	return "", false
+}
+
+// rejectDuplicateKeys walks every object in the document and refuses a key that
+// repeats (compared case-insensitively, after unescaping). encoding/json keeps
+// the last value, which would let a second "result" key overwrite the first.
+func rejectDuplicateKeys(raw string) error {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	var walk func() error
+	walk = func() error {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		d, ok := tok.(json.Delim)
+		if !ok {
+			return nil
+		}
+		switch d {
+		case '[':
+			for dec.More() {
+				if err := walk(); err != nil {
+					return err
+				}
+			}
+		case '{':
+			seen := map[string]bool{}
+			for dec.More() {
+				kt, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				k, _ := kt.(string)
+				f := strings.ToLower(k)
+				if seen[f] {
+					return fmt.Errorf("duplicate key %s", quote(k))
+				}
+				seen[f] = true
+				if err := walk(); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = dec.Token() // the closing delimiter
+		return err
+	}
+	return walk()
+}
+
 // runNeeds judges GitHub's needs context (JSON in $NEEDS). Only "success" passes a
 // required job; skipped, cancelled, failure, missing and empty results all block.
 // Reported-only jobs must also be "success" but print SKIP, never PASS.
@@ -402,6 +468,12 @@ func runNeeds(args []string, out, errw io.Writer) int {
 	if len(req) == 0 {
 		line(out, "FAIL: needs: no required jobs named (an empty requirement proves nothing)\n")
 		return 1
+	}
+	for _, l := range [][]string{req, rep} {
+		if n, dup := firstDuplicate(l); dup {
+			line(out, "FAIL: %s: duplicate name in the job list (name each job once)\n", n)
+			return 1
+		}
 	}
 	listed := map[string]bool{}
 	for _, n := range req {
@@ -429,8 +501,14 @@ func runNeeds(args []string, out, errw io.Writer) int {
 		line(out, "FAIL: needs: %s is not valid JSON for the needs context: %v\n", *envName, err)
 		return 1
 	}
-	if dec.More() {
-		line(out, "FAIL: needs: %s is not valid JSON: trailing data\n", *envName)
+	// More() is false for a closing bracket, so it cannot see `}}}`; demand EOF.
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err != io.EOF {
+		line(out, "FAIL: needs: %s is not valid JSON: trailing data after the document\n", *envName)
+		return 1
+	}
+	if err := rejectDuplicateKeys(raw); err != nil {
+		line(out, "FAIL: needs: %s is not valid JSON for the needs context: %v\n", *envName, err)
 		return 1
 	}
 	got := map[string]jobResult{}

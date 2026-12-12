@@ -9,7 +9,7 @@ import (
 
 const usage = `usage:
   vendorpin verify    [-root DIR] (-all | -tree PATH [-manifest PATH])   read-only
-  vendorpin generate  [-root DIR] -tree PATH [-manifest PATH]           deliberate, refused when CI is set
+  vendorpin generate  [-root DIR] -tree PATH [-manifest PATH]           deliberate, refused when CI or GITHUB_ACTIONS is set (even to empty)
   vendorpin freshness [-root DIR] -at RFC3339 -out FILE                 record-only run record, no network
 `
 
@@ -82,7 +82,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return usageErr()
 		}
 		for _, v := range []string{"CI", "GITHUB_ACTIONS"} {
-			if os.Getenv(v) != "" {
+			if _, set := os.LookupEnv(v); set { // existence, not content: CI= is still CI
 				fmt.Fprintf(stderr, "vendorpin generate: refused: %s is set; regenerating a manifest is a deliberate, reviewed local action\n", v)
 				return 1
 			}

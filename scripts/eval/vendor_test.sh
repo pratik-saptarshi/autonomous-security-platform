@@ -88,6 +88,7 @@ echo "-- generate is deliberate, never from CI"
 fresh; rm "$WORK/tree.sha256"
 if CI=true "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 || [ -e "$WORK/tree.sha256" ]; then fail "generate must refuse under CI=true and write nothing"; else pass "generate refused under CI=true"; fi
 if GITHUB_ACTIONS=true env -u CI "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 || [ -e "$WORK/tree.sha256" ]; then fail "generate must refuse under GITHUB_ACTIONS=true and write nothing"; else pass "generate refused under GITHUB_ACTIONS=true"; fi
+if CI= "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 || [ -e "$WORK/tree.sha256" ]; then fail "generate must refuse when CI is set but empty and write nothing"; else pass "generate refused under CI= (set but empty)"; fi
 if env -u CI -u GITHUB_ACTIONS "$BIN" generate -root "$WORK" -tree tree -manifest tree.sha256 >/dev/null 2>&1 && cmp -s "$WORK/tree.sha256" "$ROOT/$FIX/tree.sha256"; then pass "generate reproduces the committed fixture manifest byte-for-byte"; else fail "generate output differs from sha256sum-built fixture manifest"; fi
 
 echo "-- real vendored tree(s)"
