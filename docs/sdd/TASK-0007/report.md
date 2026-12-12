@@ -1,6 +1,6 @@
 # TASK-0007 implementer report (run 1)
 
-Status: RED recorded (this section). GREEN, commit list and the not-verified list are appended in later commits.
+Status: GREEN complete; independent review pending.
 
 ## 1. Domain-model check
 
@@ -91,3 +91,93 @@ to skillindex is therefore needed. The "no Dependabot config" pass is true today
 The failure reason in both stages matches the brief's independently stated reason. Note the clean tree and the
 edited tree fail/pass for the stated reason, not for a missing-manifest reason: the fixture manifest exists and is
 correct (built with sha256sum), and the missing-manifest case is a separate assertion with its own message.
+
+## 4. GREEN
+
+Implementation (smallest that passes; stdlib only, no new go.mod requires, no Python):
+- `internal/vendorpin/vendorpin.go`: strict manifest parser, PROVENANCE field check, per-component Lstat chain,
+  tree scan (symlink, non-regular, empty directory, unrepresentable names, SameFile check between Lstat and open),
+  `Verify` (read-only), `Generate`.
+- `internal/vendorpin/registry.go`: manifest naming convention and registry (`.github/vendor/*.sha256`),
+  `VerifyAll`, `WriteManifest` (temp file + rename, refuses symlinked target/parents), `WriteFreshness`.
+- `internal/vendorpin/run.go`, `cmd/vendorpin/main.go`: CLI `verify | generate | freshness`; exit 0 ok, 1 failure, 2 usage.
+- Data: `skills/aep/PROVENANCE.md`, `.github/vendor/skills__aep.sha256` (263 entries, every file including
+  PROVENANCE.md; byte-identical to an independent `sha256sum` listing, checked with `cmp`), `.gitattributes`
+  (`-text` on `skills/aep/**`, `eval/vendor/**`, `.github/vendor/**`), `docs/deps/VENDOR-PINNING.md` (rules, the
+  PROVENANCE template, freshness stub), `eval/index.json` (TASK-0007 planned -> passing, with files).
+- skillindex was NOT changed: `skillindex verify` already tolerates `skills/aep/PROVENANCE.md` (proved in the RED
+  stage and by the eval), so no check was weakened.
+
+Mutation proof of the library tests (implementation temporarily broken, tests re-run, original restored, final run
+green): disabling the hash comparison failed 5 tests; disabling the symlink-entry check failed
+TestSymlinkInsteadOfFileFailsEvenWithSameBytes, TestSymlinkedDirectoryInsideTree, TestGenerateRefusesBadTrees;
+disabling the parent-component symlink check failed TestSymlinkedParentComponent and
+TestSymlinkedManifestParent. Real-tree mutation: a one-byte edit of `skills/aep/SOURCES.md` made
+`vendorpin verify -all` print `FAIL: skills/aep: SOURCES.md: content mismatch ...` and exit 1; restored, it printed ok.
+
+### GREEN output
+
+`bash scripts/eval/vendor_test.sh` (working tree):
+
+    == result: 23 passed, 0 failed ==      exit=0
+
+Full suite, `bash scripts/eval/bootstrap.sh` (runs on a clone of committed HEAD a8b8924), exit 0:
+
+    -- TASK-0007 vendor pinning (library tests + eval/vendor/broken-pin)
+    PASS: vendorpin library (go vet + go test ./internal/vendorpin ./cmd/vendorpin)
+    PASS: vendor-pin eval (scripts/eval/vendor_test.sh)
+    ...
+    == result: 59 passed, 0 failed ==
+
+(57 before; +2 new checks; 0 failures.) `go test ./internal/...` also passes, including `internal/evalcorpus`
+(index vs filesystem) after adding `eval/vendor/` content, and `go run ./cmd/skillindex verify` prints ok.
+
+## 5. Decisions on the brief's open items
+
+- SUB-0007.1: only ONE real vendored tree exists (`skills/aep`). The second tree is the fixture under
+  `eval/vendor/broken-pin/tree`. Toolchain, OPA bundle and grammar trees arrive in later tasks; none were invented.
+- SUB-0007.2: verifier is read-only; regeneration is the explicit `generate` command, refused when `CI` is set.
+- SUB-0007.3: implemented as a `freshness` subcommand that writes a record-only JSON run record to a path inside
+  the repo root (never overwrites; no network; timestamp supplied by the caller). There is no cron register in the repo,
+  so "writes to the cron register" is NOT done; the record path restriction (inside `-root`) is a deliberate
+  simplification to keep every path component checkable.
+- CI wiring: a `vendor-integrity` job is TASK-0006 (SUB-0006.1). `.github/workflows/ci.yml` was not edited; the
+  verifier runs via `bootstrap.sh`, which CI already runs.
+- Dependabot: no config exists, so the DoD item is vacuously satisfied. `vendor_test.sh` fails if a config appears,
+  to force a re-check (note: that will make the first PR adding Dependabot touch this eval).
+- Domain terms: none added.
+
+## 6. Commit list
+
+    e18e9d4 test(vendorpin): RED eval and tests for vendor-pinning integrity (TASK-0007)
+    a8b8924 feat(vendorpin): sha256 manifests, PROVENANCE check, verifier and freshness stub (TASK-0007)
+    (plus this report update as a docs(sdd) commit)
+
+## 7. Not verified / known gaps
+
+- No independent review has happened; nothing here is self-reviewed as a substitute.
+- Unregistered trees are undetected: the registry is the set of manifests, so a vendored tree that someone adds
+  WITHOUT a manifest is not noticed. Discovering vendored trees (for example by looking for PROVENANCE.md files
+  outside registered trees) is not implemented.
+- The manifest registry directory itself is not integrity-protected beyond review: deleting a manifest AND its
+  tree together passes (as does replacing both). A manifest proves "unchanged since reviewed", nothing more.
+- Race conditions: the verifier checks Lstat then opens (with a SameFile check on files) but does not defend against
+  a concurrent writer; fine for a single-writer CI checkout, not proven otherwise.
+- Case-insensitive or Unicode-normalizing filesystems (macOS, Windows) are not specially handled: two paths differing
+  only by case are distinct manifest lines. Only Linux was exercised; Windows was not run (symlink and FIFO tests
+  skip or are build-tagged `unix`).
+- `.gitattributes` `-text` was verified with `git check-attr`; a clone with `core.autocrlf=true` was not re-run
+  for the vendor trees (the pre-existing bootstrap check only covers goldentest).
+- `.gitignore` contains the line `vendor/   # only if vendoring ...`; trailing comments are not valid gitignore
+  syntax so that pattern is a literal that matches nothing, which is why `.github/vendor/` and `eval/vendor/` are
+  tracked (checked with `git check-ignore`). Someone "fixing" that line would silently ignore these directories.
+- The PROVENANCE check is presence/non-empty/non-placeholder only. It does not verify that the Pinned value
+  matches the real upstream, that the licence statement is true, or that the exclusions list is complete; and the
+  `skills/aep` PROVENANCE.md licence line inherits the unresolved licence caveats in `NOTICES/README.md`.
+- `skillindex build` rewrites `lib/`, `index/`, `MANIFEST.json`, `SOURCES.md` in place; after a rebuild the
+  manifest must be regenerated by hand (that is intended: it is the reviewed step), but nothing automates or
+  reminds beyond `verify -all` failing.
+- Freshness lane: no scheduling, no upstream comparison, no cron register; records only.
+- The `at` timestamp is trusted as given; it is not checked against anything.
+- Tests run through `go test`, which honours `GOFLAGS=-mod=readonly` etc. only when set by bootstrap; standalone
+  `vendor_test.sh` sets them itself.
