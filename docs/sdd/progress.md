@@ -21,7 +21,7 @@ Defect D1: TASK-0001 RED-reason text is garbled in the card; read as "no workspa
 Spike/research findings are stored in `docs/spikes/FINDINGS-REGISTER.md`, keyed to consuming tasks (entry-gate notes). The controller copies the relevant rows into each task brief.
 
 ## Owner instruction: NeuroStrata runtime dependency (2026-12-12)
-Ruling: not implemented as given. It conflicts with adopted A1 (NeuroStrata memory-only, no authority; ledger = runtime task record) and with offline-CLI/gate and zero-extra-deployment rules. Draft A2 filed: `docs/plans/2026-12-12-runtime-amendment-a2.md`, awaiting owner decisions O1–O4. Upstream pinned by digest in the draft; nothing vendored (TASK-0007 not yet executed; eval-first).
+Ruling: not implemented as given. It conflicts with adopted A1 (NeuroStrata memory-only, no authority; ledger = runtime task record) and with offline-CLI/gate and zero-extra-deployment rules. A2 (adopted 2026-12-12; validator corrections applied) filed: `docs/plans/2026-12-12-runtime-amendment-a2.md`, awaiting owner decisions O1–O4. Upstream pinned by digest in the draft; nothing vendored (TASK-0007 not yet executed; eval-first).
 
 ### TASK-0001 closure notes (controller)
 Evidence: RED 853aa97 (1 pass / 25 fail, reason 'no workspaces exist yet') → GREEN 6110c78 → report 3d14821; fix round 1 RED 908a0a0 → GREEN 84ca48a → record 36a05b1. Controller re-run: `bash scripts/eval/bootstrap.sh` exit 0, 49 passed / 0 failed; no tracked Python. Bootstrap protocol: pillar templates retrofitted at TASK-0097.
@@ -31,3 +31,5 @@ Entry-gate notes for later tasks: TASK-0006 — reuse `control-plane/cmd/ciguard
 
 ### Owner decisions O1–O4 received 2026-12-12 — Amendment A2 ADOPTED
 O1 NeuroStrata for the cloud build lane and the control-plane agent surface; O2 ledger authoritative; O3 independent supervised secondary process; O4 pinned upstream binary = non-platform code but a declared, always-installed platform dependency (ADR-0001). Registered TASK-0106–0111 (FEAT-9.8). Open: O5 — persistence of build-lane memory across ephemeral cloud containers; R0 budget ruling (30 vs ~40 tasks) still pending. Independent validation of the A2/ADR adoption requested (milestone).
+
+Validator ruling (A2 adoption): APPROVE WITH CORRECTIONS applied in A2 §3.1/§3.2 — explicit D5/P10 amendment, build-lane supersession of A1 §4/§21.6/§21.7/TASK-0103/0105 and the R0 exit bullet (suspended until O5), role split rebuildable vs learnings, and a list of points awaiting owner confirmation.

@@ -1,11 +1,11 @@
 # Runtime Amendment A2 — NeuroStrata as a declared, pinned platform dependency
 
-Status: **ADOPTED by the owner, 2026-12-12** (decisions O1–O4 below, given in the owner's own words in session). Amends A1 (PR #3, `docs/plans-amendments-a1`) where stated; A1, v1.1 and v1.2 are not edited. Nothing is vendored, built or wired yet: every implementation task below is eval-first and unstarted.
+Status: **ADOPTED by the owner, 2026-12-12** (decisions O1–O4 below, as given by the owner in session and recorded here in paraphrase). Amends A1 (PR #3, `docs/plans-amendments-a1`) where stated; A1, v1.1 and v1.2 are not edited. Nothing is vendored, built or wired yet: every implementation task below is eval-first and unstarted.
 
 ## 1 · The owner's instructions (as received) and how they are read
 1. "Add latest NeuroStrata binary as a build runtime dependency for asp, for durable task management, persistent memory management and AST, taskgraph and memory graph capabilities at runtime."
 2. "Check on github.com/cognilogical/neurostrata releases."
-3. "Use both the [ledger?] and NeuroStrata runtime — one is persistent on local disk and the other is a runtime in-memory representation." The message was garbled; **read as**: use *both* the Canonical Event Ledger and NeuroStrata at runtime — the ledger as the durable on-disk record, NeuroStrata as the runtime working representation (task graph, memory graph, AST). Confirmed by the owner (O1, O2).
+3. "Use both the [ledger?] and NeuroStrata runtime — one is persistent on local disk and the other is a runtime in-memory representation." The message was garbled; **read as**: use *both* the Canonical Event Ledger and NeuroStrata at runtime — the ledger as the durable on-disk record, NeuroStrata as the runtime working representation (task graph, memory graph, AST). Reading adopted with O1/O2; the "in-memory" wording is loose: NeuroStrata is a disk-backed daemon, and "runtime working representation" is meant.
 
 ## 2 · Verified facts about the upstream (read-only inspection, 2026-12-12)
 | Item | Finding |
@@ -25,6 +25,18 @@ Status: **ADOPTED by the owner, 2026-12-12** (decisions O1–O4 below, given in 
 | O2 | The ledger stays authoritative for task state (A1 conflict rule stands). |
 | O3 | NeuroStrata runs as an **independent, supervised, secondary** process. |
 | O4 | Pinned upstream binaries are **non-platform code but a declared platform dependency, always installed during platform deployment** (ADR-0001). |
+
+## 3.1 · What A2 amends (explicit; nothing below is silent)
+| Prior text | Change |
+|---|---|
+| A1 §21 and v1.2 **D5**: NeuroStrata is a Go MCP client module, "not a new deployed component"; the Signing Service is the only separate deployment | **Amended**: the control-plane/agent profile also runs NeuroStrata as a second, supervised, secondary, non-authoritative process. P10 operability note required: it must be upgradable (re-vendor), backed up (export), restorable and explainable by one operator; TASK-0106/0107 evals must show this. |
+| A1 §21: NeuroStrata is memory only | **Amended**: also hosts a task graph and AST graph as a rebuildable projection (O1/O3). |
+| A1 §1(c)/conflict rule: learned memory is agent-inscribed and ledger-pointered | **Unchanged and split**: the task/memory/AST *graph projection* is rebuildable from the ledger; *learnings memory* is not rebuildable and stays pointer-linked to ledger facts. Neither is authoritative. |
+| A1 §4, §21.6, §21.7, R0 exit bullet, TASK-0103/0105 build-lane branch (namespace `asp`, inscription provenance `build-lane`) | **Superseded for the build lane**: the lane uses its own instance and namespace `asp-build`. Those A1 items are restated against `asp-build`; the R0 exit bullet's "verified asp inscription per closed task" is **unsatisfiable under ephemeral containers until O5 is resolved** and is suspended until then. A1 allowed manual inscription via the sanctioned route only; A2 permits build subagents to use the build-lane instance directly (broader contact, confined to that instance). |
+| README/ARCHITECTURE: no persistent service for local use | **Unchanged for the CLI and gate**; text to be clarified to "CLI/gate: none; control-plane profile runs a secondary daemon" when TASK-0106 lands. |
+
+## 3.2 · Points decided on the owner's behalf, pending confirmation
+Scope of "always installed" = control-plane/agent profile deployment, not the offline CLI/gate (interpretation of O4); AST-ingest trust-zone rule (§4.6) including treating this repository as owner-trusted; licence scan as a deployment gate (TASK-0111); milestone placement (supervisor at M4, earlier than A1's M7 client); and the build-lane persistence procedure (O5). Silence is not adoption of these; they take effect when confirmed.
 
 ## 4 · Resolved design
 1. **Two stores, two roles.** Ledger = signed, append-only, durable on local disk, authoritative for what a runtime task did. NeuroStrata = runtime working representation (task graph, memory graph, AST graph) and memory; populated from ledger events, rebuildable from them, never written back (P1). It holds no authority and is never evidence; the gate never calls it (A1 §21 unchanged).
