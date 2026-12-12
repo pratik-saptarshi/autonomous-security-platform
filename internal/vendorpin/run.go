@@ -39,6 +39,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	usageErr := func() int { fmt.Fprint(stderr, usage); return 2 }
+	if *root == "" {
+		return usageErr() // an empty root would silently mean the current directory
+	}
 	resolve := func() (string, bool) {
 		if *manifest != "" {
 			return *manifest, true

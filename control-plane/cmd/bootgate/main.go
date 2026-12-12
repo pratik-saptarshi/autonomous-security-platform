@@ -30,6 +30,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -143,7 +144,7 @@ func boot(specs []string, out io.Writer) int {
 			return 1
 		}
 		if (kind == "blob") != hasPath {
-			line(out, "FAIL: %s: malformed spec %q (want blob:NAME=PATH or skip:NAME)\n", name, s)
+			line(out, "FAIL: %s: malformed spec %s (want blob:NAME=PATH or skip:NAME)\n", name, quote(s))
 			return 1
 		}
 		if seen[name] {
@@ -171,6 +172,9 @@ func boot(specs []string, out io.Writer) int {
 }
 
 func checkBlob(path string) error {
+	if path == "" {
+		return errors.New("empty path")
+	}
 	fi, err := lstatChain(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -285,7 +289,12 @@ func aggregate(args []string, out io.Writer) int {
 	for _, r := range results {
 		n, v, ok := strings.Cut(r, "=")
 		if !ok || !nameRE.MatchString(n) {
-			line(out, "FAIL: %s: malformed result (want NAME=PASS|SKIP|FAIL)\n", r)
+			line(out, "FAIL: %s: malformed result (want NAME=PASS|SKIP|FAIL)\n", shorten(r))
+			return 1
+		}
+		// every supplied value must be exactly PASS, SKIP or FAIL, required name or not
+		if !validResult(v) {
+			line(out, "FAIL: %s: unrecognised result %s\n", n, quote(v))
 			return 1
 		}
 		got[n] = append(got[n], v)
@@ -306,12 +315,12 @@ func aggregate(args []string, out io.Writer) int {
 		switch {
 		case len(vals) == 0:
 			why = "no result (a check that did not report counts as failed)"
-		case anyOther(vals) != "":
-			why = fmt.Sprintf("unrecognised result %q", anyOther(vals))
 		case has(vals, "SKIP"):
 			why = "skipped (SKIP never satisfies a required check)"
 		case has(vals, "FAIL"):
 			why = "reported FAIL"
+		case !allPass(vals):
+			why = "result is not PASS" // unreachable while validResult guards the input; kept so a gap still blocks
 		}
 		if why != "" {
 			line(out, "FAIL: %s: %s\n", n, why)
@@ -336,13 +345,27 @@ func has(vs []string, w string) bool {
 	return false
 }
 
-func anyOther(vs []string) string {
+func validResult(v string) bool { return v == "PASS" || v == "SKIP" || v == "FAIL" }
+
+func allPass(vs []string) bool {
 	for _, v := range vs {
-		if v != "PASS" && v != "SKIP" && v != "FAIL" {
-			return v
+		if v != "PASS" {
+			return false
 		}
 	}
-	return ""
+	return len(vs) > 0
+}
+
+// quote returns a bounded, fully escaped Go-quoted form of untrusted text.
+func quote(s string) string { return strconv.Quote(shorten(s)) }
+
+// shorten bounds untrusted text echoed into a token line.
+func shorten(s string) string {
+	const max = 48
+	if r := []rune(s); len(r) > max {
+		return string(r[:max]) + "..."
+	}
+	return s
 }
 
 func parseCSV(s string) ([]string, bool) {
@@ -396,17 +419,37 @@ func runNeeds(args []string, out, errw io.Writer) int {
 		line(out, "FAIL: needs: environment variable %s is not set or empty\n", *envName)
 		return 1
 	}
-	var got map[string]struct {
-		Result string `json:"result"`
+	type jobResult struct {
+		Result    string
+		HasResult bool
 	}
+	var top map[string]json.RawMessage
 	dec := json.NewDecoder(strings.NewReader(raw))
-	if err := dec.Decode(&got); err != nil || got == nil {
+	if err := dec.Decode(&top); err != nil || top == nil {
 		line(out, "FAIL: needs: %s is not valid JSON for the needs context: %v\n", *envName, err)
 		return 1
 	}
 	if dec.More() {
 		line(out, "FAIL: needs: %s is not valid JSON: trailing data\n", *envName)
 		return 1
+	}
+	got := map[string]jobResult{}
+	for k, v := range top {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(v, &fields); err != nil || fields == nil {
+			line(out, "FAIL: needs: %s is not valid JSON for the needs context: job %s is not an object\n", *envName, quote(k))
+			return 1
+		}
+		jr := jobResult{}
+		if rawRes, ok := fields["result"]; ok { // exact, case-sensitive key
+			var s *string
+			if err := json.Unmarshal(rawRes, &s); err != nil || s == nil {
+				line(out, "FAIL: needs: %s is not valid JSON for the needs context: job %s: \"result\" is not a string\n", *envName, quote(k))
+				return 1
+			}
+			jr.Result, jr.HasResult = *s, true
+		}
+		got[k] = jr
 	}
 	var extra []string
 	for k := range got {
@@ -426,13 +469,16 @@ func runNeeds(args []string, out, errw io.Writer) int {
 		case !ok:
 			line(out, "FAIL: %s: no result (job did not report; counts as failed)\n", n)
 			bad++
+		case !r.HasResult:
+			line(out, "FAIL: %s: job has no \"result\" field\n", n)
+			bad++
 		case r.Result == "success":
 			line(out, "PASS: %s\n", n)
 		case r.Result == "skipped":
 			line(out, "FAIL: %s: skipped (SKIP never satisfies a required check)\n", n)
 			bad++
 		default:
-			line(out, "FAIL: %s: job result is %q (only success passes)\n", n, r.Result)
+			line(out, "FAIL: %s: job result is %s (only success passes)\n", n, quote(r.Result))
 			bad++
 		}
 	}
@@ -442,10 +488,13 @@ func runNeeds(args []string, out, errw io.Writer) int {
 		case !ok:
 			line(out, "FAIL: %s: no result (job did not report; counts as failed)\n", n)
 			bad++
+		case !r.HasResult:
+			line(out, "FAIL: %s: job has no \"result\" field\n", n)
+			bad++
 		case r.Result == "success":
 			line(out, "SKIP: %s: reported only, not required (no check behind it yet; success here is not evidence)\n", n)
 		default:
-			line(out, "FAIL: %s: job result is %q (only success passes)\n", n, r.Result)
+			line(out, "FAIL: %s: job result is %s (only success passes)\n", n, quote(r.Result))
 			bad++
 		}
 	}
@@ -461,6 +510,10 @@ func notrun(args []string, out, errw io.Writer) int {
 		return usage(errw)
 	}
 	name, path := args[0], args[1]
+	if path == "" || strings.TrimSpace(path) != path {
+		line(out, "FAIL: %s: target path is empty or has surrounding whitespace (cannot tell absent from unspecified)\n", name)
+		return 1
+	}
 	_, err := os.Lstat(path)
 	switch {
 	case err == nil:

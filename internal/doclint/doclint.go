@@ -206,7 +206,11 @@ func destination(s string) string {
 
 func (c *checker) checkLink(file string, n int, raw string) {
 	at := fmt.Sprintf("%s:%d: %s", file, n, raw)
-	if raw == "" || scheme.MatchString(raw) {
+	if raw == "" {
+		c.fail("%s:%d: empty link destination", file, n)
+		return
+	}
+	if scheme.MatchString(raw) {
 		return
 	}
 	if strings.HasPrefix(raw, "/") {
@@ -277,6 +281,9 @@ func (c *checker) checkFile(rel string) {
 // Check lints README.md, AGENTS.md and docs/**/*.md below root and returns the
 // failures. Anything unreadable, symlinked or missing is a failure, never a skip.
 func Check(root string) []string {
+	if root == "" {
+		return []string{"empty root (refusing to read it as the current directory)"}
+	}
 	c := &checker{root: root, slugs: map[string]map[string]bool{}}
 	var files []string
 	for _, f := range []string{"README.md", "AGENTS.md"} {
@@ -330,7 +337,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("doclint", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	root := fl.String("root", ".", "repository root")
-	if err := fl.Parse(args); err != nil || fl.NArg() != 0 {
+	if err := fl.Parse(args); err != nil || fl.NArg() != 0 || *root == "" {
 		fmt.Fprintln(stderr, "usage: doclint [-root DIR]")
 		return 2
 	}

@@ -410,6 +410,9 @@ func loadManifest(root, manifest string) ([]Entry, error) {
 // (root-relative, outside the tree). It never writes. An empty result means the
 // tree is byte-for-byte what the manifest pins.
 func Verify(root, tree, manifest string) []string {
+	if root == "" {
+		return []string{"empty root (refusing to read it as the current directory)"}
+	}
 	if !validPath(tree) {
 		return []string{fmt.Sprintf("%q: invalid tree path", tree)}
 	}
@@ -464,6 +467,9 @@ func Verify(root, tree, manifest string) []string {
 // fail the structural checks (symlinks, non-regular files, empty directories,
 // bad PROVENANCE.md). Writing the result is the caller's deliberate act.
 func Generate(root, tree string) ([]byte, error) {
+	if root == "" {
+		return nil, errors.New("empty root (refusing to read it as the current directory)")
+	}
 	s := scanTree(root, tree)
 	if len(s.fails) > 0 {
 		return nil, fmt.Errorf("tree %s cannot be pinned: %s", tree, strings.Join(s.fails, "; "))

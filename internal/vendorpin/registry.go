@@ -130,6 +130,9 @@ func unregisteredProvenance(root string, registered []string) []string {
 // VerifyAll verifies every tree registered under RegistryDir and fails any
 // PROVENANCE.md that lives outside a registered tree.
 func VerifyAll(root string) []string {
+	if root == "" {
+		return []string{"empty root (refusing to read it as the current directory)"}
+	}
 	names, fails := registry(root)
 	var trees []string
 	for _, n := range names {
@@ -236,6 +239,9 @@ type freshRecord struct {
 // with upstream and updates nothing; "at" is supplied by the caller (never the
 // wall clock) as an RFC 3339 timestamp.
 func WriteFreshness(root, at, out string) error {
+	if root == "" {
+		return errors.New("empty root (refusing to read it as the current directory)")
+	}
 	if _, err := time.Parse(time.RFC3339, at); err != nil {
 		return fmt.Errorf("-at must be an RFC 3339 timestamp: %v", err)
 	}
