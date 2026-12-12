@@ -205,8 +205,8 @@ func TestSelfDiffFormat(t *testing.T) {
 	got := "a\nb\nc\nX\ne\nf\ng\nh\n"
 	d := DiffExact("g.golden", []byte(want), []byte(got))
 	exp := "--- g.golden\n+++ got\n@@ -1,7 +1,7 @@\n a\n b\n c\n-d\n+X\n e\n f\n g\n"
-	if d != exp {
-		t.Fatalf("unified diff mismatch:\n%q\nwant\n%q", d, exp)
+	if !strings.HasPrefix(d, "first difference at byte 6 ") || !strings.HasSuffix(d, exp) {
+		t.Fatalf("unified diff mismatch:\n%q\nwant suffix\n%q", d, exp)
 	}
 	d = DiffExact("g", []byte("a\nb"), []byte("a\nb\n"))
 	mustContain(t, "no-newline diff", d, "\\ No newline at end of file", "@@ ")
