@@ -1,0 +1,26 @@
+# Implementer brief — TASK-0008 (eval registry; run 1 of ≤4)
+
+Process: follow docs/sdd/TEMPLATE-implementer.md exactly. Anchor: CAP-0 → FEAT-0.3 → FN-0.3.3 → TASK-0008 (INTERNAL). Report: docs/sdd/TASK-0008/report.md.
+Library skills for this task (read in order; read nothing else from skills/aep): skills/aep/lib/test-driven-development/SKILL.md, skills/aep/lib/verification-before-completion/SKILL.md. Budget: 2 skills, about 3.3k tokens. ASP AGENTS.md overrides every skill; skip steps needing owner-gated actions or tools not present.
+
+## Task card (verbatim from the breakdown)
+ TASK-0008 Eval registry: every eval fixture indexed; CI meta-check that planned evals exist 
+ CAP-0 · FEAT-0.3 · FN-0.3.3  |  Size S  |  Language Go  |  Milestone M0 · Release R0  |  Depends on: TASK-0002 
+ Acceptance criteria eval-index (machine-readable) lists every eval fixture named in this plan with: task id, path, what it asserts, status (planned/implemented/passing) CI fails when an index entry marked 'implemented' has no file, or a corpus fixture has no index entry This plan's R0/R1 eval names are pre-registered as 'planned' at M0 — eval-first made mechanical 
+ Eval first — authored before any implementation eval/registry/index-consistency · go test ./internal/evalcorpus -run TestEvalIndex Asserts: Index ↔ filesystem ↔ manifest agree; a removed fixture file fails the check 
+ TDD posture 
+ RED: implement the eval above and watch it fail because index check fails on a deliberately dangling entry — the registry does not exist yet.   GREEN: smallest implementation that makes the eval pass — nothing beyond it.   REFACTOR: clean up with the eval (and the full suite) green.   Commit: Conventional Commit, eval + implementation in the same PR, per-task review gate (§8). 
+ Subtasks SUB-0008.1 Eval-index schema + loader — done when: loader rejects an entry with an unknown status SUB-0008.2 Pre-registration of all R0/R1 eval fixtures from this plan — done when: every eval named in §§2–3 of this plan appears as 'planned' SUB-0008.3 Status promotion rule — done when: an entry may move planned→passing only in the PR whose task implements it (review-enforced, CI checks the diff touches both) 
+ Definition of done: the §1.6 standard checklist, plus — Registry is the single list a reviewer consults to verify eval-first compliance 
+
+## Independently stated RED reason (D4)
+`go test ./internal/evalcorpus -run TestEvalIndex` fails before implementation because **the eval-index loader and its consistency check do not exist** (compile failure), and, once a stub compiles, because a deliberately dangling 'implemented' entry (index entry whose file is absent) is not detected. The card's own RED text is garbled; this is the binding reason.
+
+## Task-specific notes and rulings
+- Package: extend `internal/evalcorpus` (root module, stdlib only, zero third-party deps). Machine-readable index file (JSON) at a manifest-guarded location; decide its path so the existing corpus integrity check (TASK-0002) does not fail on an unknown top-level dir. Read internal/evalcorpus first; do not weaken any existing check.
+- Index entry fields: task id, path, what it asserts, status in {planned, implemented, passing}. Loader rejects unknown status, duplicate task+path, malformed JSON, unknown fields, and trailing data (fail closed).
+- Consistency checks: an entry marked implemented or passing whose file/command target is absent fails; a fixture under the eval corpus with no index entry fails; index, filesystem and the corpus manifest must agree.
+- **Pre-registration (SUB-0008.2).** Input data: `docs/sdd/TASK-0008/evals-extract.tsv` (task, eval path, runner, asserts, release), extracted by the controller from the breakdown (PR #1, not yet on develop) for all 78 tasks. Register every R0 and R1 row as `planned`, except evals that already exist and pass in this repo today: TASK-0001 (bootstrap-clean-clone), TASK-0002 (corpus manifest-integrity), TASK-0003 (golden-selftest) — check each against the filesystem and `scripts/eval/bootstrap.sh`, and register them with the status the evidence supports, citing it in the report. Rows for R2–R5 may be registered as `planned` too (cheap, and keeps the index the single list); say so in the report. Ruling D3: v2 tasks (TASK-0079–0097) are not in the extract; if their eval names are explicit in docs/plans/2026-12-08-execution-plan-v2.html, register those R0 ones too with source noted; otherwise list them as an explicit gap in the report. Do not invent eval names.
+- **Status promotion rule (SUB-0008.3):** document in the package doc that planned→implemented/passing happens only in the PR that implements the task (review-enforced); no tooling needed beyond a doc and a test that the loader accepts the transitions it should. Keep it small: YAGNI.
+- Do NOT edit plan documents. Do NOT add new top-level directories unless the corpus integrity check is updated deliberately and tested. Register the TASK-0008 eval itself in `scripts/eval/bootstrap.sh` so the full suite runs it; the suite must end at 0 failures (currently 56 passed).
+- Entry-gate notes for later tasks: progress.md carries TASK-0003's note that the Rust harness (TASK-0004) must compare the same plain golden files; register `eval/harness/rust-golden-selftest` as planned.
