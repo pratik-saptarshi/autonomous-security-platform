@@ -53,3 +53,6 @@ desktop.ini
 /tmp/
 .cache/
 /rust/target/
+
+# golden-harness temp files from an interrupted update
+.golden-*.tmp
