@@ -42,6 +42,18 @@ t() {
   if [ -n "$why" ]; then record "$name" 0 "$why: $(printf '%s' "$out" | tr '\n' '|')"; else record "$name" 1 ""; fi
 }
 
+# shim_path NAME SHIMFILE: a decoy bootgate on PATH that PASSES the shim's self-check. The only
+# acceptable outcome is exit 2 (binary not found): the shim must never search PATH.
+shim_path() {
+  N=$((N + 1))
+  local d="$TMP/pathroot.$N"
+  mkdir -p "$d/scripts/ci" "$d/decoy"
+  cp "$2" "$d/scripts/ci/bootgate.sh"
+  printf '#!/bin/sh\nif [ "$1" = boot ] && [ $# -eq 1 ]; then echo "FAIL: boot gate: no checks"; exit 1; fi\necho "PASS: decoy"\nexit 0\n' > "$d/decoy/bootgate"
+  chmod +x "$d/decoy/bootgate"
+  t "$1" 2 '' '^(PASS|OK)' -- env -u ASP_BOOTGATE PATH="$d/decoy:$PATH" bash "$d/scripts/ci/bootgate.sh" boot "blob:policy=$TMP/no-such-dir/policy.blob"
+}
+
 fresh_out() { N=$((N + 1)); o="$TMP/scan-out.$N.json"; }  # sets the caller's $o (no subshell, so N advances)
 
 # suite BIN: the gate assertions, independent of which binary is behind BIN.
@@ -82,6 +94,13 @@ suite() {
   t aggregate-missing-result-blocks 1 '^FAIL: policy-delta: no result' '^OK:' -- "$B" aggregate go-checks policy-delta -- go-checks=PASS
   t aggregate-all-pass 0 '^OK: aggregate' '^FAIL' -- "$B" aggregate go-checks docs-lint -- go-checks=PASS docs-lint=PASS
 
+  t boot-name-injection-blocked 1 '^FAIL: ' '^(PASS|OK)' -- "$B" boot $'blob:x\nPASS: forged=/dev/null'
+  t needs-all-success-passes 0 '^OK: needs' '^FAIL' -- env NEEDS='{"a":{"result":"success"},"r":{"result":"success"}}' "$B" needs -required a -reported r
+  t needs-reported-prints-skip-not-pass 0 '^SKIP: r: reported only' '^PASS: r' -- env NEEDS='{"a":{"result":"success"},"r":{"result":"success"}}' "$B" needs -required a -reported r
+  t needs-skipped-blocks 1 '^FAIL: a: skipped' '^OK:' -- env NEEDS='{"a":{"result":"skipped"},"r":{"result":"success"}}' "$B" needs -required a -reported r
+  t needs-failure-blocks 1 '^FAIL: a: job result is "failure"' '^OK:' -- env NEEDS='{"a":{"result":"failure"},"r":{"result":"success"}}' "$B" needs -required a -reported r
+  t needs-missing-result-blocks 1 '^FAIL: a: no result' '^OK:' -- env NEEDS='{"r":{"result":"success"}}' "$B" needs -required a -reported r
+
   t notrun-absent-reports-skip-only 0 '^SKIP: policy-delta: ' '(PASS|OK)' -- "$B" notrun policy-delta "$TMP/no-such-policy-dir"
   mkdir -p "$TMP/policy-dir-present"
   t notrun-present-fails 1 '^FAIL: policy-delta: .*exists' '^(PASS|OK|SKIP)' -- "$B" notrun policy-delta "$TMP/policy-dir-present"
@@ -115,6 +134,7 @@ else
   t shim-no-fallback-to-path 2 '' '^(PASS|OK)' -- env -u ASP_BOOTGATE PATH="$TMP/decoy:$PATH" bash "$TMP/shimroot/scripts/ci/bootgate.sh" boot "blob:policy=$FIX/policy-present/policy.blob"
   printf '#!/bin/sh\necho "PASS: stub"\nexit 0\n' > "$TMP/accept-all"; chmod +x "$TMP/accept-all"
   t shim-rejects-accept-everything-binary 2 '' '^(PASS|OK)' -- env ASP_BOOTGATE="$TMP/accept-all" bash "$SHIM" boot "blob:policy=$TMP/no-such-dir/policy.blob"
+  shim_path shim-never-searches-path "$SHIM"
   printf 'not executable' > "$TMP/notexec"
   t shim-rejects-non-executable 2 '' '^(PASS|OK)' -- env ASP_BOOTGATE="$TMP/notexec" bash "$SHIM" boot skip:x
 fi
@@ -137,6 +157,17 @@ printf '#!/bin/sh\n%s "$@"\nrc=$?\n[ "$1" = scan ] && exit 0\nexit $rc\n' "$REAL
 mutant scanner-warn-and-continue "$TMP/m-warn-continue" scan-error-blocks scan-crash-blocks scan-garbage-output-blocks scan-missing-output-blocks scan-missing-scanner-blocks
 printf '#!/bin/sh\n%s "$@"\nrc=$?\n[ "$1" = aggregate ] && exit 0\nexit $rc\n' "$REAL" > "$TMP/m-agg-ok"; chmod +x "$TMP/m-agg-ok"
 mutant aggregate-accepts-skip "$TMP/m-agg-ok" aggregate-skip-blocks aggregate-missing-result-blocks
+printf '#!/bin/sh\n%s "$@"\nrc=$?\n{ [ "$1" = aggregate ] || [ "$1" = needs ]; } && exit 0\nexit $rc\n' "$REAL" > "$TMP/m-needs-ok"; chmod +x "$TMP/m-needs-ok"
+mutant needs-accepts-skip-and-failure "$TMP/m-needs-ok" needs-skipped-blocks needs-failure-blocks needs-missing-result-blocks
+sed 's|^gate=.*|gate=${ASP_BOOTGATE:-$(command -v bootgate \|\| echo "$here/../../bin/bootgate")}|' "$SHIM" > "$TMP/m-shim-path.sh"
+if grep -q 'command -v bootgate' "$TMP/m-shim-path.sh"; then
+  MODE=mutant; FAILED=()
+  shim_path shim-never-searches-path "$TMP/m-shim-path.sh"
+  MODE=real
+  if [ -n "${FAILED[shim-never-searches-path]:-}" ]; then record "mutant 'shim falls back to PATH' is caught by: shim-never-searches-path" 1 ""; else record "mutant 'shim falls back to PATH' escaped shim-never-searches-path" 0 "decoy on PATH was accepted"; fi
+else
+  record "mutant 'shim falls back to PATH' could not be built (sed anchor)" 0 "shim layout changed"
+fi
 
 echo "== result: $PASSES passed, $FAILS failed =="
 [ "$FAILS" -eq 0 ] && [ "$PASSES" -gt 0 ]

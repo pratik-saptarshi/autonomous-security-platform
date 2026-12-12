@@ -329,3 +329,140 @@ func TestUnknownSubcommandAndNoArgsFailClosed(t *testing.T) {
 		}
 	}
 }
+
+// ---- fix round 1 ----
+
+func needsJSON(pairs ...string) string {
+	var parts []string
+	for i := 0; i+1 < len(pairs); i += 2 {
+		parts = append(parts, `"`+pairs[i]+`":{"result":"`+pairs[i+1]+`","outputs":{}}`)
+	}
+	return "{" + strings.Join(parts, ",") + "}"
+}
+
+func needs(t *testing.T, env string, args ...string) (int, string) {
+	t.Helper()
+	t.Setenv("NEEDS", env)
+	return gate(t, append([]string{"needs"}, args...)...)
+}
+
+func TestNeedsAllSuccessPassesAndReportedOnlyNeverPrintsPass(t *testing.T) {
+	rc, out := needs(t, needsJSON("a", "success", "b", "success", "policy-delta", "success"),
+		"-required", "a,b", "-reported", "policy-delta")
+	if rc != 0 || !hasLine(out, `^OK: needs \(2 required`) || !hasLine(out, `^PASS: a$`) {
+		t.Fatalf("rc=%d out=%s", rc, out)
+	}
+	if !hasLine(out, `^SKIP: policy-delta: reported only`) || hasLine(out, `^PASS: policy-delta`) {
+		t.Fatalf("reported-only job must print SKIP, never PASS:\n%s", out)
+	}
+}
+
+func TestNeedsBlocks(t *testing.T) {
+	for _, c := range []struct {
+		name, env string
+		args      []string
+		re        string
+	}{
+		{"required skipped", needsJSON("a", "skipped", "r", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: a: skipped`},
+		{"required failure", needsJSON("a", "failure", "r", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: a: job result is "failure"`},
+		{"required cancelled", needsJSON("a", "cancelled", "r", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: a: job result is "cancelled"`},
+		{"required missing", needsJSON("r", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: a: no result`},
+		{"required empty result", needsJSON("a", "", "r", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: a: job result is ""`},
+		{"reported failure", needsJSON("a", "success", "r", "failure"), []string{"-required", "a", "-reported", "r"}, `^FAIL: r: job result is "failure"`},
+		{"reported skipped", needsJSON("a", "success", "r", "skipped"), []string{"-required", "a", "-reported", "r"}, `^FAIL: r: job result is "skipped"`},
+		{"reported missing", needsJSON("a", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: r: no result`},
+		{"unclassified job", needsJSON("a", "success", "r", "success", "zzz", "success"), []string{"-required", "a", "-reported", "r"}, `^FAIL: zzz: job is neither required nor reported`},
+		{"no required", needsJSON("r", "success"), []string{"-reported", "r"}, `^FAIL: needs: no required`},
+		{"name in both lists", needsJSON("a", "success"), []string{"-required", "a", "-reported", "a"}, `^FAIL: a: listed as both`},
+		{"bad csv", needsJSON("a", "success"), []string{"-required", "a,,b"}, `^FAIL: needs: .*invalid`},
+		{"invalid json", `{"a":`, []string{"-required", "a"}, `^FAIL: needs: .*not valid JSON`},
+		{"empty env", ``, []string{"-required", "a"}, `^FAIL: needs: .*not set`},
+		{"json array", `[]`, []string{"-required", "a"}, `^FAIL: needs: .*not valid JSON`},
+		{"unknown field type", `{"a":{"result":5}}`, []string{"-required", "a"}, `^FAIL: needs: .*not valid JSON`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rc, out := needs(t, c.env, c.args...)
+			if rc != 1 || !hasLine(out, c.re) || hasLine(out, `^OK:`) {
+				t.Fatalf("rc=%d out=%s", rc, out)
+			}
+		})
+	}
+}
+
+func TestNeedsUsageErrors(t *testing.T) {
+	t.Setenv("NEEDS", needsJSON("a", "success"))
+	for _, args := range [][]string{{"needs"}, {"needs", "-bogus"}, {"needs", "-required", "a", "extra"}} {
+		if rc, out := gate(t, args...); rc == 0 || hasLine(out, `^(PASS|OK)`) {
+			t.Errorf("%q: rc=%d out=%s", args, rc, out)
+		}
+	}
+}
+
+// Log-line injection: untrusted text must never be able to start its own token line.
+func TestNoForgedTokenLines(t *testing.T) {
+	forged := "x\nPASS: policy"
+	check := func(t *testing.T, rc int, out string) {
+		t.Helper()
+		if rc == 0 {
+			t.Fatalf("must block, rc=0\n%s", out)
+		}
+		for _, l := range lines(out) {
+			if strings.HasPrefix(l, "PASS") || strings.HasPrefix(l, "OK") {
+				t.Fatalf("forged token line %q in:\n%s", l, out)
+			}
+		}
+		if strings.Count(strings.TrimRight(out, "\n"), "\n") != 0 {
+			t.Fatalf("one input must yield one line, got:\n%s", out)
+		}
+	}
+	t.Run("blob name", func(t *testing.T) { rc, out := gate(t, "boot", "blob:"+forged+"=/dev/null"); check(t, rc, out) })
+	t.Run("skip name", func(t *testing.T) { rc, out := gate(t, "boot", "skip:"+forged); check(t, rc, out) })
+	t.Run("unknown spec", func(t *testing.T) { rc, out := gate(t, "boot", "bogus\nPASS: policy"); check(t, rc, out) })
+	t.Run("blob path", func(t *testing.T) {
+		rc, out := gate(t, "boot", "blob:policy=/no/such\nPASS: policy")
+		check(t, rc, out)
+	})
+	t.Run("aggregate result", func(t *testing.T) {
+		rc, out := gate(t, "aggregate", "a", "--", "a=PASS\nPASS: b")
+		check(t, rc, out)
+	})
+	t.Run("aggregate required name", func(t *testing.T) {
+		rc, out := gate(t, "aggregate", forged, "--", "a=PASS")
+		check(t, rc, out)
+	})
+	t.Run("aggregate unrecognised value", func(t *testing.T) {
+		rc, out := gate(t, "aggregate", "a", "--", "a=ok\nPASS: b")
+		check(t, rc, out)
+	})
+	t.Run("scan output path", func(t *testing.T) {
+		rc, out := gate(t, "scan", "-name", "sec", "-out", "/no/such\nPASS: sec/o.json", "--", "true")
+		check(t, rc, out)
+	})
+	t.Run("needs job name", func(t *testing.T) {
+		rc, out := needs(t, `{"a\nPASS: b":{"result":"success"}}`, "-required", "a")
+		check(t, rc, out)
+	})
+	t.Run("needs result value", func(t *testing.T) {
+		rc, out := needs(t, `{"a":{"result":"x\nPASS: b"}}`, "-required", "a")
+		check(t, rc, out)
+	})
+	t.Run("notrun name is rejected", func(t *testing.T) {
+		if rc, out := gate(t, "notrun", forged, "/no/such"); rc == 0 || hasLine(out, `^PASS`) {
+			t.Fatalf("rc=%d %s", rc, out)
+		}
+	})
+}
+
+func TestScanNameValidation(t *testing.T) {
+	d := t.TempDir()
+	for _, n := range []string{"BAD NAME", "UPPER", "x\nPASS: y", "-lead", "a/b", strings.Repeat("a", 65)} {
+		out := filepath.Join(d, "o.json")
+		rc, o := gate(t, "scan", "-name", n, "-out", out, "--", "true")
+		if rc == 0 || hasLine(o, `^(PASS|OK)`) {
+			t.Errorf("name %q accepted: rc=%d %s", n, rc, o)
+		}
+		if _, err := os.Lstat(out); err == nil {
+			t.Errorf("name %q: scanner ran despite invalid name", n)
+		}
+	}
+}

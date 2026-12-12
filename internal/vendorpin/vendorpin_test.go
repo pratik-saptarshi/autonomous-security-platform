@@ -746,3 +746,14 @@ func TestRunGenerateRefusedUnderGithubActions(t *testing.T) {
 		t.Fatal("manifest was written under GITHUB_ACTIONS")
 	}
 }
+
+// Prefix matching must be on whole path components: registered third_party/demo must not
+// cover an unregistered sibling third_party/demox.
+func TestVerifyAllSiblingPrefixIsNotRegistered(t *testing.T) {
+	f := newFx(t)
+	write(t, f.root, "third_party/demox/PROVENANCE.md", goodProv)
+	write(t, f.root, "third_party/demo-two/PROVENANCE.md", goodProv)
+	fails := VerifyAll(f.root)
+	anyHas(t, fails, "third_party/demox/PROVENANCE.md", "unregistered")
+	anyHas(t, fails, "third_party/demo-two/PROVENANCE.md", "unregistered")
+}

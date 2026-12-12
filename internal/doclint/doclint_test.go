@@ -20,6 +20,7 @@ func put(t *testing.T, root, rel, content string) {
 
 func base(t *testing.T) string {
 	root := t.TempDir()
+	put(t, root, "AGENTS.md", "# Agents\n")
 	put(t, root, "README.md", "# Title\n\nSee [arch](docs/ARCH.md#overview) and [self](#title).\n")
 	put(t, root, "docs/ARCH.md", "# Arch\n\n## Overview\n\nBack to [readme](../README.md).\n")
 	return root
@@ -211,4 +212,23 @@ func TestRunExitCodes(t *testing.T) {
 	if c := Run([]string{"extra"}, &o, &e); c != 2 {
 		t.Fatalf("positional arg: %d", c)
 	}
+}
+
+func TestReadmeAndAgentsAreRequired(t *testing.T) {
+	r := base(t)
+	os.Remove(filepath.Join(r, "README.md"))
+	has(t, Check(r), "README.md", "required file is missing")
+	r = base(t)
+	os.Remove(filepath.Join(r, "AGENTS.md"))
+	has(t, Check(r), "AGENTS.md", "required file is missing")
+}
+
+func TestRequiredFileThatIsASymlinkFails(t *testing.T) {
+	r := base(t)
+	put(t, r, "real.md", "# R\n")
+	os.Remove(filepath.Join(r, "README.md"))
+	if err := os.Symlink(filepath.Join(r, "real.md"), filepath.Join(r, "README.md")); err != nil {
+		t.Skip(err)
+	}
+	has(t, Check(r), "README.md", "symlink")
 }
