@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recommended Target Architecture — Autonomous Security &amp; Software Supply Chain Assurance Platform v1.2</title>
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--ink:#e8ecf4;--mut:#9aa7bd;--line:#2a3550;--acc:#5aa2ff;--bad:#ff6b6b;--warn:#ffb454;--ok:#4ade80}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;line-height:1.2;margin:0 0 8px}h2{font-size:22px;margin:38px 0 10px;padding-top:18px;border-top:1px solid var(--line)}h3{font-size:17px;margin:20px 0 6px;color:var(--acc)}
+p,li{color:var(--ink)}.mut{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{background:#1d2740}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace}pre{background:#0a0e18;border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;font-size:13px;line-height:1.45}
+.tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:700}.adopt{background:#12351f;color:var(--ok)}.pilot{background:#3a2c10;color:var(--warn)}.reject{background:#3d1717;color:var(--bad)}.defer{background:#26324d;color:var(--acc)}
+.exec{font-size:17px}.warnbox{border-left:4px solid var(--warn);padding:10px 14px;background:#221d12}.okbox{border-left:4px solid var(--ok);padding:10px 14px;background:#12241a}
+ul{margin:6px 0 12px;padding-left:22px}small{color:var(--mut)}
+</style></head><body><main>
+<p class="mut">RECOMMENDED TARGET ARCHITECTURE · v1.2 · 2026-12-08 · Status: Adopted by Pratik — pilot-only authorization · Production is not authorized</p>
+<p><strong>v1.2 supersedes v1.1.</strong> Exactly three deltas, all from the adopted Panel 2 dispositions (B1–B3): (1) §09 — "verifiably created" is defined (the adopted F1 anchor definition, plan-amendments §2); (2) signing locus unified — every profile signs only through the Signing Service (§05 text conformed); (3) §10 D6 gloss — author ≠ approver is read as distinct recorded actions (same-step self-approval refused; a later distinct ledger-recorded approver action passes). Nothing else changes from v1.1.</p>
+<h1>Recommended Target Architecture — Autonomous Security &amp; Software Supply Chain Assurance Platform v1.2</h1>
+
+<h2>Changelog — v1.1 (2026-12-08)</h2>
+<div class="card"><p><strong>v1.1 — Adopted by Pratik, 2026-12-08.</strong> All recommendations were adopted as a package (see the Decision Record appendix). v1.0 is unchanged and remains the prior version. Changes in this version:</p>
+<ul>
+<li><strong>D1 — Emergency exceptions (§11, §12):</strong> the second-human requirement is replaced by a hardware-token two-step ceremony by the operator, recorded in the Canonical Event Ledger, with mandatory post-hoc review. Emergency exceptions are capped at 72 hours and cannot waive signing or evidence-integrity controls.</li>
+<li><strong>D2 — Freshness split (§10):</strong> bulk exception snapshot max age is now 4 hours (connected profile); a separate signed revocation feed has a 15-minute max age and is checked independently. Expiry is still evaluated against explicit evaluation time.</li>
+<li><strong>D3 — Ordering (§07):</strong> non-excepted findings rank above excepted findings at equal severity; exception expiry moves to its own review queue and is only a final tiebreaker.</li>
+<li><strong>D4 — Hard floor (§07, §10):</strong> only a signed disposition from the sole-writer domain store clears the hard floor; the clearing disposition is surfaced on the receipt; a per-rule reliability metric is added.</li>
+<li><strong>D5 — Components (§06):</strong> the five new components collapse into one control-plane binary with modules; the Signing Service remains the only separately deployed component.</li>
+<li><strong>D6 — OPA policy authorship governance (§10, new subsection):</strong> author ≠ approver for Rego changes — <em>as recorded actions</em>: the approving action must be a distinct, later, ledger-recorded action in the approver role; under the single-operator pilot both roles are held by the operator (D1 ceremony model), a golden test suite including floor-bypass attempts, a CI check that fails on any restricted built-in in the bundle, and a named capabilities enforcement mechanism.</li>
+<li><strong>D7 — Policy bundle age (§10):</strong> warn-then-block age policy for evaluation (warn &gt;90 days, block &gt;180 days, pilot values); old evidence still verifies under old bundles indefinitely.</li>
+<li><strong>Exception budget (§12, hard rule):</strong> max 3 active Critical/KEV exceptions, max 15 total active exceptions, no repo-wide Critical exceptions; breaching the budget is a governance defect and blocks new exceptions. An exceptions-vs-remediations trend is added to the drift/divergence report.</li>
+<li><strong>Pilot domain order (§16):</strong> Dependency-Track (component/SBOM domain) first, SecObserve second — one domain proven before the second starts.</li>
+<li><strong>Retention (§09):</strong> signed evidence retention is set at 3 years.</li>
+<li><strong>Exception TTL rule (§12):</strong> 30 days for Critical/KEV findings, 90 days for High and below, one renewal maximum, then fix or escalate to pilot review.</li>
+<li><strong>GUAC demand queries (§06, §16):</strong> exactly two queries are pre-registered — “every repo affected by CVE-X” and “provenance chain for artifact-Y”; GUAC activates only when a real need invokes one and the kernel cannot answer it.</li>
+<li><strong>Tracked residuals (§20, new):</strong> the remaining OpenCode Go review gaps not adopted in v1.1 are listed as open items for Phase 0, not silently dropped.</li>
+</ul></div>
+
+<h2>01 · Executive decision</h2>
+<div class="card exec"><p><strong>Executive takeaway.</strong> Build a portable Go assurance kernel with Open Policy Agent as the single policy authority, a command-line tool that works fully offline, and exactly one posture domain proven at a time — component inventory in Dependency-Track first, first-party application findings in SecObserve second, never both on day one and never three stores at once. That is the winning brief's design, kept at the scope the independent judge imposed on it: no composite risk score, no consensus tiering across tools that observe different things, no accepted drift between writable stores, and no graph platform until a named, dated query demands it. The functions neither brief named — a Central Exception Authority, a Canonical Event Ledger, an Identity &amp; Alias Registry, and a Freshness Monitor — are delivered as modules of a single control-plane binary (§06, D5); only the Signing Service, which signs events as well as receipts, is deployed separately, because it sits on a trust boundary. Evidence is hashed for identity and asymmetrically signed for authenticity; stale, missing, or unverifiable required evidence returns INDETERMINATE and blocks release. The result is a platform a single operator can run, back up, restore, and exit — with every expansion gated on demonstrated value rather than installed in advance.</p></div>
+<table><tr><th>Decision</th><th>Disposition</th><th>Why, in one line</th></tr>
+<tr><td>Base architecture</td><td><span class="tag adopt">ADOPT</span> Brief B as base</td><td>Single writer per domain, signed evidence, fail-closed gate, pilot-only scope.</td></tr>
+<tr><td>Parallel triangulation / consensus tiering (Brief A)</td><td><span class="tag reject">REJECT</span></td><td>The three tools observe disjoint finding classes; agreement counts ingestion, not truth.</td></tr>
+<tr><td>Composite risk score R (Brief A)</td><td><span class="tag reject">REJECT</span></td><td>Not implementable twice with the same answer; replaced by lexicographic ordering (§07).</td></tr>
+<tr><td>Accept-drift reconciliation (Brief A ADR-03)</td><td><span class="tag reject">REJECT</span></td><td>Drift between writable stores is a suppression channel; drift reporting survives only as a detective control (§12).</td></tr>
+<tr><td>Salvage from Brief A</td><td><span class="tag adopt">ADOPT (3 items)</span></td><td>Hard-floor circuit breaker, exception time-to-live ranges, divergence reporting as detection only.</td></tr>
+<tr><td>MVP scope discipline</td><td><span class="tag adopt">ADOPT</span></td><td>Kernel + OPA + CLI first. One posture domain proven before the second is expanded. Every later service is demand-gated.</td></tr>
+</table>
+
+<h2>02 · Principles &amp; non-negotiables</h2>
+<table><tr><th>#</th><th>Principle</th><th>What it forbids</th></tr>
+<tr><td>P1</td><td><strong>One authoritative writer per domain.</strong> Every state domain has exactly one writer; everything else is a read model, a projection, or evidence.</td><td>Bidirectional synchronization, silent conflict resolution, last-write-wins across stores.</td></tr>
+<tr><td>P2</td><td><strong>Technical applicability (VEX) is not a business exception.</strong> VEX states whether a vulnerability affects a product; an exception is a governed decision to accept a risk that does apply.</td><td>Using a VEX status to hide an applicable finding, or an exception to rewrite exploitability.</td></tr>
+<tr><td>P3</td><td><strong>Hashing is not signing.</strong> Hashes identify content; asymmetric signatures authenticate a producer.</td><td>Any design that calls a SHA-256 digest a signature, for receipts or for events.</td></tr>
+<tr><td>P4</td><td><strong>Fail closed on the unknown.</strong> Missing, stale, invalid, or conflicting required evidence returns INDETERMINATE and blocks release.</td><td>Treating an unavailable check, store, or snapshot as a pass.</td></tr>
+<tr><td>P5</td><td><strong>Unknown is not pass</strong> — for scanner coverage, Scorecard checks, provenance, and licensing alike.</td><td>Default-allow on absent data anywhere in the gate path.</td></tr>
+<tr><td>P6</td><td><strong>Agents propose; humans and policy dispose.</strong> Agents may scan, correlate, draft remediation, and request exceptions. They never approve, never sign, and never bypass policy.</td><td>Agent self-approval, agent-held signing keys, agent access to exception approval.</td></tr>
+<tr><td>P7</td><td><strong>Permissive core, isolated copyleft.</strong> The kernel, contracts, and gate are permissively licensed. Copyleft or edition-limited components sit behind adapters, in separate processes, and only after a licensing pass on the exact artifact.</td><td>Linking copyleft code into the core, or assuming a process boundary alone settles a legal question.</td></tr>
+<tr><td>P8</td><td><strong>Backend-neutral exit.</strong> All durable value lives in backend-neutral schemas and the evidence store, so any posture service can be replaced by export and replay.</td><td>Exposing an upstream schema directly to the CLI, agents, or policy inputs.</td></tr>
+<tr><td>P9</td><td><strong>Deterministic gate.</strong> Same inputs, same policy bundle, same explicit evaluation time → same decision, on any machine, online or offline.</td><td>Wall-clock reads, network calls, or unpinned bundles inside policy evaluation.</td></tr>
+<tr><td>P10</td><td><strong>Single-operator operability is a design constraint,</strong> not an afterthought. If one person cannot upgrade, back up, restore, and explain it, it does not ship.</td><td>Mandatory service sprawl, unowned components, undocumented manual steps.</td></tr>
+</table>
+
+<h2>03 · Scope / out of scope</h2>
+<p><strong>In scope:</strong> first-party application findings (SAST, secrets, IaC, container); third-party component posture and continuous post-release CVE re-evaluation; repository governance; software supply-chain evidence (SBOM, provenance, attestations); policy enforcement at pull-request and release gates; authorized dynamic testing of owned targets; exceptions and their lifecycle; and — explicitly, closing a gap in both briefs — <strong>the security of this platform itself</strong>: its signing keys, its workers, its stores, its update path, and its own incident response (§13).</p>
+<p><strong>Out of scope:</strong> runtime CNAPP, SIEM/SOAR, enterprise GRC, identity governance, and penetration-testing authorization processes. The platform exchanges evidence with those domains through extension points; it does not replace them. No formal compliance certification is asserted by this architecture. Production deployment is out of scope until a separate production decision is taken after the pilot gates in §15–§16 pass.</p>
+
+<h2>04 · The three surfaces</h2>
+<table><tr><th>Surface</th><th>Concrete capabilities</th><th>Hard constraints</th></tr>
+<tr><td><strong>CLI-first (offline-capable)</strong></td><td>Scan a repository locally; normalize findings to the canonical schema; evaluate policy fully offline against a signed, pinned bundle; produce and verify a signed decision receipt; export SARIF/JSON; verify evidence bundles; deterministic exit codes (§10). Air-gapped profile: offline rule and intelligence bundles, pre-distributed trust roots, explicit freshness display on every output.</td><td>Zero mandatory persistent services. Never silently substitutes stale central state for a local evaluation — the profile in use is printed on the receipt.</td></tr>
+<tr><td><strong>Embeddable platform (API / MCP)</strong></td><td>Versioned REST and Go interfaces exposing the same domain semantics as the CLI; event subscription via the Canonical Event Ledger; MCP tools for agents with the concrete least-privilege scopes in §11; webhook ingestion with signature and replay verification.</td><td>Authorization is enforced server-side. No API or MCP path reaches signing or exception approval.</td></tr>
+<tr><td><strong>GitHub-native</strong></td><td>Reusable workflows; isolated untrusted scan jobs handing validated artifacts to a trusted publisher; commit-bound required status checks as the enforcement point; optional SARIF publishing to Code Scanning where entitlement exists (§14); PR annotations drawn from the receipt, not from raw scanner output.</td><td>Required checks are the gate. SARIF publishing is a presentation path, never the gate and never a dependency.</td></tr>
+</table>
+
+<h2>05 · Logical architecture</h2>
+<pre>
+  SURFACES        CLI (offline)        Platform API / MCP        GitHub workflows
+                        \                    |                          /
+                         \                   v                         /
+                          +-------  GO ASSURANCE KERNEL  -----------+
+                          |  orchestration · adapters · job control |
+                          |  normalize · resolve identity · spool   |
+                          +------------------+------------------------+
+                                             |
+  PRODUCERS (isolated, untrusted)            v
+  SAST · secrets · IaC · SCA · SBOM · Scorecard · ZAP (ephemeral)
+                          |   canonical contracts: SARIF · CycloneDX/SPDX ·
+                          |   OpenVEX · SLSA/in-toto · Scorecard JSON
+                          v
+  DOMAIN STORES (one writer each, §08)
+  SecObserve (app findings) · Dependency-Track (components) ·
+  Control-plane binary: Exception Authority · Identity &amp; Alias Registry · Freshness · Ledger ingestion
+                          |
+                          v   signed, versioned, freshness-checked snapshot
+  Canonical Event Ledger  ----&gt;  GUAC (Phase 3, deferred, READ-ONLY projection)
+                          |
+                          v
+  POLICY GATE   OPA (pinned bundle, restricted built-ins, explicit time)
+                          |
+                          v
+  SIGNED EVIDENCE STORE   originals + signed manifests + decision receipts
+                            (content-addressed, retention-controlled, WORM option)
+</pre>
+<p>Local scans and policy evaluation require no persistent service: producers feed the kernel, the kernel evaluates against a local snapshot, and the receipt is signed by the local Signing Service instance under the air-gap rules in §09. Persistent stores, when deployed, receive one-way events from the kernel's adapters; read models and GUAC are rebuilt from the ledger, never written back into a domain store.</p>
+
+<h2>06 · Component portfolio</h2>
+<table><tr><th>Component</th><th>Tier / disposition</th><th>License</th><th>Deployment</th><th>Role and condition</th></tr>
+<tr><td>Open Policy Agent (OPA)</td><td>Tier 1 — <span class="tag adopt">ADOPT</span></td><td>Apache-2.0</td><td>Embedded Go SDK and CLI; pinned bundle</td><td>Sole policy decision authority (§10). Native gates inside other tools are advisory only.</td></tr>
+<tr><td>Go assurance kernel</td><td>Tier 1 — <span class="tag adopt">BUILD</span></td><td>Platform's own, permissive</td><td>Single Go binary + adapters</td><td>Orchestration, normalization, identity resolution, snapshot assembly, receipt generation. Small contracts; it is not a second ASPM engine.</td></tr>
+<tr><td>OpenSSF Scorecard</td><td>Tier 1 — <span class="tag adopt">ADOPT</span></td><td>Apache-2.0</td><td>CLI and GitHub Action; local / connected / deferred modes</td><td>Repository governance on a <em>separate track</em> from finding risk (§07). Unavailable checks are UNKNOWN, never pass.</td></tr>
+<tr><td>SecObserve</td><td>Tier 1 candidate — <span class="tag pilot">PILOT</span></td><td>BSD-3-Clause</td><td>Persistent service, app domain only</td><td>First-party finding lifecycle and triage. Piloted <strong>SECOND</strong>, after the component domain passes its gate (§16). Pilot conditions in §15, including MCP scope and audit-coverage verification.</td></tr>
+<tr><td>Dependency-Track (pinned 5.2.x)</td><td>Tier 1 candidate — <span class="tag pilot">PILOT</span></td><td>Apache-2.0</td><td>Persistent service, component domain only; PostgreSQL</td><td>Component inventory, technical applicability (VEX), post-release CVE tracking. Piloted <strong>FIRST</strong> (§16). Exact patch pinned only after §15 verification.</td></tr>
+<tr><td>DefectDojo CE</td><td><span class="tag defer">FALLBACK</span></td><td>BSD-3-Clause</td><td>Deployed only if the SecObserve pilot fails its gate</td><td>Named fallback for the app domain. Its commercial CLI is excluded; only the community artifact is in scope.</td></tr>
+<tr><td>OWASP ZAP</td><td>Tier 2 — <span class="tag adopt">ADOPT as worker</span></td><td>Apache-2.0</td><td>Ephemeral container worker, on demand only</td><td>Authorized DAST against owned targets. Never a daemon, never run against a target without recorded authorization.</td></tr>
+<tr><td>GUAC</td><td><span class="tag defer">DEFERRED, demand-gated</span></td><td>Apache-2.0</td><td>Phase 3, read-only projection from the ledger</td><td>Supply-chain graph and blast-radius queries. Activated only when a real need invokes one of the two pre-registered demand queries (§16) — “every repo affected by CVE-X” (blast radius) or “provenance chain for artifact-Y” — and the kernel cannot answer it. No authoritative writes, ever.</td></tr>
+<tr><td>Faraday CE</td><td><span class="tag defer">DEMAND-GATED ONLY</span></td><td>GPL-3.0</td><td>Isolated external service, Phase 3 at earliest</td><td>Specialist collaborative assessment workspaces, only on a demonstrated workflow need plus a licensing pass on the exact CE artifact and its feature boundary.</td></tr>
+<tr><td>ArcherySec</td><td><span class="tag reject">EXCLUDED</span></td><td>GPL-3.0</td><td>Not deployed</td><td>Redundant orchestration and aggregation, with maturity concerns. Reconsider only on a new, unique, evidenced requirement.</td></tr>
+<tr><td><strong>Control-plane binary</strong> ★ new (D5)</td><td>Tier 1 — <span class="tag adopt">BUILD (thin, one binary)</span></td><td>Platform's own, permissive</td><td>Single deployed binary with internal modules; its own store(s)</td><td>One deployable, not five services. Modules: <strong>Central Exception Authority</strong> — sole writer of business risk exceptions (§12); <strong>Canonical Event Ledger</strong> — append-only, versioned, signed domain events, polling-first transport (§08); <strong>Identity &amp; Alias Registry</strong> — canonical entity keys, vulnerability alias mapping (CVE/GHSA/OSV), quarantine of ambiguous aliases (§08); <strong>Freshness Monitor</strong> — snapshot age, coverage, and monotonic version for every OPA input, emitting the signed freshness attestation the gate requires (§10). Named as one component with one owner, one backup story, and one upgrade path, because both briefs depended on these functions without ever making them components.</td></tr>
+<tr><td><strong>Signing Service</strong> ★ new</td><td>Tier 1 — <span class="tag adopt">BUILD (thin)</span></td><td>Platform's own, permissive (Cosign-compatible envelopes)</td><td>Trusted context only; never co-located with untrusted workers. The <strong>only separately deployed</strong> new component in v1.1 (D5) — it stays separate because it sits on a trust boundary, not for organisational convenience</td><td>Signs manifests, decision receipts, <em>and ledger events</em>; owns key custody, rotation, and revocation (§09). Exact Cosign/in-toto artifacts pass the §15 licensing and trust-material verification before use.</td></tr>
+
+</table>
+<p class="mut">★ = functions this architecture names and owns explicitly because neither source brief did, although both depended on them. In v1.1 (D5) four of them are modules of the single control-plane binary; the Signing Service alone is separately deployed.</p>
+
+<h2>07 · Prioritization without a composite score</h2>
+<p>There is no weighted risk score anywhere in the decision path. A single number built from correlated inputs hides exactly the findings that matter most, and two honest implementations of an under-specified formula disagree. Findings are ordered <strong>lexicographically</strong> — compare on the first key; only ties move to the next:</p>
+<table><tr><th>Order</th><th>Key</th><th>Rule</th></tr>
+<tr><td>1</td><td>Known-exploited (KEV)</td><td>KEV-listed findings first, regardless of any other attribute.</td></tr>
+<tr><td>2</td><td>Reachable Critical</td><td>Base_Risk severity Critical <em>and</em> reachability evidenced for this artifact.</td></tr>
+<tr><td>3</td><td>Reachable High</td><td>As above, High band.</td></tr>
+<tr><td>4</td><td>Non-excepted before excepted</td><td>At equal severity, a finding with <strong>no</strong> exception ranks above a finding covered by an exception (D3). Accepted risk is less urgent than unaccepted risk at the same severity; an excepted finding must not displace unexcepted work.</td></tr>
+<tr><td>5</td><td>EPSS band</td><td>Band only (§ below), never a continuous multiplier.</td></tr>
+<tr><td>6</td><td>Age</td><td>Oldest first, so nothing ages silently at the bottom of a queue.</td></tr>
+<tr><td>7</td><td>Exception expiry (final tiebreaker only)</td><td>Exception expiry is <strong>not</strong> a priority key in its own right (D3): expiring exceptions are worked from their own dedicated review queue, and expiry is used only as the final tiebreaker between otherwise identical excepted findings.</td></tr>
+</table>
+<h3>Base_Risk — fully specified</h3>
+<ul>
+<li><strong>Source:</strong> the CVSS base score attached to the vulnerability record for this artifact, and nothing else. Base_Risk is a severity band plus its provenance, not a blend.</li>
+<li><strong>Version precedence:</strong> if a CVSS v4 score exists, it is used. Otherwise a CVSS v3.1 score is used. If both exist, v4 wins and v3.1 is recorded as superseded. <strong>The two are never averaged, weighted, or otherwise blended numerically</strong> — they are different models and a blended number belongs to neither.</li>
+<li><strong>No score:</strong> if neither version exists, Base_Risk is <em>unscored</em>. Unscored is a visible state that ranks after scored peers in its class and is flagged for analyst review; it is never silently treated as zero and never imputed from another finding.</li>
+<li><strong>EPSS:</strong> used only as a three-level band — high (≥ 0.50), elevated (0.10–0.49), low (&lt; 0.10) — and only as the fifth ordering key. EPSS is never multiplied into, added to, or averaged with a CVSS score.</li>
+<li><strong>KEV:</strong> a boolean override, not an input to arithmetic. KEV membership moves a finding to the front of the queue and triggers the hard floor below.</li>
+<li><strong>Reachability:</strong> a boolean with evidence attached (call-graph, configuration, or analyst attestation). Unknown reachability is recorded as unknown, not as unreachable.</li>
+</ul>
+<h3>Hard-floor circuit breaker (salvaged from Brief A)</h3>
+<p>Independent of ordering: a KEV-listed finding, or any single source's unaccepted Critical finding, blocks release. No queue position, average, or second tool's silence can dilute it. The floor lives in OPA policy, not in the ranking code, so it cannot be tuned away by re-weighting.</p>
+<p><strong>What clears the floor — and only that (D4).</strong> The floor for a finding is cleared <em>only</em> by a signed disposition from the sole-writer domain store for that finding's domain (§08). A scanner-local triage flag, a queue action, an annotation in another store, or a second tool's silence does <strong>not</strong> clear it. The clearing disposition is surfaced on the decision receipt (§10), so every floor clearance is individually auditable. A <strong>per-rule reliability metric</strong> — dispositions and floor events per scanner rule, reviewed on the drift-report cycle (§12) — surfaces noisy rules as source problems to fix at the source, rather than as recurring release blocks to be excepted away.</p>
+<h3>Multi-source presence is a data-quality flag only</h3>
+<p>When two eligible sources independently report the same normalized finding, the record is flagged <em>corroborated</em>; when an eligible source has not reported, that is recorded as <em>not observed by that source</em> — never as disagreement, and never as a tier that routes work. Eligibility is defined per finding class: component sources are not eligible observers of first-party code findings, and vice versa. Presence data feeds coverage reporting (§10), not priority.</p>
+<div class="warnbox"><strong>Scorecard is a separate track.</strong> Repository-governance results (branch protection, review practice, release hygiene) are reported and gated as their own track with their own policy. A Scorecard result is never an input to a finding's risk, ordering, or exception — the same signal must not enter the gate twice through two doors.</div>
+
+<h2>08 · State ownership &amp; identity</h2>
+<table><tr><th>Domain</th><th>Sole authoritative writer</th><th>Consumers / rule</th></tr>
+<tr><td>Observed scanner evidence</td><td>Trusted evidence producer → evidence store</td><td>Read-only for all services. Originals are never overwritten; corrections are new artifacts.</td></tr>
+<tr><td>First-party finding lifecycle</td><td>SecObserve (pilot) or its approved replacement</td><td>OPA consumes a snapshot. Specialist-tool submissions enter as evidence, not as dispositions.</td></tr>
+<tr><td>Component applicability (VEX)</td><td>Dependency-Track + authorized technical reviewer</td><td>VEX is product- and artifact-specific and must carry justification. Export is one-way.</td></tr>
+<tr><td>Business risk exception</td><td>Central Exception Authority (control-plane binary module)</td><td>OPA only. Separate approval, scope, expiry, and compensating control (§12).</td></tr>
+<tr><td>Release decision</td><td>OPA evaluation; CI/deploy executor enforces</td><td>Receipt is the auditable record. Decision and enforcement are separate components.</td></tr>
+<tr><td>Relationship graph</td><td>Nobody — GUAC is a derived projection</td><td>Rebuilt from the ledger. No authoritative writes, no disposition writes, ever.</td></tr>
+<tr><td>Identity &amp; aliases</td><td>Identity &amp; Alias Registry (control-plane binary module)</td><td>All adapters resolve through it; ambiguous mappings are quarantined, not guessed.</td></tr>
+</table>
+<h3>Entity key — fixed</h3>
+<p>A normalized finding is keyed by: <strong>repository canonical URI + commit SHA (or artifact digest) + package URL including version + vulnerability ID + (for first-party findings) scanner rule ID and location fingerprint</strong>. Observation IDs (one per scanner run) and normalized finding IDs are separate identifiers and both are preserved. Deduplication never happens on vulnerability ID alone, and a component finding and a first-party finding are never merged because they share a CVE.</p>
+<h3>Alias and quarantine rules</h3>
+<ul>
+<li>Vulnerability aliases (CVE / GHSA / OSV and vendor IDs) are resolved only through the registry's curated mapping, with the mapping source recorded.</li>
+<li>An alias that maps to more than one candidate, or a PURL that cannot be resolved to a single component version, goes to <strong>quarantine</strong>: visible, counted, excluded from automatic disposition, and blocking for release if it touches a required-evidence class.</li>
+<li>Quarantine is cleared only by a registry change with a recorded reason — never by a scanner re-run happening to produce a cleaner answer.</li>
+</ul>
+<h3>Event contract</h3>
+<ul>
+<li>Every domain change emits a versioned event to the Canonical Event Ledger: <code>event_id, domain, entity_id, entity_version, producer, occurred_at, received_at, payload_digest, signature_ref</code>.</li>
+<li>Events are <strong>signed by the Signing Service</strong> on behalf of the producing domain (§09); consumers verify the signature and the payload digest before applying an event, and reject stale entity versions.</li>
+<li>Consumers are idempotent, detect sequence gaps, and reconcile periodically against the authoritative snapshot — events accelerate the snapshot, they do not replace it.</li>
+<li><strong>Polling first.</strong> The baseline transport is adapter polling with durable checkpoints. Event streaming (webhooks, outbox) is layered on only where §15 verification proves the upstream's signature and replay semantics, because a signed-webhook claim that has not been verified is not a transport guarantee.</li>
+</ul>
+
+<h2>09 · Evidence &amp; signing</h2>
+<ul>
+<li><strong>Hash for identity, sign for authenticity.</strong> Every artifact (report, SBOM, snapshot, policy bundle) is content-addressed by SHA-256 digest. Manifests, decision receipts, and ledger events are asymmetrically signed in a detached or DSSE-style envelope over a defined canonical serialization, so a signature never signs itself.</li>
+<li><strong>Signer and custody.</strong> Signing happens only in a trusted context through the Signing Service. Keys live in an HSM or cloud KMS where available; use of a signing key requires dual control (two authorized operators or an operator plus a policy-bound approval) for release-profile signing. Untrusted workers, scanners, and agents have no path to a signing key.</li>
+<li><strong>Rotation.</strong> Signing keys rotate at least annually and immediately on suspected compromise, personnel change in the operator role, or custody change. Rotation publishes the successor key into the trust-root bundle before the old key stops signing; verification accepts both during the overlap window.</li>
+<li><strong>Revocation — including the air-gap profile.</strong> Connected mode: revocation is distributed with the trust-root bundle and checked at verification time; a revoked key's signatures are honoured only for receipts verifiably created before the revocation timestamp. <strong>"Verifiably created" defined (§09, v1.2).</strong> A receipt is <em>verifiably created before</em> a revocation timestamp if and only if the receipt's digest is anchored in the Canonical Event Ledger or in the evidence-store ingest record, and that anchor record's <code>received_at</code> precedes the revocation timestamp. A timestamp asserted by the signing key itself (the receipt's signed time) is never sufficient evidence of creation time: a compromised key can backdate. An external timestamp authority (e.g. an RFC 3161 TSA) countersignature over the receipt digest, issued before the revocation timestamp, is an acceptable alternative anchor. Verification that cannot consult an anchor treats the receipt as post-revocation for a revoked key: rejected, never INDETERMINATE-by-default. Air-gap mode: trust roots are pre-distributed on signed media; a <strong>revocation list is distributed on the same signed media channel</strong> with every intelligence-bundle update, and the CLI refuses to verify with a trust bundle older than the freshness bound in §10. Compromise playbook for an offline site: stop accepting the affected key, re-issue the trust bundle out of band, re-verify retained evidence under the successor root, and record the incident in the ledger — a leaked offline key is treated as able to forge receipts until that re-verification completes, and the architecture says so rather than pretending revocation reaches a disconnected machine instantly.</li>
+<li><strong>Retention and durability.</strong> <strong>Signed evidence retention is 3 years</strong> (adopted in v1.1) for originals, signed manifests, and decision receipts. Originals plus signed manifests are kept in retention-controlled storage with a WORM option for release evidence; signatures do not prevent deletion, so retention, replication, and access control are separate controls with separate owners. Restore is tested, not assumed (§13).</li>
+<li><strong>Long-term verification paths — explicitly budgeted.</strong> Schema and envelope migrations must preserve the ability to verify evidence written under every earlier version, for the full retention period. That means keeping old canonicalization code, old trust roots, and old verifiers runnable for the full 3-year retention period. This is a recurring cost, not a one-off: it is a named line in the Phase 2 estimate frame (§16) and a standing item in operations, because dropping an old verification path silently converts retained evidence into unverifiable files.</li>
+<li><strong>Handling.</strong> Secrets are redacted before reports are shared; raw reports are classified and access-scoped; evidence access itself is audit-logged.</li>
+</ul>
+
+<h2>10 · Policy gate</h2>
+<ul>
+<li><strong>Engine:</strong> OPA, version-pinned, with the policy bundle pinned by digest and signature-verified before use.</li>
+<li><strong>Determinism:</strong> restricted built-ins — no wall-clock reads, no network/HTTP calls, no randomness inside policy. Evaluation time is an explicit, signed input. Every input to an evaluation is digested, and the input digest is recorded on the receipt.</li>
+<li><strong>Required inputs:</strong> normalized findings snapshot, exception snapshot, provenance status, licensing status, <strong>and a scanner-coverage completeness attestation</strong> (below). A missing required input is INDETERMINATE, not an empty list.</li>
+</ul>
+<h3>Five-outcome contract (adopted; resolves the 3-vs-5 conflict)</h3>
+<table><tr><th>Outcome</th><th>Meaning</th><th>Enforcement</th><th>CLI exit code</th></tr>
+<tr><td>ALLOW</td><td>All required controls satisfied on complete, fresh evidence</td><td>Proceed, subject to other required checks</td><td>0</td></tr>
+<tr><td>REVIEW</td><td>An authorized human decision is required</td><td>Hold until the decision is recorded</td><td>10</td></tr>
+<tr><td>DENY</td><td>Policy violation on complete, fresh evidence</td><td>Block</td><td>20</td></tr>
+<tr><td>INDETERMINATE</td><td>Evidence absent, stale, invalid, conflicting, or coverage incomplete</td><td>Block by default</td><td>30</td></tr>
+<tr><td>EXECUTION_ERROR</td><td>The evaluation itself failed (engine, bundle, or input decoding)</td><td>Block; alert the operator; never rendered as a policy result</td><td>40</td></tr>
+</table>
+<p>Exit codes are part of the versioned CLI contract. Automation must branch on the code, not on message text. No other outcome exists; in particular there is no outcome that means "proceed despite missing evidence."</p>
+<h3>Freshness bound — numeric</h3>
+<table><tr><th>Input</th><th>Max age — connected profile</th><th>Max age — offline / air-gap profile</th></tr>
+<tr><td>Bulk exception snapshot</td><td><strong>4 hours</strong> (D2)</td><td>Must be inside its signed validity window, max 24 hours</td></tr>
+<tr><td>Signed revocation feed</td><td><strong>15 minutes</strong> (D2) — checked independently of the bulk snapshot</td><td>Revocation list from the latest signed bundle; its age is printed on the receipt and must fall inside the snapshot's signed validity window</td></tr>
+<tr><td>Disposition snapshot (per domain)</td><td>4 hours</td><td>24 hours, from a signed snapshot bundle</td></tr>
+<tr><td>Component vulnerability intelligence</td><td>24 hours</td><td>7 days, from a signed intelligence bundle; age printed on every receipt</td></tr>
+<tr><td>Scorecard remote results</td><td>7 days</td><td>Deferred mode: recorded UNKNOWN, not reused beyond 7 days</td></tr>
+<tr><td>Policy bundle (evaluation)</td><td>Warn at &gt;90 days, block evaluation at &gt;180 days (pilot values, D7). Validity is by digest and signature, not age</td><td>Same</td></tr>
+</table>
+<ul>
+<li><strong>Clock-skew rule:</strong> producer and evaluator clocks may differ by at most 5 minutes. An input timestamped more than 5 minutes in the future is rejected as invalid (INDETERMINATE), never silently clamped.</li>
+<li><strong>Monotonic version rule:</strong> every snapshot carries a strictly increasing version per domain. An evaluation accepts only a snapshot whose version is greater than or equal to the last version it has seen for that domain; a lower version is stale by definition, whatever its timestamps say. This makes rollback of state detectable even when clocks are wrong.</li>
+<li>Age is computed from the snapshot's signed <code>issued_at</code> against the explicit evaluation time input — both are on the receipt, so any decision can be re-checked later.</li>
+</ul>
+<h3>Policy authorship governance (D6)</h3>
+<p>OPA is the sole policy authority, so who may change policy — and how — is governed as tightly as exception approval:</p>
+<ul>
+<li><strong>Author ≠ approver.</strong> A Rego change is approved by someone other than its author. In the single-operator pilot posture this means a change is never merged on its author's sole say-so in the same step: it is held for a separate, recorded approval action (which may be a later, distinct review pass by the operator acting in the approver role, recorded as such), and the approval is ledger-recorded with the bundle digest it approved.</li>
+<li><strong>Golden test suite.</strong> Every bundle ships with a golden test suite that must pass before the bundle is signed, including explicit <strong>floor-bypass attempts</strong>: cases that try to clear the hard floor without a signed sole-writer disposition (D4), to evaluate on stale or missing inputs, and to waive a non-waivable control — all of which must return DENY or INDETERMINATE.</li>
+<li><strong>Restricted built-ins — CI check.</strong> A CI job fails the build if any restricted/forbidden built-in (wall-clock, network/HTTP, randomness, or anything outside the approved set) appears anywhere in the bundle source. A bundle that fails this check is never signed.</li>
+<li><strong>Capabilities enforcement — named mechanism.</strong> Enforcement is not by convention: a pinned <strong>OPA capabilities file</strong> accompanies the bundle and lists exactly the built-ins the evaluator may use. The evaluator is run with exactly those capabilities, so a built-in outside the list is unavailable at runtime, not merely discouraged — and the CI check above independently fails if the bundle source references anything the capabilities file does not grant.</li>
+</ul>
+<h3>Policy bundle age — warn-then-block for evaluation (D7)</h3>
+<ul>
+<li><strong>Evaluation:</strong> a bundle older than <strong>90 days</strong> produces a warning on the receipt; a bundle older than <strong>180 days</strong> blocks evaluation (INDETERMINATE) until the bundle is re-approved and re-signed. These are pilot values, revisited at pilot review.</li>
+<li><strong>Verification is different:</strong> age never expires verifiability. Old evidence still <strong>verifies</strong> under the old bundle that produced it, indefinitely, for the full retention period (§09). The age policy governs which bundles may <em>decide</em>, never which receipts may be <em>checked</em>.</li>
+</ul>
+<h3>Scanner-coverage completeness — a required signed input</h3>
+<p>Every run emits a coverage attestation, signed like any other evidence: which scanners were required by the profile, which ran, which produced parseable output, and which finding classes each covers. OPA requires this attestation and treats a missing scanner, a failed parse, or an uncovered required class as INDETERMINATE. A clean result from a partial scan is therefore impossible to mistake for a clean result.</p>
+
+<h2>11 · Trust &amp; agent safety</h2>
+<pre>
+  UNTRUSTED ZONE                ISOLATED EXECUTION            TRUSTED ZONE
+  repository code, fork PRs,    scanner workers: no           policy evaluation,
+  repo instructions,            privileged tokens, no         Signing Service,
+  scanner output text           network by default,           Exception Authority,
+        |                       ephemeral, digest-pinned      evidence store
+        +---- artifacts only --&gt;  images, output treated  --&gt;  writes, required
+             (no code, no          as untrusted data           checks enforced
+              credentials)                                     by CI / deploy
+</pre>
+<ul>
+<li><strong>Fork-PR model:</strong> code from a fork runs only in the untrusted zone. It receives no repository secrets beyond the read-only token the platform explicitly grants, cannot trigger the trusted publisher, and its artifacts cross into the trusted zone only after schema validation, digest binding to the exact commit, and provenance checks. A fork PR can produce evidence; it can never produce a signed receipt.</li>
+<li><strong>Trusted publisher:</strong> a separate, protected workflow identity verifies run identity, commit binding, and evidence integrity, then signs and publishes. Workflow sources are protected; changing the publisher is itself a reviewed, privileged change.</li>
+<li><strong>OIDC, scoped per workflow:</strong> workload identity federation is used where §15 verification proves it, with issuer, audience, subject, and repository/branch/environment claims constrained per workflow — one workflow's token is useless to another. Where federation is not verified for a given service, the fallback is a scoped, short-lived, rotated secret held by that adapter only, with the limitation recorded — never a broad personal token, and never a silent downgrade (§15).</li>
+<li><strong>MCP least privilege — concrete scopes:</strong> agent-facing tools are allowlisted and individually scoped: <code>findings:read</code>, <code>evidence:read</code>, <code>scan:request</code> (bounded to named repositories and profiles), <code>remediation:propose</code> (creates a draft change, nothing more), <code>exception:request</code> (creates a request, nothing more). There is no <code>exception:approve</code>, no signing scope, and no policy-write scope in the agent surface at all — the absence is structural, not a permission that could be granted by mistake. Authorization is enforced server-side; scanner output and repository text are data, never instructions the platform obeys.</li>
+<li><strong>Agent safety:</strong> agents propose remediation as reviewable changes and may request exceptions. They do not approve, sign, merge past a gate, edit policy, or widen their own scopes. Every agent action is attributed and audit-logged.</li>
+</ul>
+<h3>Emergency-exception process</h3>
+<table><tr><th>Element</th><th>Rule</th></tr>
+<tr><td>Authorizer</td><td>The operator, acting through a <strong>hardware-token two-step ceremony</strong> (D1, pilot posture): physical hardware-key presence plus a distinct, explicit signed confirmation step. <strong>No second human is required.</strong> Both steps are recorded in the Canonical Event Ledger at grant time. This replaces the v1.0 second-human requirement, which a single operator cannot satisfy; named-delegate dual control is revisited if this becomes a team platform.</td></tr>
+<tr><td>Ceremony &amp; review</td><td>The hardware-token ceremony applies to every emergency grant, whatever its scope — there is no lighter path. An exception that would touch signing or evidence integrity cannot be granted at all (see non-waivable controls). Every grant undergoes <strong>mandatory post-hoc review</strong> (below) — the ceremony substitutes for a second person at grant time, never for review afterwards.</td></tr>
+<tr><td>Maximum duration</td><td>72 hours, non-renewable. Continuation requires a normal exception through §12, not a second emergency grant.</td></tr>
+<tr><td>Non-waivable controls</td><td>An emergency exception can never waive evidence integrity, signing, identity binding, or coverage attestation. It can only accept a known, evidenced finding or a known, evidenced policy violation.</td></tr>
+<tr><td>Post-hoc ratification</td><td>The grant, its scope, and its evidence are recorded in the ledger at grant time, and must be ratified or repudiated at the next governance review and in any case within 5 business days. An unratified grant is reported as an open governance defect, not quietly closed by its own expiry.</td></tr>
+</table>
+
+<h2>12 · Exceptions &amp; VEX</h2>
+<ul>
+<li><strong>Sole writer:</strong> the Central Exception Authority is the only place a business risk exception exists. Suppressions made inside a scanner or a posture tool are advisory annotations; OPA ignores them unless the authority has issued a matching exception. This closes the suppression channel that accepted drift would have opened.</li>
+<li><strong>Contents of an exception:</strong> exact finding or component scope (never a whole repository by default), rationale, compensating control, requester, approver, issue date, and expiry. An exception without a compensating control is not issuable for Critical or KEV findings.</li>
+<li><strong>TTL rule (adopted in v1.1):</strong> <strong>30 days maximum</strong> for Critical and KEV-listed findings. <strong>90 days maximum</strong> for High findings and below. Nothing exceeds 90 days. <strong>One renewal maximum</strong>, as a fresh decision with fresh evidence — after that single renewal the finding must be <strong>fixed, or escalated to pilot review</strong>; there is no second renewal path.</li>
+<li><strong>Exception budget — hard rule (adopted in v1.1):</strong> at most <strong>3 active Critical/KEV exceptions</strong> and at most <strong>15 total active exceptions</strong> may exist at any time, and <strong>no repo-wide Critical exception</strong> is issuable at all. Breaching the budget is itself a <strong>governance defect</strong>: while the budget is breached, <strong>no new exception may be issued</strong> until the breach is remedied (by fixing findings or letting exceptions expire). The budget is a machine limit on the operator's own authority, not a guideline.</li>
+<li><strong>Expiry enforcement:</strong> expiry is evaluated by OPA against the explicit evaluation time on every gate run. An expired exception simply stops existing for policy purposes — there is no grace period and no stale-snapshot path around it, because the signed revocation feed's 15-minute freshness bound (§10) is the tightest in the system and is checked independently of the 4-hour bulk exception snapshot.</li>
+<li><strong>VEX stays technical:</strong> a <em>not_affected</em> assertion names a specific product and artifact and carries a justification; it is signed or adapter-attested, and it never results from an exception. Conversely, granting an exception never changes a VEX status.</li>
+<li><strong>Drift reporting — detective only (salvaged from Brief A):</strong> a scheduled divergence report compares each store's local annotations against the authority's record and surfaces mismatches for a human to resolve in the authoritative store. The report also carries an <strong>exceptions-vs-remediations trend</strong> — exceptions opened, renewed, expired, and findings remediated over time — so exception inflation is visible as a trend and measured against the exception budget, not discovered as a surprise. The report changes nothing by itself. Its value is detection; the moment it starts resolving conflicts automatically, it has become the rejected design again.</li>
+</ul>
+
+<h2>13 · Deployment &amp; operations — for a single operator</h2>
+<div class="okbox">Design rule: the default deployment is the one with nothing to operate. Services are added one at a time, each with an owner (the operator), a backup story, and an exit story, and each can be switched off without breaking local scanning or the gate.</div>
+<table><tr><th>Profile</th><th>Mandatory persistent services</th><th>What works</th></tr>
+<tr><td>Local / developer CLI</td><td><strong>0</strong></td><td>Scan, normalize, offline policy evaluation, signed local receipt, evidence verification.</td></tr>
+<tr><td>Air-gapped CLI</td><td><strong>0</strong></td><td>As above, on signed offline bundles, with freshness ages printed and enforced.</td></tr>
+<tr><td>GitHub CI</td><td><strong>0 required</strong></td><td>Required checks, trusted publication, signed receipts; optional SARIF publishing (§14).</td></tr>
+<tr><td>Pilot posture</td><td><strong>At most 2, time-boxed</strong></td><td>One domain store first — <strong>Dependency-Track (component domain) first, SecObserve second</strong> — the second only after the first passes its gate. The pilot has an end date and a keep/drop decision, so it cannot become a third permanent store by inertia.</td></tr>
+<tr><td>Advanced (Phase 3)</td><td>+1 projection</td><td>GUAC read-only projection, only after its demand gate.</td></tr>
+</table>
+<h3>Database decision — resolved</h3>
+<p>SecObserve's database support spans PostgreSQL and MySQL with feature-specific constraints; Dependency-Track v5 uses PostgreSQL. <strong>Decision: standardize on PostgreSQL for both.</strong> In the pilot they run as <strong>separate databases with separate credentials on one PostgreSQL cluster</strong> — one thing to patch, back up, and monitor for a single operator — after a documented blast-radius and recovery check confirms that a restore of one database cannot corrupt the other. Separate physical clusters are adopted only if that check fails or a store's supported topology requires it. MySQL is not introduced for a single component; a second database engine is exactly the kind of operational surface this architecture exists to avoid.</p>
+<table><tr><th>Operations area</th><th>Commitment</th></tr>
+<tr><td>Backup / restore</td><td>Database-native backups plus evidence-store replication. <strong>Proposed RPO ≤ 24 hours, RTO ≤ 4 hours</strong> for pilot services; local-mode evidence is files and is backed up with the operator's normal backup. A restore is rehearsed and timed before a service leaves pilot status — an untested backup is recorded as no backup.</td></tr>
+<tr><td>Upgrades / rollback</td><td>Pinned releases and digest-pinned images; a compatibility matrix per release; schema-migration tests before upgrade; a rehearsed rollback or restore path. The Dependency-Track v4-to-v5 migration, if ever relevant, is rehearsed on a copy first.</td></tr>
+<tr><td>Observability / SLOs for the platform itself</td><td>Structured logs and health signals for: scan failures, parse failures, queue and polling lag, stale intelligence, webhook/polling reconciliation gaps, policy evaluation errors, freshness violations, and database health. Proposed pilot SLOs: gate evaluation completes for 95% of runs within the CI job's normal budget; zero unreported INDETERMINATE outcomes (every block is explained on its receipt); freshness violations alert the operator the same day.</td></tr>
+<tr><td>Capacity bounds</td><td>Benchmarked at 10k, 100k, and 1M findings before production consideration, with agreed latency and resource targets set <em>before</em> the tests run. Queues and polling batches are bounded; an overloaded adapter degrades to INDETERMINATE at the gate, never to silent dropping.</td></tr>
+<tr><td>Platform incident response</td><td>The platform has its own runbook: signing-key compromise (§09 playbook), evidence-store corruption (restore and re-verify), a store serving wrong dispositions (freeze its snapshot, gate goes INDETERMINATE for that domain, reconcile from the ledger), and a compromised worker image (revoke the digest, re-run affected scans). Each names the operator action and the gate behaviour while it is unresolved — which is always fail-closed.</td></tr>
+<tr><td>Exit</td><td>Per service: full export of lifecycle, exception history, and the identity map, replayed into the fallback or a successor, verified by fixture (§15). Exit is tested during the pilot, not promised for later.</td></tr>
+</table>
+
+<h2>14 · Integration journeys</h2>
+<table><tr><th>Journey</th><th>Flow</th><th>Decision point</th></tr>
+<tr><td>Local CLI, offline</td><td>Resolve repo and profile → scan locally → normalize → evaluate against the signed local bundle → signed receipt with ages printed.</td><td>Adopt only the offline modes that pass the deny-network test with zero unexpected outbound connections.</td></tr>
+<tr><td>Pull-request flow</td><td>Untrusted scan job → validated artifact handoff → trusted publisher verifies and signs → OPA evaluation → required status check → annotations from the receipt.</td><td>Fork PRs follow §11 exactly; a failing or indeterminate check holds the merge.</td></tr>
+<tr><td>Release gate</td><td>Assemble the signed snapshot (findings, exceptions, provenance, licensing, coverage) → verify signatures and freshness → OPA decision → receipt persisted to the evidence store → executor enforces.</td><td>ALLOW proceeds; every other outcome holds, each with its reason codes on the receipt.</td></tr>
+<tr><td>Post-release CVE re-evaluation</td><td>New intelligence arrives → Dependency-Track re-evaluates released artifacts → affected releases are identified by artifact identity, not by repository → ledger event → operator notified with the lexicographic order applied.</td><td>A newly KEV-listed vulnerability in a released artifact triggers the hard floor for the next gate and an operator review of the release already shipped.</td></tr>
+<tr><td>Exception request flow</td><td>Requester (human or agent, via <code>exception:request</code>) → authority reviews scope, rationale, compensating control → approve with a §12 TTL or refuse → exception enters the signed snapshot → expiry is automatic.</td><td>No exception is effective until it is in the authority's signed, fresh snapshot. Local tool suppressions never substitute.</td></tr>
+</table>
+<h3>GitHub Code Scanning — optional publishing, never a dependency</h3>
+<p>SARIF publishing to Code Scanning is a presentation convenience available for public repositories and for private/internal repositories where the appropriate GitHub Code Security entitlement is in place. It is treated as follows: (1) entitlement is verified per organization before any journey depends on the display; (2) the <strong>required status check is always the gate</strong>, so a repository without entitlement loses nothing but a viewing surface — it keeps required checks, PR summaries, and the retained signed evidence; (3) the entitlement, where purchased, is a costed line item owned by the platform budget, not an assumed feature of GitHub. No acceptance criterion in §15 may be satisfied by a Code Scanning view.</p>
+
+<h2>15 · Verification &amp; evidence gates before pilot</h2>
+<p>Nothing below is waived by enthusiasm or by a vendor page. Each item produces an immutable evidence capture (exact artifact, digest, date, and result) filed with the pilot record.</p>
+<table><tr><th>#</th><th>Gate</th><th>Pass condition</th></tr>
+<tr><td>V1</td><td>Dependency-Track version pin</td><td>One exact 5.2.x patch is selected, its release date is anchored to the upstream release artifact itself (a <em>reported</em> date is not an anchor), and the 100 MiB upload cap question is answered for that patch.</td></tr>
+<tr><td>V2</td><td>SecObserve MCP scope</td><td>The MCP surface is enumerated tool by tool and mapped to the §11 scopes; any tool that exceeds them is disabled or the MCP surface is not enabled.</td></tr>
+<tr><td>V3</td><td>Workload identity and signed webhooks (Dependency-Track)</td><td>Federation claims and webhook signature/replay semantics are demonstrated against the pinned release, not read from documentation. Until then, §11's scoped-secret fallback applies and is recorded as a limitation.</td></tr>
+<tr><td>V4</td><td>RiskRancher edition question</td><td>Its conflicting SQLite/edition references are resolved against the actual artifact <strong>before</strong> it is used as the offline comparator in any journey. An unresolved comparator invalidates the comparison, not just the comparator.</td></tr>
+<tr><td>V5</td><td>Symmetric evidence for inclusions <em>and</em> exclusions</td><td>Every portfolio decision meets the same evidential bar. The previously unscored or thinly examined items — Vampy, WellQ, OpenASPM, and the FoxNode watchlist disposition — are either re-examined to that bar or explicitly recorded as deferred-without-assessment, so an exclusion never masquerades as a finding.</td></tr>
+<tr><td>V6</td><td>Licensing pass on exact artifacts</td><td>Recorded per artifact: Cosign and in-toto exact artifacts and their trust material; DefectDojo CE with its commercial CLI excluded; CybeDefend's AGPL scope stated precisely (core vs. whole product) before any watchlist promotion; Faraday CE's feature boundary; and the bundled dependencies inside every container image actually deployed — not only the headline project's license.</td></tr>
+<tr><td>V7</td><td>Functional acceptance fixtures</td><td>Deterministic re-import and same-scan suppression 100% on fixtures; cross-scanner deduplication precision ≥ 95% and recall ≥ 90% on labelled fixtures; policy false negatives and unauthorized bypasses 0 on acceptance fixtures; evidence verification and reproducibility 100% on fixtures; expired or unapproved exceptions accepted 0.</td></tr>
+<tr><td>V8</td><td>Restore and exit fixtures</td><td>A timed restore within the §13 RPO/RTO, and a full export-and-replay of lifecycle, exception history, and identity map into the fallback, as a fixture distinct from evidence replay.</td></tr>
+</table>
+<div class="warnbox"><strong>No-silent-degradation rule.</strong> If a verification item fails, the dependent design element returns to the architecture decision process. It does not quietly fall back — a failed federation check does not become "we will just use a long-lived token," a failed MCP scope check does not become "we will enable it and be careful," and a failed dedup fixture does not become "we will tune it in production." The fallback, where one exists, is chosen deliberately, recorded, and carries its own gate.</div>
+
+<h2>16 · Roadmap</h2>
+<p>Effort is given as a frame, honestly labelled: <strong>these are unpriced T-shirt sizes until the Phase 0 spikes produce real numbers.</strong> Cost is driven less by writing the kernel than by adapters, fixtures, verification evidence, restore rehearsals, and the long-term verification-path commitment in §09.</p>
+<table><tr><th>Phase</th><th>Contents</th><th>Exit criteria</th><th>Owner role</th><th>Effort frame &amp; cost drivers</th></tr>
+<tr><td><strong>0 — Kernel, contracts, signing</strong></td><td>Go CLI; canonical schemas; identity registry; OPA gate with the five-outcome contract; Signing Service with rotation/revocation including the air-gap profile; evidence store; Freshness Monitor; coverage attestation.</td><td>Offline, reproducible policy and evidence verification with zero mandatory services; deny-network test passes; a receipt can be verified on a second machine from the trust bundle alone.</td><td>Platform engineering (operator)</td><td><strong>M–L.</strong> Drivers: canonicalization and signing correctness, identity fixtures, offline bundle packaging. This phase prices the rest — its spikes convert every later size into an estimate.</td></tr>
+<tr><td><strong>1 — One domain, then the second</strong></td><td>GitHub assurance (isolated execution, trusted publisher, required checks, fork-PR safety) plus the first posture domain pilot — <strong>Dependency-Track (component/SBOM domain) first</strong>; the second domain (SecObserve) starts only after the first passes. The Central Exception Authority (control-plane module) is live before any exception is honoured. Polling-first synchronization.</td><td>Commit-bound required checks with commit-specific receipts; no ambiguous authoritative writes; §15 gates V1–V8 pass for the piloted domain; timed restore demonstrated.</td><td>Platform engineering, with AppSec review</td><td><strong>L.</strong> Drivers: adapter depth per store, trusted-publisher build, dedup and identity fixtures, the comparative fallback test (DefectDojo) if the app domain is first.</td></tr>
+<tr><td><strong>2 — Event ledger &amp; coverage gate</strong></td><td>Canonical Event Ledger as a named component; signed events; snapshot assembly from the ledger; coverage completeness enforced as a required OPA input; exception expiry automation; verification-path preservation implemented and costed as a standing commitment.</td><td>Gate refuses evaluation without a valid coverage attestation; ledger replay reproduces a snapshot exactly; old-version evidence still verifies after a schema migration rehearsal.</td><td>Platform engineering</td><td><strong>M.</strong> Drivers: event versioning discipline, migration rehearsals, and the recurring cost of keeping old verifiers runnable.</td></tr>
+<tr><td><strong>3 — Demand-gated extensions</strong></td><td>GUAC read-only projection and/or Faraday CE, each only on its own gate: a named owner, a budget, and a time-boxed trial with a keep/drop decision. For GUAC, exactly two demand queries are pre-registered in v1.1 — <strong>“every repo affected by CVE-X”</strong> (blast radius) and <strong>“provenance chain for artifact-Y”</strong> — and GUAC activates only when a real need invokes one of them and the kernel cannot answer it.</td><td>Demonstrated incremental value over the Phase 1–2 baseline, measured against the pre-registered queries; operational cost within the agreed bound; otherwise the extension is dropped, not left running.</td><td>Architecture owner, with the requesting team</td><td><strong>M per extension, plus standing operations.</strong> Drivers: graph storage and collectors (GUAC), licensing and workspace operations (Faraday). Standing cost is the deciding factor, not install effort.</td></tr>
+</table>
+
+<h2>17 · Decision register</h2>
+<table><tr><th>#</th><th>Contested item</th><th>Ruling in this architecture</th></tr>
+<tr><td>1</td><td>Triangulation / consensus tiering</td><td><span class="tag reject">REJECT</span> as a routing or priority authority. Multi-source presence survives only as a data-quality flag (§07).</td></tr>
+<tr><td>2</td><td>Composite score formula</td><td><span class="tag reject">REJECT</span>. Replaced by lexicographic ordering with a fully specified Base_Risk (§07).</td></tr>
+<tr><td>3</td><td>VEX / drift &amp; single writer</td><td><span class="tag adopt">ADOPT</span> single writer per domain; VEX separated from business exception; drift reporting detective only (§08, §12).</td></tr>
+<tr><td>4</td><td>Evidence signing</td><td><span class="tag adopt">ADOPT</span> hash-for-identity plus asymmetric signing of manifests, receipts, and events, with a full key lifecycle (§09).</td></tr>
+<tr><td>5</td><td>GUAC tier</td><td><span class="tag defer">DEFER</span> to Phase 3, demand-gated, read-only projection (§06, §16).</td></tr>
+<tr><td>6</td><td>SecObserve + Dependency-Track</td><td><span class="tag pilot">ADAPT</span> as separate-domain pilots, one at a time, DefectDojo CE as named fallback (§06, §13, §16).</td></tr>
+<tr><td>7</td><td>OPA gate</td><td><span class="tag adopt">ADOPT</span> the pinned, deterministic, five-outcome gate; import Brief A's hard-floor circuit breaker into policy (§07, §10).</td></tr>
+<tr><td>8</td><td>Reconciliation engine</td><td><span class="tag reject">REJECT</span> as a centrepiece. What remains after rulings 1–2 is the kernel: adapters, identity resolution, precedence by ownership (§05, §08).</td></tr>
+<tr><td>9</td><td>ArcherySec / Faraday</td><td>ArcherySec <span class="tag reject">EXCLUDED</span>; Faraday <span class="tag defer">DEMAND-GATED</span>, neither promoted nor struck from the record (§06).</td></tr>
+<tr><td>10</td><td>Offline / fail-closed</td><td><span class="tag adopt">ADOPT</span> explicit offline profiles, numeric freshness bounds, and INDETERMINATE-blocks-release (§10).</td></tr>
+<tr><td>11</td><td>MVP alternative (one store + OPA + CLI)</td><td><span class="tag adopt">ADAPT</span> as the pilot's scope discipline: kernel + OPA + CLI first, one domain proven before the second (§01, §13, §16).</td></tr>
+</table>
+
+<h2>18 · Risk register</h2>
+<table><tr><th>Risk</th><th>Mitigations / controls (at least two each)</th><th>Residual posture</th></tr>
+<tr><td><strong>R-1 Operational sprawl overwhelms a single operator</strong> — each added store brings upgrades, backups, and failure modes one person must carry.</td><td>1) Zero mandatory services in local/CI profiles and a hard cap of two time-boxed pilot stores (§13). 2) Every later service passes a demand gate with a named owner, budget, and keep/drop date (§16). 3) PostgreSQL standardized for both pilot stores, one engine to operate (§13).</td><td>Medium — controlled by scope, returns immediately if the caps are relaxed.</td></tr>
+<tr><td><strong>R-2 A suppression channel opens</strong> — a finding is hidden by a local tool setting, a drifted store, or an over-broad exception.</td><td>1) The Central Exception Authority is the sole writer; tool-local suppressions are advisory and ignored by OPA (§12). 2) Drift/divergence reporting detects mismatches without resolving them (§12). 3) Expired or unapproved exceptions accepted is a zero-tolerance acceptance fixture (§15).</td><td>Low–Medium — depends on the authority shipping in Phase 1, before any exception is honoured.</td></tr>
+<tr><td><strong>R-3 Signing-key compromise, including at an offline site</strong> — forged receipts would defeat the entire evidence claim.</td><td>1) Keys only in HSM/KMS-backed custody, dual control for release signing, never reachable from untrusted workers (§09, §11). 2) Rotation and revocation procedures for both connected and air-gap profiles, with a written compromise playbook and re-verification of retained evidence (§09). 3) Platform incident runbook treats the gate as fail-closed until re-verification completes (§13).</td><td>Medium — irreducible for offline sites; the architecture states the exposure window honestly instead of hiding it.</td></tr>
+<tr><td><strong>R-4 False confidence from incomplete scanning</strong> — a partial or failed scan reads as a clean bill of health.</td><td>1) Signed scanner-coverage completeness attestation is a required OPA input; gaps return INDETERMINATE (§10). 2) Unknown-is-not-pass applies uniformly to coverage, Scorecard, provenance, and licensing (§02). 3) Multi-source presence is reported as data quality, never as corroboration of truth (§07).</td><td>Low–Medium.</td></tr>
+<tr><td><strong>R-5 Identity mismatch and false deduplication</strong> — distinct findings merged, or one finding split, corrupting dispositions and exceptions.</td><td>1) The fixed entity key with commit/digest, versioned PURL, and first-party rule/location identity; no dedup on vulnerability ID alone (§08). 2) Alias quarantine with human-cleared registry changes (§08). 3) Dedup precision/recall fixtures gate the pilot (§15).</td><td>Medium — the standing accuracy risk of the platform; fixture-gated, not assumed.</td></tr>
+<tr><td><strong>R-6 Load-bearing upstream claims prove false</strong> — a version, federation feature, webhook guarantee, or MCP surface differs from its description.</td><td>1) The §15 verification gates require demonstration against pinned artifacts before dependent design leaves pilot status. 2) The no-silent-degradation rule forces a deliberate, recorded fallback decision (§15). 3) Backend-neutral exit keeps a failed component replaceable (§02, §13).</td><td>Medium until V1–V6 close; Low thereafter for the piloted domain.</td></tr>
+<tr><td><strong>R-7 Copyleft or edition leakage</strong> — a community edition boundary is crossed, or a copyleft obligation attaches to distributed work.</td><td>1) Permissive core with copyleft components isolated behind adapters in separate processes, activated only on demand (§02, §06). 2) Licensing pass on exact artifacts including bundled dependencies and the DefectDojo commercial-CLI exclusion (§15). 3) Isolation is recorded as mitigation, not as a guarantee of legal independence — combined-work questions go to legal review before distribution.</td><td>Low–Medium — legal review is a gate, not a formality.</td></tr>
+<tr><td><strong>R-8 Evidence becomes unverifiable over time</strong> — schema, envelope, or trust-root changes strand retained evidence.</td><td>1) Migrations must preserve old verification paths for the full retention period, rehearsed in Phase 2 (§09, §16). 2) The recurring cost is budgeted explicitly as a standing line, so it cannot be silently dropped (§09). 3) Retention, replication, and WORM controls are owned separately from signing, so durability does not depend on cryptography alone (§09).</td><td>Medium — a slow risk; only visible years later, which is why it is budgeted now.</td></tr>
+<tr><td><strong>R-9 Emergency process becomes the routine bypass</strong> — urgency normalizes into a standing hole in the gate.</td><td>1) Hardware-token two-step ceremony recorded in the ledger at grant time (D1), 72-hour non-renewable cap, and non-waivable signing/evidence controls (§11). 2) Mandatory post-hoc ratification within 5 business days, with unratified grants reported as open governance defects (§11). 3) Every grant is ledger-recorded at grant time, so the population of grants is itself auditable (§11).</td><td>Low–Medium.</td></tr>
+</table>
+
+<h2>19 · Open questions for Pratik</h2>
+<p>Only genuine owner decisions are listed. Everything else in this document is decided, gated, or deferred by rule.</p>
+<table><tr><th>#</th><th>Decision needed</th><th>Recommendation in this architecture</th></tr>
+<tr><td>Q1</td><td><strong>Evidence retention period</strong> — how long must originals, manifests, and receipts remain verifiable? This drives storage cost and the §09 verification-path commitment.</td><td><strong>DECIDED in v1.1:</strong> 3 years for signed evidence (§09).</td></tr>
+<tr><td>Q2</td><td><strong>Freshness ages</strong> — confirm or adjust the numeric bounds in §10 (bulk exception snapshot 4 h plus a signed revocation feed at 15 min, 4 h dispositions, 24 h intelligence connected; 24 h / 7 days offline).</td><td><strong>DECIDED in v1.1</strong> with the D2 split (§10); revisit with real polling data after Phase 1.</td></tr>
+<tr><td>Q3</td><td><strong>Exception TTL rule</strong> — confirm the 30-day class (KEV, reachable Critical, internet-facing) versus the 90-day class, and the second-renewal remediation-plan requirement.</td><td><strong>DECIDED in v1.1:</strong> 30 days Critical/KEV, 90 days High and below, one renewal maximum, then fix or escalate to pilot review (§12).</td></tr>
+<tr><td>Q4</td><td><strong>Pilot domain order</strong> — first-party application findings (SecObserve) first, or component inventory (Dependency-Track) first?</td><td><strong>DECIDED in v1.1:</strong> Dependency-Track (component domain) first, SecObserve second (§16).</td></tr>
+<tr><td>Q5</td><td><strong>GUAC demand queries</strong> — name the specific cross-repository blast-radius or provenance questions whose answers would justify Phase 3, so the gate has something concrete to test.</td><td><strong>DECIDED in v1.1:</strong> exactly two queries pre-registered — “every repo affected by CVE-X” and “provenance chain for artifact-Y” (§06, §16).</td></tr>
+</table>
+<h2>20 · Tracked residuals — open items for Phase 0</h2>
+<p>The following gaps from the independent OpenCode Go review were <strong>not</strong> adopted in v1.1. They are tracked here as open items for Phase 0 — listed deliberately, not silently dropped. None of them blocks the pilot decision; each must be either closed or explicitly re-deferred, with a reason, at the Phase 0 exit review.</p>
+<table><tr><th>#</th><th>Residual</th><th>Status</th></tr>
+<tr><td>T1</td><td><strong>Trust-root bootstrap ceremony</strong> — how the first trust root is generated, witnessed, and distributed is not yet specified (§09 covers rotation and revocation, not first creation).</td><td>Open — Phase 0</td></tr>
+<tr><td>T2</td><td><strong>REVIEW-outcome surface and recording</strong> — where a REVIEW decision (§10) is recorded, by whom, in what signed form, and how it re-enters the next evaluation is not yet specified.</td><td>Open — Phase 0</td></tr>
+<tr><td>T3</td><td><strong>Queue-drain SLAs and WIP limits</strong> — the lexicographic order (§07) sorts the queue but does not yet bound it: no per-band service-level targets or work-in-progress limits.</td><td>Open — Phase 0</td></tr>
+<tr><td>T4</td><td><strong>Monotonic high-water-mark store for stateless CI</strong> — the monotonic version rule (§10) assumes a durable last-seen version; where that high-water mark lives for stateless CI runners is not yet named.</td><td>Open — Phase 0</td></tr>
+<tr><td>T5</td><td><strong>The platform's own build provenance and reproducible builds</strong> — §13 covers the platform's operations, but not attesting the platform's own artifacts the way it attests everyone else's.</td><td>Open — Phase 0</td></tr>
+<tr><td>T6</td><td><strong>Backup key custody and ledger-specific restore verification</strong> — backup/restore is committed in §13, but custody of backup encryption keys and a restore verification specific to the Canonical Event Ledger are not yet specified.</td><td>Open — Phase 0</td></tr>
+<tr><td>T7</td><td><strong>Gate availability budget</strong> — the gate is fail-closed (§10), but no availability budget is yet set for the gate and its required inputs, so the operational cost of fail-closed under outage is unquantified.</td><td>Open — Phase 0</td></tr>
+</table>
+
+<h2>Appendix · Decision record — v1.1 adopted package</h2>
+<div class="card">
+<p><strong>Decision:</strong> On <strong>2026-12-08</strong>, Pratik adopted all recommendations for this architecture <strong>as a package</strong> — not item by item — and this v1.1 revision was produced to record and apply that adoption. Authorization is <strong>pilot-only</strong>; production is not authorized.</p>
+<ul>
+<li><strong>Baseline &amp; pilot:</strong> adopt the recommended architecture (Brief B as base, Brief A salvage only) and authorize the pilot.</li>
+<li><strong>D1:</strong> emergency exceptions use a hardware-token two-step ceremony with ledger recording and mandatory post-hoc review — max 72 hours, non-waivable signing/evidence controls — instead of a second human (pilot posture).</li>
+<li><strong>D2:</strong> freshness is split — bulk exception snapshot 4 hours, signed revocation feed 15 minutes, checked independently.</li>
+<li><strong>D3:</strong> non-excepted findings rank above excepted findings at equal severity; exception expiry moves to its own review queue / final tiebreaker.</li>
+<li><strong>D4:</strong> only a signed disposition from the sole-writer domain store clears the hard floor, surfaced on the receipt, with a per-rule reliability metric.</li>
+<li><strong>D5:</strong> the five new components collapse into one control-plane binary with modules; the Signing Service is the only separately deployed component.</li>
+<li><strong>D6:</strong> OPA policy authorship governance — author ≠ approver, golden tests including floor-bypass attempts, CI failure on restricted built-ins, named capabilities enforcement.</li>
+<li><strong>D7:</strong> policy bundle age — warn &gt;90 days, block evaluation &gt;180 days (pilot values); verification of old evidence is unaffected.</li>
+<li><strong>Exception budget:</strong> max 3 active Critical/KEV exceptions, max 15 total active, no repo-wide Critical exceptions; breach is a governance defect blocking new exceptions.</li>
+<li><strong>Pilot order &amp; defaults:</strong> Dependency-Track first, SecObserve second; signed evidence retention 3 years; exception TTLs 30 days (Critical/KEV) / 90 days (High and below) with one renewal maximum; GUAC governed by exactly two pre-registered demand queries.</li>
+</ul>
+<p class="mut">Recorded 2026-12-08. Supersedes the v1.0 “proposed for approval” status; v1.0 itself is retained unchanged.</p>
+</div>
+<p class="mut">End of document. Recommended Target Architecture v1.1 · 2026-12-08 · Adopted by Pratik — pilot-only authorization.</p>
+</main></body></html>
