@@ -70,7 +70,7 @@ Three zones: untrusted repo code → isolated ephemeral workers (no keys/credent
 | SDD ledger & plan evaluation | [`docs/sdd/`](docs/sdd/) | `progress.md` ledger, plan evaluation, per-task briefs/reports |
 
 Spec anchor chain: **CAP → FEAT → US (acceptance criteria) → TASK**. A task with no story anchor is not executable.
-Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project #6 + `docs/plans/`) is never a runtime dependency; the Canonical Event Ledger + evidence store is the runtime execution record; NeuroStrata (`asp` namespace) is runtime memory and is **never** gate evidence.
+Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project #6 + `docs/plans/`) is never a runtime dependency; the Canonical Event Ledger + evidence store is the runtime execution record; NeuroStrata (`asp` namespace) is runtime memory and is **never** gate evidence (the build lane uses a separate `asp-build` instance; see A2).
 
 ## 7. Development workflow (five pillars — binding)
 
