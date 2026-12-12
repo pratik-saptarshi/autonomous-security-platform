@@ -82,7 +82,13 @@
       "runner": "scripts/eval/vendor_test.sh",
       "asserts": "A one-byte edit inside a pinned tree fails vendor-integrity; a clean tree passes",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "scripts/eval/vendor_test.sh",
+        "internal/vendorpin/vendorpin_test.go",
+        "eval/vendor/broken-pin/README.md",
+        "eval/vendor/broken-pin/tree.sha256"
+      ]
     },
     {
       "task": "TASK-0008",
