@@ -138,3 +138,34 @@ Assertion messages (failure reasons match the review findings):
 ```
 Notably `symlink target modified: "raw"` shows the pre-fix update mode really wrote through a symlink to a file outside the tree.
 Tests that PASS at RED by design (they pin existing behavior the reviewer showed was unpinned; their value is shown by the mutation runs in the GREEN section): TestSelfFix1ArrayLength, TestSelfFix1ArrayLengthThroughCompare, TestSelfFix1NumberAndScalarSemantics, TestSelfFix1VolatileKeyInGolden, TestSelfFix1EmptyCIIsNotCI, TestSelfFix1UpdateSuccessLeavesNoTemp.
+
+### GREEN (commit: fix(goldentest) atomic confined golden updates ...)
+1. Array length: tests pin the length path entry in both directions, empty vs one, nested, and through compare(). DiffCanonical additionally never reports "equal" if canonical bytes differ (safety net, "$: canonical forms differ").
+2. Update: writeAtomic (temp file beside the golden, fsync, chmod 0644, rename; temp removed on any error; original untouched on failure). checkPath applies to reads and updates: non-empty relative path, no ".." escape after Clean, Lstat of every existing component must not be a symlink (file, directory, dangling, symlink to an in-tree file, all refused). Absolute golden paths are now refused, so consumers pass package-relative paths.
+3. .gitattributes (\`* -text\`) in testdata/bytes and testdata/canonical; test asserts the byte-exact golden has no CR and exact bytes; bootstrap asserts \`git check-attr text\` is unset and runs the self-test in a clone with core.autocrlf=true.
+4. Canonical mode rejects invalid UTF-8 and lone/misordered surrogate escapes (checkStrings pre-scan); byte-exact unaffected (tested).
+5. Pinned: 1.0/1, 1e2/100, -0/0, 2^53+1/2^53, "1"/1 and other type mismatches differ; golden-side volatile keys are stripped by design (documented in doc.go); nesting bound is 256 accepted / 257 rejected (check changed from > to >= so the stated bound is exact).
+6. CI="" (empty) is treated as not-CI, pinned and documented by the test.
+7. Each rewritten golden is t.Logf'd.
+8. LCS bound lowered from 25M to 4M cells (~32 MiB); fallback path tested (whole-replacement hunk, no context lines) and the below-bound path keeps context.
+All new tests are named TestSelfFix1* so the bootstrap \`-run TestSelf\` runs them.
+Accepted, not fixed: dotted-key path ambiguity (key "a.b" vs nested a→b print the same path; the unified diff still disambiguates).
+
+### Mutation re-runs (each applied by hand to goldentest.go, self-test run, then reverted)
+- array length check removed: FAILS (TestSelfFix1ArrayLength, ...ThroughCompare)
+- UseNumber removed: FAILS (NumberAndScalarSemantics)
+- scalar type check removed: FAILS (NumberAndScalarSemantics)
+- golden-side stripping removed: FAILS (VolatileKeyInGolden)
+- depth limit raised to 1000: FAILS (NestingBound)
+- symlink check removed / absolute-path check removed: FAILS (PathConfinement)
+- non-atomic write: FAILS (UpdateAtomic, UpdateSuccessLeavesNoTemp)
+- logging removed: FAILS (UpdateIsLogged); UTF-8 check removed / surrogate check removed: FAILS (InvalidUnicodeFailsClosed)
+- LCS bound raised to 400M: FAILS (DiffFallbackBound); empty CI treated as CI: FAILS (EmptyCIIsNotCI)
+- SURVIVES by construction: removing the "canonical forms differ" safety net (unreachable unless diffValues has a bug).
+
+### Result
+\`bash scripts/eval/bootstrap.sh\` (from a git clone): \`== result: 55 passed, 0 failed ==\`.
+
+### Fix-round not verified
+- Windows path/symlink semantics untested; checkPath has a TOCTOU window between Lstat and write (single-user local tool; rename replaces the final path component, so a symlink raced in at the final component is replaced, not followed, but a raced directory symlink is not caught).
+- Hard links to the golden are not detected (rename breaks the link rather than writing through it).
