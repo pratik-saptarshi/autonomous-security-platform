@@ -470,3 +470,35 @@ FAIL
 Mutation proof (each mutation made 1 or more tests fail): flags compare, shadow-disallowed, UTF-8, NUL, size cap, master-dir check, 40-line window, bytes recompute, totals, SOURCES marker, apache notice, mit notice, commit shape.
 
 Gaps: SOURCES.md `upstream source` column cannot be regenerated offline (it comes from the AEP README), so verify checks everything in SOURCES.md except that column's text. Heavy aggregate cap counts vendored content only. The `†` marker depends on the exact phrase `unverified upstream` in the basis. Not run against the real library; TASK-0113 must add the NOTICES files and routing/flags must match the set above or verify fails.
+
+## Fix round (PR #8): symlinked roots bypass verify (RED record)
+Defect: `filepath.WalkDir(lib)` does not descend into a symlinked `lib`, and the `p == lib` early return skipped the symlink check, so verify printed ok for a `lib` symlinked to a copy containing `injected.sh`. Same class found elsewhere: `skills`, `skills/aep`, `index`, `NOTICES`, `.claude`, `.claude/skills`, the master directory, and every file verify reads (MANIFEST.json, routing.tsv, licenses.tsv, SOURCES.md, index/*.md, NOTICES files, master SKILL.md), plus build writing MANIFEST.json/SOURCES.md through a pre-existing symlink and reading a symlinked licenses.tsv. Tests: `internal/skillindex/symlink_test.go`. Command: `go test -count=1 ./internal/skillindex`. Failure reason is as stated: Verify returns no failures for the symlinked trees (`Verify failures: (empty) want one containing "skills/aep/lib: not a real directory"`), and Build returns nil and writes through the symlink. Summary of FAIL lines (verbatim):
+
+```
+--- FAIL: TestVerifyRejectsSymlinkedDirectories (0.05s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/lib_symlink_to_copy_with_injected.sh (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/lib_symlink_to_identical_copy (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/skills/aep_symlink (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/skills_symlink (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/index_symlink (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/NOTICES_symlink (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/.claude_symlink (0.00s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/.claude/skills_symlink (0.00s)
+    --- FAIL: TestVerifyRejectsSymlinkedDirectories/master_directory_symlink (0.00s)
+--- FAIL: TestVerifyRejectsSymlinkedFiles (0.04s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/MANIFEST.json (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/routing.tsv (0.00s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/licenses.tsv (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/SOURCES.md (0.00s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/index/plan.md (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/NOTICES/README.md (0.01s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/skills/aep/NOTICES/apache-2.0.LICENSE (0.00s)
+    --- FAIL: TestVerifyRejectsSymlinkedFiles/.claude/skills/autonomous-secure-SDLC/SKILL.md (0.01s)
+--- FAIL: TestBuildRefusesToWriteThroughSymlinks (0.01s)
+    --- FAIL: TestBuildRefusesToWriteThroughSymlinks/MANIFEST.json (0.00s)
+    --- FAIL: TestBuildRefusesToWriteThroughSymlinks/SOURCES.md (0.00s)
+    --- FAIL: TestBuildRefusesToWriteThroughSymlinks/licenses.tsv_symlink_is_not_read (0.00s)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	0.868s
+FAIL
+```
