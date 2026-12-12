@@ -53,3 +53,58 @@ Run 2, throwaway always-accepting stub (all-no-op `ParseIndex`, `LoadIndex`, `Ch
 --- FAIL: TestEvalIndexPromotionRule, TestEvalIndexPreRegistration ("TASK-0001 ... not registered")
 ```
 Matches the second stated reason (dangling implemented entry undetected). Two tests passed vacuously against the stub: `TestEvalIndex` (the stub loader returns an empty index and no problems; no real-repo index existed at that point, so this is the stub's doing, not a real pass) and `TestEvalIndexLoaderAcceptsAllThreeStatuses`, `PlannedMayHaveNoFile`, `IndexFileItselfIsNotAFixture` (accept-direction tests, expected to pass against an accept-all stub; their mutation counterparts are the reject-direction tests above).
+
+## GREEN
+Implementation: `internal/evalcorpus/evalindex.go` (stdlib only; package doc carries the promotion rule), data `eval/index.json`, wiring in `scripts/eval/bootstrap.sh`.
+
+Design: index file at `eval/index.json` (outside `testdata/`, so the TASK-0002 corpus integrity check is untouched and no top-level dir was added). Fields per entry: task, path (`eval/<area>/<name>`), runner, asserts, release, status, optional `files` (required for implemented/passing) and `fixtures` (manifest ids). Loader: strict decode, unknown fields, duplicate JSON keys, trailing data, 1 MiB cap, regular-file only; rejects unknown status, duplicate path (superset of task+path), bad ids/paths/releases. `CheckIndex`: implemented/passing files must be regular files; every `eval/<area>/<name>` dir needs an entry, stray files under `eval/` fail; every manifest fixture id must be referenced by an entry and every reference must resolve. `CanPromote` is forward-only (SUB-0008.3); the "same PR touches both" condition stays review-enforced (no CI diff tool, per brief YAGNI).
+
+```
+$ go test -count=1 ./internal/evalcorpus -run TestEvalIndex -v   -> 16 top-level tests, all PASS (ok ... 0.015s)
+$ go vet ./internal/... && go test -count=1 ./internal/...
+ok  internal/evalcorpus  ok  internal/goldentest  ok  internal/skillindex
+$ bash scripts/eval/bootstrap.sh
+PASS: eval index consistency (go test ./internal/evalcorpus -run TestEvalIndex)
+== result: 57 passed, 0 failed ==     (was 56 passed; +1 = the new check)
+```
+Real-repo mutation proofs (done by hand, restored): moving `eval/repo/bootstrap-clean-clone/README.md` away fails TestEvalIndex ("file of passing eval TASK-0001 is missing on disk"); adding an unindexed `eval/zz/new/` fails it ("eval fixture directory has no index entry").
+
+## Pre-registration (SUB-0008.2)
+80 entries: all 78 rows of `evals-extract.tsv` plus `eval/fuzz/sarif-target` and `eval/fuzz/cyclonedx-target` (named in the TASK-0011/0012 cards of the breakdown; the extract had folded them into the asserts text of rows 0011/0012 and truncated them, so I restored the full asserts for those two rows and the two fuzz entries from `docs/plans/2026-12-08-execution-breakdown.html`, which is in the working tree). Rows for R2-R5 registered as `planned` too.
+
+Count by release and status (eval/index.json):
+| Release | planned | implemented | passing | total |
+|---|---|---|---|---|
+| R0 | 28 | 0 | 4 | 32 |
+| R1 | 15 | 0 | 0 | 15 |
+| R2 | 10 | 0 | 0 | 10 |
+| R3 | 8 | 0 | 0 | 8 |
+| R4 | 8 | 0 | 0 | 8 |
+| R5 | 7 | 0 | 0 | 7 |
+| total | 76 | 0 | 4 | 80 |
+
+`passing` entries and their evidence:
+- TASK-0001 `eval/repo/bootstrap-clean-clone`: `scripts/eval/bootstrap.sh` exists and runs (57 passed, 0 failed above).
+- TASK-0002 `eval/corpus/manifest-integrity`: `TestManifestIntegrity` exists in `internal/evalcorpus/evalcorpus_test.go` and passes; references all 14 manifest fixture ids.
+- TASK-0003 `eval/harness/golden-selftest`: `TestSelf*` in `internal/goldentest/goldentest_test.go`, passing, and run by bootstrap.sh.
+- TASK-0008 `eval/registry/index-consistency`: this task; passing in this change (bootstrap runs it).
+`eval/harness/rust-golden-selftest` (TASK-0004) registered `planned`, per the entry-gate note.
+
+## v2 evals (D3 ruling)
+Found: none with an explicit eval id, path or runner. `docs/plans/2026-12-08-execution-plan-v2.html` §3 describes evals only in prose, so I registered none and invented no names. Gap list for the controller to rule on (task: description of the eval; release as stated on the card): TASK-0079 context-coverage eval (R0); TASK-0080 glossary-completeness eval (R0); TASK-0081 scenario eval list (R0->R1 gate); TASK-0084 state-machine fixture (R0); TASK-0085 outcome-exhaustiveness fixture (R0); TASK-0086 alias-collision fixture (R0); TASK-0091, 0093, 0094 aggregate invariant fixture suites (R0); TASK-0096 lint fixtures (R0); TASK-0097 template-conformance fixtures (R0); also TASK-0082/0083/0087/0088/0089/0090/0092/0095 (R1-R3). Amendment A1/A2 evals (TASK-0098-0105, in the plans-amendments branch/PR #3, not read) are likewise not registered; progress.md ruling 6a extends SUB-0008.2 to them, so this remains open.
+
+## Commit list
+- f015b9a test(evalcorpus): eval-index consistency eval and RED record (TASK-0008)
+- (GREEN) feat(evalcorpus): eval registry loader, consistency check and pre-registration (TASK-0008)
+- (wiring) test(eval): run the eval-index consistency check in bootstrap.sh (TASK-0008)
+- (this report) docs(sdd): TASK-0008 report
+
+## Not verified / gaps
+- v2 and A1/A2 evals not registered (see above).
+- Promotion "same PR touches both files and the index" is not CI-enforced (review-only); `CanPromote` is not called by `CheckIndex` because there is no prior state to compare.
+- `passing` is asserted by the entry author; nothing runs the `runner` to confirm (the check only verifies files exist). A `passing` entry whose runner has regressed is not detected.
+- The `runner` field is free text, not validated against files; `asserts` text for rows is as extracted from the breakdown (may differ from later plan edits).
+- Only `files` presence/regular-file is checked; symlinked parent directories of a listed file are not rejected. Windows and case-insensitive filesystem behaviour untested.
+- Corpus-fixture agreement is by manifest id references (every fixture id must be referenced by some entry); this couples fixture additions to an index edit by design, but means TASK-0002's entry carries all 14 ids.
+- The stub RED run was not committed (by design); only its output is recorded here.
+- Extract rows other than 0011/0012 were not diffed against the breakdown text for truncation.
