@@ -196,3 +196,77 @@ FAIL: ci.yml passes head repo and base repo to promotion guard
 FAIL: BRANCHING.md says only commit subjects are checked
 == result: 43 passed, 6 failed ==
 ```
+
+## Fix loop round 1 (run 3): GREEN record
+
+Fix commit: `fix(repo): reject fork PRs in promotion guard, drop pinned-toolchains claim` (see git log for hash). `ciguard promotion BASE HEAD BASE_REPO HEAD_REPO` requires head repo == base repo for PRs into main and fails closed (exit 2) on missing or empty arguments; ci.yml passes `github.repository` and `github.event.pull_request.head.repo.full_name` (null head repo for a deleted fork becomes empty and is rejected). README now says "installed toolchains (Go 1.24+ minimum, current stable Rust)"; BRANCHING.md states only commit subjects are checked. Unit tests in `main_test.go` updated with fork and empty-repo cases. Process note: the first version of the fix commit missed the `main.go` change (a failed edit); the eval caught it (4 failures), and the commit was amended before anything was pushed.
+
+Full-suite run `scripts/eval/bootstrap.sh`, exit 0:
+
+```
+== TASK-0001 bootstrap-clean-clone eval ==
+repo HEAD: 84ca48a (committed files only)
+-- structure
+PASS: exists: go.work
+PASS: exists: kernel/go.mod
+PASS: exists: control-plane/go.mod
+PASS: exists: gateway/go.mod
+PASS: exists: rust/Cargo.toml
+PASS: exists: rust/Cargo.lock
+PASS: exists: rust/worker-runner/Cargo.toml
+PASS: exists: rust/parsers/Cargo.toml
+PASS: exists: .github/workflows/ci.yml
+PASS: exists: docs/BRANCHING.md
+-- Go workspace
+PASS: go build (documented)
+PASS: go vet
+PASS: go test
+-- Rust workspace (independent of Go)
+PASS: cargo build (documented)
+PASS: cargo test
+-- zero third-party deps, no Python
+PASS: go.mod files declare no require
+PASS: Cargo.lock lists only the 2 workspace crates
+PASS: no Python files tracked
+-- documented commands appear verbatim in README
+PASS: README has: go build ./kernel/... ./control-plane/... ./gateway/...
+PASS: README has: cargo build --locked --offline --manifest-path rust/Cargo.toml
+-- commit-subject check (Conventional Commits)
+PASS: ciguard builds
+PASS: valid subjects accepted
+PASS: rejected: 'Update stuff'
+PASS: rejected: 'fixed the bug'
+PASS: rejected: 'feat add thing'
+PASS: rejected: 'feat:missing space'
+PASS: rejected: 'Feat: wrong case type'
+PASS: rejected: 'feature: unknown type'
+PASS: rejected: 'feat(): empty scope'
+PASS: rejected: 'feat: '
+PASS: rejected: 'WIP'
+PASS: rejected: 'Merge branch 'develop' into main'
+PASS: empty input rejected (fail closed)
+PASS: promotion develop->main same repo allowed
+PASS: promotion feat/x->main same repo rejected
+PASS: promotion into develop unrestricted (same repo)
+PASS: fork spoof: develop->main from fork rejected
+PASS: promotion without head repo rejected (fail closed)
+PASS: promotion with empty head repo rejected (fail closed)
+PASS: promotion with empty base repo rejected (fail closed)
+PASS: shim fails closed without binary
+-- reproducible build (two clean clones, different directories, -trimpath)
+    sha256 #1: c7f086bed9e9bea33816a0621b72570d85bead0bbab7f440511c74ddaab36583
+    sha256 #2: c7f086bed9e9bea33816a0621b72570d85bead0bbab7f440511c74ddaab36583
+PASS: kernel binary identical across directories (same machine only)
+-- README honesty
+PASS: README does not claim pinned toolchains
+-- CI workflow wiring
+PASS: ci.yml runs the bootstrap eval
+PASS: ci.yml runs the commit-subject check
+PASS: ci.yml runs the promotion guard
+PASS: ci.yml passes head repo and base repo to promotion guard
+PASS: BRANCHING.md states develop default and main promotion-only
+PASS: BRANCHING.md says only commit subjects are checked
+== result: 49 passed, 0 failed ==
+```
+
+Still not verified: the ci.yml `head.repo.full_name` expression has never been evaluated by GitHub Actions; a real fork PR was not exercised.
