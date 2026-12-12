@@ -78,13 +78,8 @@ Self-test GREEN: `go test -count=1 ./internal/goldentest -run TestSelf` => ok; a
 - field paths dropped from diff: FAILS (3 canonical subtests)
 - missing golden passes: FAILS (canonical and byte-exact)
 - duplicate-key rejection disabled: initially SURVIVED, test strengthened, now FAILS (TestSelfCanonicalizeRejects)
-- strip not recursing into nested maps: first attempt did not compile (not a valid proof); retry was mis-scripted and not re-run to a verified result, so nested-map stripping has only the array-nested assertion in TestSelfCanonicalize (see not-verified).
-
-## Wiring
-scripts/eval/bootstrap.sh: new "TASK-0003 golden-file harness" section: self-test, and self-test under CI=true (the self-test itself re-executes the test binary with -update-golden under CI=true/CI=1 and asserts failure with "refused" and an unmodified golden, and success outside CI with the guard). Eval is not registered in an eval registry (TASK-0008).
-
-## Not verified
-- Nested-map volatile stripping mutation (see above); TASK-0004 Rust harness not written, so cross-language byte agreement is untested.
+- strip not recursing into nested maps: first attempt did not compile (invalid); a corrected mutation was run afterwards and FAILS (TestSelfCanonicalize).
+- TASK-0004 Rust harness not written, so cross-language byte agreement is untested.
 - Unified diff is LCS with a size fallback; not compared against GNU diff output; line-ending-only differences are visible only via the byte offset line.
 - Floats/large numbers are compared as their literal text (json.Number), so 1.0 vs 1 differ in canonical mode (deliberate, undocumented elsewhere).
 - Update-mode file writes are not atomic.
