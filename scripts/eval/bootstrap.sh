@@ -59,6 +59,8 @@ check_in "$A" "cargo test" "$CARGO_TEST_CMD"
 
 echo "-- TASK-0002 fixture corpus integrity (root module)"
 check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go vet ./internal/... && go test -count=1 ./internal/evalcorpus"
+echo "-- TASK-0008 eval registry (index <-> filesystem <-> manifest)"
+check_in "$A" "eval index consistency (go test ./internal/evalcorpus -run TestEvalIndex)" "go test -count=1 ./internal/evalcorpus -run TestEvalIndex"
 echo "-- TASK-0003 golden-file harness"
 check_in "$A" "golden harness self-test (go test ./internal/goldentest -run TestSelf)" "go vet ./internal/goldentest && go test -count=1 ./internal/goldentest -run TestSelf"
 check_in "$A" "golden harness self-test under CI=true (update mode refused)" "CI=true go test -count=1 ./internal/goldentest -run TestSelf"
