@@ -49,7 +49,7 @@ exception budget ≤3 active Critical/KEV and ≤15 total; no repo-wide Critical
 
 - **Go** — kernel, CLI, control plane, Signing Service, adapters, gateway tooling.
 - **Rust** — only at the untrusted-input boundary: worker runner and SBOM/SARIF/CycloneDX parsers.
-- **Shell** — thin fail-closed shims only; no logic.
+- **Shell** — thin fail-closed shims only; no logic. One exception: test-only eval drivers under `scripts/eval/` may hold test logic on the conditions in [ADR-0002](docs/adr/0002-shell-eval-drivers-exempt-from-thin-shim-rule.md).
 - **Python — prohibited for platform code.** Upstream Python services (SecObserve, DefectDojo CE, Faraday CE) run isolated, pinned, unmodified. Any exception needs an ADR plus owner approval.
 - Copyleft code never links into the core.
 - **Pinned upstream binaries are non-platform code but declared platform dependencies** (ADR-0001, `docs/deps/DEPENDENCIES.md`). NeuroStrata is one: an independent, supervised, secondary runtime process for memory and task/memory/AST graphs. The **ledger stays authoritative**; NeuroStrata holds no authority, is never evidence, and the gate and offline CLI never call it. Builders use a **separate build-lane instance** (`asp-build` namespace), never the runtime `asp` store, with installers/hooks disabled. Nothing is wired until TASK-0106–0111 pass their evals.
