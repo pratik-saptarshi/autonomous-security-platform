@@ -330,3 +330,154 @@ Same count as before (64): the new checks live inside already-registered test ta
 8. The old-checker survivor run was a scratch experiment (not committed); it shows survival for the 12 mutants listed, not for all 43.
 9. The eval's mutants prove named assertions can fail; they are not a proof that no other broken gate escapes.
 10. Items from round 0 still open: vendorpin cannot detect a tree deleted together with its manifest and PROVENANCE.md; doclint blind spots (Setext headings, raw HTML anchors, undefined reference links, HTML plan docs); policy/ path for `notrun` is an assumption; README status table not edited.
+
+## Fix round 2
+
+Defect found by Codex on PR #9 and reproduced: `bootgate aggregate security -- security=` printed `PASS: security`, `OK: aggregate (1 required checks passed)` and exited 0 (same for `a=PASS b=`). Cause: `anyOther(vals)` returned "" to mean "nothing unrecognised", and an empty result value is itself "", so the `anyOther(vals) != ""` branch never fired. This is a fail-open contradicting P4/P5 and the documented rule that a required name passes only on PASS. **The independent review of rounds 0 and 1 missed it**, and so did my own mutation testing: my round-1 aggregate tests never supplied an empty value.
+
+Commits: RED `6174a43` (tests only), GREEN `9b3ff70`. (The branch also carries coordinator commits between 86b7cd3 and these; I did not touch them.)
+
+### RED record (6174a43, before the fix)
+
+```
+$ (cd control-plane && go test -count=1 ./cmd/bootgate) failing tests
+--- FAIL: TestAggregateRejectsEveryNonPASSValueByName (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/empty_value (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/empty_value_beside_a_pass (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/duplicate_with_one_empty (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/duplicate_empty_first (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/very_long_value (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/unrequired_name_with_empty_value (0.00s)
+    --- FAIL: TestAggregateRejectsEveryNonPASSValueByName/unrequired_name_with_bad_value (0.00s)
+--- FAIL: TestBootEmptyBlobPathIsNamedNotAFileCheck (0.00s)
+--- FAIL: TestNotRunRejectsEmptyOrPaddedTarget (0.00s)
+--- FAIL: TestNeedsRequiresAnExactLowercaseResultField (0.00s)
+    --- FAIL: TestNeedsRequiresAnExactLowercaseResultField/empty_object (0.00s)
+    --- FAIL: TestNeedsRequiresAnExactLowercaseResultField/upper-case_key (0.00s)
+    --- FAIL: TestNeedsRequiresAnExactLowercaseResultField/capitalised_key (0.00s)
+    --- FAIL: TestNeedsRequiresAnExactLowercaseResultField/only_outputs (0.00s)
+    --- FAIL: TestNeedsRequiresAnExactLowercaseResultField/null_job (0.00s)
+    --- FAIL: TestNeedsRequiresAnExactLowercaseResultField/null_result (0.00s)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate	0.343s
+FAIL
+
+$ repro
+PASS: security
+OK: aggregate (1 required checks passed)
+exit=0
+
+$ go test ./internal/doclint ./internal/vendorpin (failures)
+--- FAIL: TestEmptyLinkDestinationFails (0.00s)
+    doclint_test.go:242: no failure containing all of ["README.md:3" "empty link destination"]; got []
+--- FAIL: TestEmptyRootIsAUsageError (0.00s)
+    doclint_test.go:249: empty -root must be a usage error (it would silently mean the current directory): 1 "" "FAIL: README.md: required file is missing or unreadable: lstat README.md: no such file or directory\nFAIL: AGENTS.md:
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/doclint	0.056s
+--- FAIL: TestRunEmptyRootIsAUsageError (0.00s)
+    vendorpin_test.go:772: ["verify" "-root" "" "-all"]: want exit 2, got 1 ("")
+    vendorpin_test.go:772: ["verify" "-root" "" "-tree" "third_party/demo"]: want exit 2, got 1 ("")
+    vendorpin_test.go:772: ["generate" "-root" "" "-tree" "third_party/demo"]: want exit 2, got 1 ("")
+    vendorpin_test.go:772: ["freshness" "-root" "" "-at" "2026-01-01T00:00:00Z" "-out" "x.json"]: want exit 2, got 1 ("")
+    vendorpin_test.go:782: Verify with an empty root passed
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/vendorpin	0.106s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/ciworkflow	0.101s
+FAIL
+
+$ bash scripts/eval/bootgate_test.sh (non-PASS)
+== TASK-0006 boot/scan gate eval (eval/ci/bootgate-fixtures) ==
+-- build the gate
+-- gate assertions against the real gate
+FAIL: aggregate-empty-value-blocks (exit 0, want 1; no line matching /^FAIL: security: unrecognised result ""/; forbidden line /^(PASS|OK)/ present: PASS: security|OK: aggregate (1 required checks passed))
+FAIL: aggregate-duplicate-empty-blocks (exit 0, want 1; no line matching /^FAIL: security: unrecognised result ""/; forbidden line /^(PASS|OK)/ present: PASS: security|OK: aggregate (1 required checks passed))
+FAIL: aggregate-long-value-blocks (; forbidden line /^(PASS|OK)|^.{300}/ present: FAIL: security: unrecognised result "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+FAIL: aggregate-unrequired-empty-value-blocks (exit 0, want 1; no line matching /^FAIL: extra: unrecognised result ""/; forbidden line /^OK/ present: PASS: a|OK: aggregate (1 required checks passed))
+FAIL: needs-uppercase-result-key-blocks (exit 0, want 1; no line matching /^FAIL: a: .*no "result" field/; forbidden line /^(PASS|OK)/ present: PASS: a|OK: needs (1 required checks passed, 0 reported only))
+FAIL: notrun-empty-target-fails (exit 0, want 1; no line matching /^FAIL: policy-delta: .*target path/; forbidden line /^(PASS|OK|SKIP)/ present: SKIP: policy-delta: this check did not run: nothing to check yet (target absent))
+FAIL: boot-empty-blob-path-fails (; no line matching /^FAIL: policy: .*empty path/: FAIL: policy: not a regular file)
+-- shim (scripts/ci/bootgate.sh): locate / self-check / exec, never a fallback
+-- mutation proof: broken gates must be caught by named assertions
+== result: 46 passed, 7 failed ==
+```
+
+(The long-value eval line was cut at 230 characters in this record; in the committed eval the failure detail is capped at 300 characters.) Failure reasons match the defect: the empty-value and duplicate-with-one-empty cases exit 0 and print PASS/OK; the unrequired empty/bad value is silently ignored; the long value is echoed unbounded; and the audit found three more fail-opens of the same class (below).
+
+### Fix
+
+- aggregate: every supplied result value, for a required name or not, must be exactly `PASS`, `SKIP` or `FAIL`; otherwise it blocks by name (`unrecognised result "..."`, value bounded to 48 characters and fully escaped). A required name then passes only if it has at least one result and every one is `PASS`. `anyOther` and its sentinel are gone; there is no in-band value anywhere in that path.
+- Eval: new assertions for empty, whitespace-only, missing `=`, duplicate with one empty, lowercase, and 5000-character values, and a new mutant that rewrites an empty value to `PASS` (caught by name).
+
+### Audit: same class, every place checked
+
+| Where | Question: does ""/zero/nil/absent act as ok or none? | Result |
+|---|---|---|
+| bootgate aggregate, required result | empty value read as "no unrecognised value" | **FIXED** (the reported defect) |
+| bootgate aggregate, non-required result | an empty or bad value for a name nobody requires was ignored | **FIXED** (now blocks by name) |
+| bootgate aggregate, long value | echoed unbounded | **FIXED** (bounded) |
+| bootgate aggregate, required names / second `--` / empty name | "" name, extra separator | already blocked (tests added) |
+| bootgate needs, `result` key | Go's JSON decoder matched `RESULT`/`Result` case-insensitively, so a mis-cased key was accepted as success | **FIXED** (exact lowercase key, explicit presence flag, `result` must be a JSON string, job must be an object) |
+| bootgate needs, missing `result` field | was read as "" and blocked, but only by accident and with the wrong reason | **FIXED** (named: `job has no "result" field`) |
+| bootgate needs, `-env ""`, empty/`{}`/`null` JSON, empty -required | | already blocked (tests added) |
+| bootgate needs, `-reported ""` | empty list means "no reported-only jobs" | left: absence of a list only removes the lenient path; any such job in the JSON is then "neither required nor reported" and blocks |
+| bootgate needs, duplicate JSON keys | last wins | left (not produced by GitHub); recorded since round 1 |
+| bootgate notrun, empty target path | `Lstat("")` is "not exist", so an empty/whitespace target was reported as "absent" and printed SKIP, exit 0 | **FIXED** (blocks: `target path is empty or has surrounding whitespace`) |
+| bootgate notrun, relative target | `policy` is relative to the working directory, so a wrong cwd looks like "absent" | left; the CI job runs from the checkout root. Unverified on GitHub |
+| bootgate boot, empty blob path | resolved to "." and blocked as "not a regular file" (right outcome, misleading reason) | **FIXED** (named `empty path`) |
+| bootgate boot, empty name / skip with path / duplicate / no specs | | already blocked |
+| bootgate scan, empty -name, -out, -timeout | | already blocked (usage); the name test was made able to fail in round 1 |
+| bootgate scan, empty command, whitespace-only or null output | | already blocked (tests added) |
+| scripts/ci/bootgate.sh, `ASP_BOOTGATE=""` | `${ASP_BOOTGATE:-default}` treats empty as unset and uses the default path | left: the default binary is still located and self-checked, so not fail-open |
+| scripts/eval/bootgate_test.sh, empty pattern in `t` | an empty must/must-not pattern skips that assertion | left: deliberate, used only where the exit code alone is the assertion |
+| doclint, empty link destination | `[x]()`, `[x](<>)`, `![]()` were skipped as external | **FIXED** (blocks: `empty link destination`) |
+| doclint, `-root ""` and `Check("")` | silently meant the current directory | **FIXED** (usage error / failure) |
+| doclint, empty fragment `#` | treated as "no anchor" | left (GitHub semantics: top of page) |
+| doclint, no files / missing README, AGENTS, docs | | already blocked |
+| vendorpin Run, `-root ""` | silently meant the current directory | **FIXED** (usage error; library `Verify`, `VerifyAll`, `Generate`, `WriteFreshness` also refuse an empty root) |
+| vendorpin, `-manifest ""` | means the documented default path convention | left: documented flag default, and the default is verified |
+| vendorpin, `pinnedOf` returns "" | freshness record shows an empty Pinned when PROVENANCE.md is unreadable | left: record-only output, and its Integrity field says fail in that case |
+| vendorpin, CheckProvenance / ParseManifest / Verify / registry | presence checked with `ok`, empty field rejected, empty manifest rejected, empty registry rejected | checked, no change |
+| ciworkflow checker, absent flag/list/needs line/timeout | `flagCSV` nil, `needsLine` nil, `timeoutLine` nil are all compared or reported explicitly | checked, no change; degenerate-input and emptied-list tests added |
+| ciworkflow checker, job id not in `mustContain`/`mustNotContain` | an extra, unlisted job gets no content checks | left: the ci-required lists must name every job, so an extra job cannot be added silently, but its body is unchecked |
+| ciworkflow checker, empty workflow text | | blocked (test added) |
+| Other tools in the repo (evalcorpus, goldentest, skillindex, ciguard from earlier tasks) | | **not audited** here (outside TASK-0006's own code) |
+
+### Full-suite result (committed HEAD 9b3ff70)
+
+```
+$ gofmt -l . (excluding skills/)
+(end)
+== workspace .
+vet-ok
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/ciworkflow	2.533s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/doclint	1.371s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/evalcorpus	1.451s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/goldentest	3.141s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/skillindex	3.165s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/vendorpin	1.201s
+== workspace control-plane
+vet-ok
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/bootgate	8.483s
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/control-plane/cmd/ciguard	1.012s
+== workspace kernel
+vet-ok
+== workspace gateway
+vet-ok
+$ go run ./cmd/doclint
+doclint: ok
+$ go run ./cmd/vendorpin verify -all
+vendorpin verify: ok
+$ bash scripts/eval/bootgate_test.sh
+== result: 53 passed, 0 failed ==
+
+$ bash scripts/eval/bootstrap.sh
+== result: 64 passed, 0 failed ==   (64 PASS lines)
+```
+
+### Not verified (fix round 2)
+
+1. `go test -race` ran with the repository's offline settings only (GOFLAGS=-mod=readonly GOPROXY=off); kernel and gateway have no tests.
+2. The audit is by reading plus targeted tests, not exhaustive: it covers TASK-0006's own code and vendorpin; the other earlier-task tools were not audited.
+3. I did not re-run the survivor experiment against the old checker for round-2 mutants; the new checker-side tests (degenerate input, emptied lists) passed at first run, i.e. they are regression guards, not fixes. They have not been proven able to fail by mutation beyond the emptied-list cases they construct.
+4. As before, nothing was run on GitHub; `bootgate needs` was exercised on hand-written JSON that now includes real-shaped `outputs` fields but not real `toJSON(needs)` output.
+5. The case-sensitive `result` key rule assumes GitHub emits lowercase `result`, which its documentation states; not observed.
