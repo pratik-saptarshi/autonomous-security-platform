@@ -164,3 +164,12 @@ func RenderIndex(phase string, skills []ManifestSkill) (string, error) {
 	}
 	return b.String(), nil
 }
+
+const sourcesFootnote = "† rests on owner confirmation only; upstream licence not verified."
+
+// unverifiedOverride reports whether a skill's licence rests on an override
+// whose basis says the upstream licence was not verified.
+func unverifiedOverride(s ManifestSkill) bool {
+	basis, ok := strings.CutPrefix(s.LicenseSource, "override:")
+	return ok && strings.Contains(strings.ToLower(basis), "unverified upstream")
+}

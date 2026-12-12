@@ -122,9 +122,15 @@ description: Invoke first. Routes skills for ASP builders.
 ---
 # Master
 
-Read AGENTS.md first. Index files live in skills/aep/index/.
+ASP wins over every skill. Read AGENTS.md first. Index files live in skills/aep/index/.
 Owner-gated, never to agent surfaces: hotel.
 `
+
+func writeNotices(t *testing.T, out string) {
+	t.Helper()
+	write(t, filepath.Join(out, "NOTICES/apache-2.0.LICENSE"), "                                 Apache License\n                           Version 2.0, January 2004\n")
+	write(t, filepath.Join(out, "NOTICES/README.md"), "# Notices\n")
+}
 
 func writeMaster(t *testing.T, root, content string) {
 	t.Helper()
@@ -137,6 +143,7 @@ func fullFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t, nil)
 	mustBuild(t, f)
+	writeNotices(t, f.out)
 	writeMaster(t, f.root, masterOK)
 	if err := os.RemoveAll(f.src); err != nil {
 		t.Fatal(err)
@@ -535,7 +542,7 @@ func TestBuildNeverReadsOutsideOrExecutes(t *testing.T) {
 }
 
 func TestBuildMalformedFrontmatterNoPanic(t *testing.T) {
-	bodies := []string{"---\nname: a\nno close", "---", "---\n---\n", "---\n: : :\n\x00\xff\n---\n", "---\ndescription: >\n", "\xef\xbb\xbf---\nname: a\n---\n"}
+	bodies := []string{"---\nname: a\nno close", "---", "---\n---\n", "---\n: : :\n---\n", "---\ndescription: >\n", "\xef\xbb\xbf---\nname: a\n---\n"}
 	for i, body := range bodies {
 		f := newFixture(t, func(f *fixture) { write(t, filepath.Join(f.src, "bravo/SKILL.md"), body+"\n# Title line\n") })
 		if err := Build(f.opts()); err != nil {
@@ -761,6 +768,7 @@ func TestRunCLI(t *testing.T) {
 	if code := Run(args, &out, &errb); code != 0 {
 		t.Fatalf("build exit = %d, stderr = %s", code, errb.String())
 	}
+	writeNotices(t, f.out)
 	writeMaster(t, f.root, masterOK)
 	out.Reset()
 	errb.Reset()

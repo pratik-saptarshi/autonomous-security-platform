@@ -26,9 +26,10 @@ const (
 	MaxMasterTokens = 5000
 	MaxMasterDesc   = 1024
 
-	maxManifestDesc = 200
-	maxIndexDesc    = 110
-	maxFileBytes    = 8 << 20
+	maxManifestDesc  = 200
+	maxIndexDesc     = 110
+	maxFileBytes     = 8 << 20
+	maxVendoredTotal = 16 << 20
 
 	defaultOut      = "skills/aep"
 	defaultUpstream = "pratik-saptarshi/autonomous-engineering-platform"
