@@ -285,7 +285,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"write permission", rep("contents: read", "contents: write"), "forbidden construct \"contents: write\""},
 		{"pull_request_target", rep("  pull_request:\n", "  pull_request_target:\n"), "forbidden construct \"pull_request_target\""},
 		{"policy-delta claims PASS", rep("scripts/ci/bootgate.sh notrun policy-delta", "echo PASS && scripts/ci/bootgate.sh notrun policy-delta"), "job policy-delta: mixes toolchains: contains \"PASS\""},
-		{"xargs -r", rep("xargs -0", "xargs -r -0"), "xargs -r would pass vacuously"},
+		{"xargs -r", rep("xargs -0 shellcheck", "xargs -r -0 shellcheck"), "xargs -r would pass vacuously"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

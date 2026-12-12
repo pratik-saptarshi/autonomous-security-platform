@@ -74,7 +74,21 @@
       "runner": "scripts/eval/bootgate_test.sh",
       "asserts": "Missing policy blob → FAIL + exit 1; skipped check → SKIP token only; scanner-error fixture → gate blocks",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "scripts/eval/bootgate_test.sh",
+        "scripts/ci/bootgate.sh",
+        "control-plane/cmd/bootgate/main.go",
+        "control-plane/cmd/bootgate/main_test.go",
+        "internal/ciworkflow/ciworkflow_test.go",
+        "internal/doclint/doclint_test.go",
+        "eval/ci/bootgate-fixtures/README.md",
+        "eval/ci/bootgate-fixtures/policy-present/policy.blob",
+        "eval/ci/bootgate-fixtures/scan/valid.json",
+        "eval/ci/bootgate-fixtures/scan/garbage.txt",
+        "eval/ci/bootgate-fixtures/scan/empty.json",
+        "eval/ci/bootgate-fixtures/scan/null.json"
+      ]
     },
     {
       "task": "TASK-0007",

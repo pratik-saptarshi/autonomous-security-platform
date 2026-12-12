@@ -59,3 +59,89 @@ jobs:
         with:
           go-version: "1.24"
       - run: go run ./cmd/skillindex verify
+
+  # Job families (TASK-0006). Each job runs one toolchain, so a failure is
+  # attributable to exactly one family. bootstrap-eval above is the all-family
+  # clean-clone eval (TASK-0001) and overlaps go-checks and rust-checks by design.
+  go-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: gofmt
+        run: |
+          out=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }
+      - name: go vet
+        run: go vet ./... ./control-plane/... ./kernel/... ./gateway/...
+      - name: go test
+        run: go test -count=1 ./... ./control-plane/... ./kernel/... ./gateway/...
+
+  rust-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: cargo fmt
+        run: cargo fmt --all --manifest-path rust/Cargo.toml -- --check
+      - name: cargo clippy
+        run: cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --locked --manifest-path rust/Cargo.toml
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Integrity only: the expected sha256 is pinned in this file, but it was
+      # taken from the same release channel as the archive, so it does not
+      # prove authenticity (same limitation as NeuroStrata issue #750).
+      - name: Install gitleaks (version and sha256 pinned)
+        run: |
+          curl -fsSL --connect-timeout 15 --max-time 180 --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: gitleaks working tree
+        run: '"$RUNNER_TEMP/gitleaks" dir --no-banner --redact .'
+      - name: gitleaks full history
+        run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact .'
+
+  vendor-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go run ./cmd/vendorpin verify -all
+
+  docs-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go run ./cmd/doclint
+
+  shell-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+
+  # No policy bundle exists yet. This job runs, checks nothing, and says so
+  # (SKIP); it fails if a policy/ directory appears before a real check does.
+  # Green here is NOT evidence of anything: see docs/deps/REQUIRED-CHECKS.md.
+  policy-delta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
+      - run: scripts/ci/bootgate.sh notrun policy-delta policy
