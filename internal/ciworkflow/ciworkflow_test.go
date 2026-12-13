@@ -564,6 +564,25 @@ func TestBootGateIsWired(t *testing.T) {
 	}
 }
 
+// SUB-0001.4 asks for identical kernel artifact hashes from two clean builds on
+// different runners. ci.yml must therefore run the per-runner build on ubuntu
+// and macos and compare the uploaded hashes. This says nothing about whether
+// they are identical: that has never run on GitHub, and reproducibility across
+// runners is not verified until it does.
+func TestCrossRunnerMatrixIsWired(t *testing.T) {
+	wf := realWorkflow(t)
+	for _, want := range []string{
+		"os: [ubuntu-latest, macos-latest]",
+		"runs-on: ${{ matrix.os }}",
+		"scripts/eval/reproducible_build.sh build",
+		"scripts/eval/reproducible_build.sh compare",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Fatalf("ci.yml is missing %q", want)
+		}
+	}
+}
+
 func mutator(t *testing.T) func(old, new string) func(string) string {
 	return func(old, new string) func(string) string {
 		return func(s string) string {
