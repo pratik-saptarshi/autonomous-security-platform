@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // These tests never touch the network: every download is served by a local
@@ -304,5 +305,179 @@ func TestRunScansRunsBothThroughBootgate(t *testing.T) {
 func TestRunRejectsBadUsage(t *testing.T) {
 	if rc := run([]string{"-bogus"}, nil, os.Stderr); rc != 2 {
 		t.Fatalf("bad flag: rc = %d, want 2", rc)
+	}
+}
+
+// The download URL and digest are pins, not inputs: a workflow-only edit must
+// not be able to redirect the download or change the expected checksum.
+func TestRunRejectsRemovedDownloadOverrides(t *testing.T) {
+	for _, args := range [][]string{
+		{"-url", "https://example.invalid/gitleaks.tar.gz"},
+		{"-sha256", strings.Repeat("0", 64)},
+	} {
+		if rc := run(args, &bytes.Buffer{}, &bytes.Buffer{}); rc != 2 {
+			t.Errorf("run(%q) = %d, want 2 (the override flag is removed)", args, rc)
+		}
+	}
+}
+
+func TestNewClientRestoresCurlLimits(t *testing.T) {
+	c := newClient()
+	if c.Timeout != 180*time.Second {
+		t.Errorf("client timeout = %v, want 180s (curl --max-time 180)", c.Timeout)
+	}
+	tr, ok := c.Transport.(*http.Transport)
+	if !ok || tr.DialContext == nil {
+		t.Fatalf("transport = %T, want *http.Transport with a connect timeout", c.Transport)
+	}
+}
+
+// noRetryBackoff keeps the retry tests fast without changing the production delay.
+func noRetryBackoff(t *testing.T) {
+	t.Helper()
+	old := retryBackoff
+	retryBackoff = 0
+	t.Cleanup(func() { retryBackoff = old })
+}
+
+func TestInstallRetriesTransientDownload(t *testing.T) {
+	noRetryBackoff(t)
+	blob := goodArchive(t)
+	var attempts int
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		if attempts < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write(blob)
+	}))
+	t.Cleanup(s.Close)
+	if _, err := install(context.Background(), s.Client(), s.URL, sum(blob), t.TempDir()); err != nil {
+		t.Fatalf("install after transient failures: %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("attempts = %d, want 3", attempts)
+	}
+}
+
+func TestInstallStopsAfterBoundedRetries(t *testing.T) {
+	noRetryBackoff(t)
+	var attempts int
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(s.Close)
+	_, err := install(context.Background(), s.Client(), s.URL, strings.Repeat("0", 64), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("want the HTTP error after the retries, got %v", err)
+	}
+	if attempts != 4 {
+		t.Fatalf("attempts = %d, want 4 (one try plus 3 retries, like curl --retry 3)", attempts)
+	}
+}
+
+func TestInstallDoesNotRetryPermanentFailure(t *testing.T) {
+	noRetryBackoff(t)
+	var attempts int
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(s.Close)
+	if _, err := install(context.Background(), s.Client(), s.URL, strings.Repeat("0", 64), t.TempDir()); err == nil {
+		t.Fatal("a 404 was accepted")
+	}
+	if attempts != 1 {
+		t.Fatalf("attempts = %d, want 1 (a 404 is not transient)", attempts)
+	}
+}
+
+// A redirect from the pinned https URL to plain http would silently drop
+// transport integrity for the archive, so it is refused.
+func TestInstallRefusesHTTPSDowngrade(t *testing.T) {
+	blob := goodArchive(t)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(blob)
+	}))
+	t.Cleanup(plain.Close)
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL, http.StatusFound)
+	}))
+	t.Cleanup(tls.Close)
+	_, err := install(context.Background(), tls.Client(), tls.URL, sum(blob), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "insecure") {
+		t.Fatalf("want a refused-downgrade error, got %v", err)
+	}
+}
+
+func TestInstallRejectsEmptyMember(t *testing.T) {
+	blob := archive(t, entry{name: "gitleaks"})
+	s := serve(t, 0, blob, -1)
+	if _, err := installFrom(t, s, sum(blob)); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("want an empty-member error, got %v", err)
+	}
+}
+
+func TestInstallRejectsMemberWithNonExactName(t *testing.T) {
+	blob := archive(t, entry{name: "nested/gitleaks", body: []byte("x")})
+	s := serve(t, 0, blob, -1)
+	if _, err := installFrom(t, s, sum(blob)); err == nil || !strings.Contains(err.Error(), "not exactly") {
+		t.Fatalf("want a non-exact-member error, got %v", err)
+	}
+}
+
+// writeGate writes an executable bootgate stand-in for the self-check tests.
+func writeGate(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "bootgate")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestCheckGateAcceptsLiveGate(t *testing.T) {
+	gate := writeGate(t, `
+if [ "$#" -eq 1 ]; then
+  echo "FAIL: boot gate: no checks given"
+  exit 1
+fi
+echo "PASS: self-check"
+`)
+	if err := checkGate(context.Background(), execGate(gate), gate); err != nil {
+		t.Fatalf("live gate refused: %v", err)
+	}
+}
+
+func TestCheckGateRefusesInertGate(t *testing.T) {
+	gate := writeGate(t, "exit 0\n")
+	err := checkGate(context.Background(), execGate(gate), gate)
+	if err == nil || !strings.Contains(err.Error(), "must block") {
+		t.Fatalf("want a must-block error for a zero-exit inert gate, got %v", err)
+	}
+}
+
+func TestCheckGateRefusesGateWithoutFailLine(t *testing.T) {
+	gate := writeGate(t, "echo PASS: nothing\nexit 1\n")
+	err := checkGate(context.Background(), execGate(gate), gate)
+	if err == nil || !strings.Contains(err.Error(), "FAIL") {
+		t.Fatalf("want a missing-FAIL-line error, got %v", err)
+	}
+}
+
+func TestCheckGateRefusesGateThatFailsPositiveProbe(t *testing.T) {
+	gate := writeGate(t, `
+if [ "$#" -eq 1 ]; then
+  echo "FAIL: boot gate: no checks given"
+  exit 1
+fi
+echo "FAIL: self-check: missing"
+exit 1
+`)
+	err := checkGate(context.Background(), execGate(gate), gate)
+	if err == nil || !strings.Contains(err.Error(), "present blob") {
+		t.Fatalf("want a positive-probe error, got %v", err)
 	}
 }
