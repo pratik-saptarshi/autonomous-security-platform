@@ -155,9 +155,16 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestI
 					tied = true
 					break
 				}
-				if inv.hasRun && ci.run != "" && strings.Contains(ci.run, inv.run) {
-					tied = true
-					break
+				if inv.hasRun && ci.run != "" {
+					sel, err := runFilterSelects(root, pkg, ci.run, inv.run)
+					if err != nil {
+						problems = append(problems, fmt.Errorf("%s: go test package %s: %v", e.Path, pkg, err))
+						continue
+					}
+					if sel {
+						tied = true
+						break
+					}
 				}
 			}
 			if !tied {
@@ -324,6 +331,42 @@ func parseGoTest(args string) (goTestInvocation, error) {
 // _test.go files and never runs them. A file whose build constraints may
 // exclude it from CI's build is not counted: a match that exists only there
 // proves nothing.
+// runFilterSelects reports whether every top-level test that evalRun selects
+// is also selected by ciRun (Go's -run is an unanchored regexp per element, not
+// a literal string).
+func runFilterSelects(root, pkg, ciRun, evalRun string) (bool, error) {
+	dir, err := packageDir(root, pkg)
+	if err != nil {
+		return false, err
+	}
+	names, _, err := topLevelTests(dir)
+	if err != nil {
+		return false, err
+	}
+	ciRes, err := topLevelRunRegexps(ciRun)
+	if err != nil {
+		return false, fmt.Errorf("invalid ci.yml -run pattern %q: %v", ciRun, err)
+	}
+	evalRes, err := topLevelRunRegexps(evalRun)
+	if err != nil {
+		return false, err
+	}
+	matches := func(res []*regexp.Regexp, name string) bool {
+		for _, re := range res {
+			if re.MatchString(name) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, name := range names {
+		if matches(evalRes, name) && !matches(ciRes, name) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 func runPatternProblems(root, path string, inv goTestInvocation) []error {
 	if !inv.hasRun {
 		return nil

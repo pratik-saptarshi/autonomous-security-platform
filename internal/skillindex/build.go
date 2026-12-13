@@ -167,6 +167,9 @@ func Build(o BuildOptions) error {
 	// filesystem, so the final swap is a rename) and only replace the previous
 	// output once every write has succeeded. A failed build leaves the last
 	// good output untouched instead of deleting it first.
+	if err := os.MkdirAll(o.Out, 0o755); err != nil {
+		return err
+	}
 	stage, err := os.MkdirTemp(o.Out, ".stage-")
 	if err != nil {
 		return err
@@ -214,7 +217,8 @@ func swapInto(out, stage string, names []string) error {
 	restore := func() {
 		for i := len(done) - 1; i >= 0; i-- {
 			os.RemoveAll(filepath.Join(out, done[i].name))
-			os.Rename(filepath.Join(out, done[i].aside), filepath.Join(out, done[i].name))
+			// aside is already a full path under stage.
+			os.Rename(done[i].aside, filepath.Join(out, done[i].name))
 		}
 	}
 	for _, name := range names {
