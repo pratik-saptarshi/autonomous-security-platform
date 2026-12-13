@@ -14,8 +14,8 @@ import (
 // This is a TEXT-SHAPE check of .github/workflows/ci.yml and nothing more. It
 // uses no YAML parser (stdlib only) and models neither GitHub's expression
 // evaluation, nor how GitHub treats skipped jobs, nor whether a step really runs.
-// A workflow can pass every check here and still misbehave on GitHub; the first
-// pull request is the first real run.
+// A workflow can pass every check here and still misbehave on GitHub; only a run
+// on GitHub shows its behaviour.
 //
 // Permitted job-level conditions (every other `if:`, job- or step-level, fails):
 //   - commit-subjects, promotion-guard: `if: github.event_name == 'pull_request'`

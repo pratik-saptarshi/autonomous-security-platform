@@ -5,11 +5,13 @@
 # from Code Owners". No branch-protection or ruleset setting is applied today;
 # see docs/deps/REQUIRED-CHECKS.md.
 #
-# Why these paths: `ci-required` is computed by a workflow file and a gate binary
-# that a pull request can itself edit, so changes to the gate, the gate helpers
-# and the CI shell that invokes them must have an owner who reviews them.
+# Why a single default owner: many paths can change the `ci-required` verdict
+# (the workflow, gate binaries, eval drivers, check tools under cmd/ and
+# internal/, module files, fixtures and the eval registry). Listing them would
+# drift as files are added.
+#
+# Caution: GitHub does not let an author approve their own pull request. While
+# there is only one maintainer, requiring code-owner review would block that
+# maintainer's own pull requests.
 
-/.github/ @pratik-saptarshi
-/control-plane/cmd/bootgate/ @pratik-saptarshi
-/control-plane/cmd/ciguard/ @pratik-saptarshi
-/scripts/ci/ @pratik-saptarshi
+* @pratik-saptarshi

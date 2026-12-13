@@ -32,10 +32,11 @@ skipped counts as passing on GitHub, which is why this job's `if:` is limited to
 `.github/workflows/ci.yml` and the gate binary source in `control-plane/cmd/bootgate` and still make `ci-required` green
 (for example by emptying the `-required` list or making `bootgate needs` always succeed). Making the aggregate meaningful needs,
 on `develop`: branch protection that requires `ci-required` and a pull request review, and code-owner review.
-`.github/CODEOWNERS` now exists and assigns `@pratik-saptarshi` as owner of `.github/`, `control-plane/cmd/bootgate/`,
-`control-plane/cmd/ciguard/` and `scripts/ci/`. **It takes effect only once branch protection requires code-owner review,
-and no branch-protection or ruleset setting is applied yet**: until then `ci-required` is a convenience report, not a control
-that holds against a PR that edits the gate itself. Enabling the protection is the owner's decision.
+`.github/CODEOWNERS` now exists and assigns `@pratik-saptarshi` as the default owner of every path. **It takes effect only
+once branch protection requires code-owner review, and no branch-protection or ruleset setting is applied yet**: until then
+`ci-required` is a convenience report, not a control that holds against a PR that edits the gate itself. GitHub does not let
+an author approve their own pull request, so while there is only one maintainer, requiring code-owner review would block that
+maintainer's own pull requests; requiring `ci-required` alone does not. Enabling the protection is the owner's decision.
 
 ## Individual jobs (informational; not separately required)
 
