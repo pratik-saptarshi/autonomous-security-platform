@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -331,13 +333,54 @@ func TestNewClientRestoresCurlLimits(t *testing.T) {
 	if !ok || tr.DialContext == nil {
 		t.Fatalf("transport = %T, want *http.Transport with a connect timeout", c.Transport)
 	}
-	// A connect timeout of 0 means no timeout at all, so the 15s pin is
-	// asserted against the literal, not against itself.
-	if connectTimeout != 15*time.Second {
-		t.Errorf("connect timeout = %v, want 15s (curl --connect-timeout 15)", connectTimeout)
-	}
 	if tr.TLSHandshakeTimeout != 15*time.Second {
 		t.Errorf("TLS handshake timeout = %v, want 15s", tr.TLSHandshakeTimeout)
+	}
+}
+
+// The connect timeout lives on the dialer, not in a constant the test compares
+// with itself: a dialer whose Timeout is dropped has no connect limit at all,
+// however well DialContext stays wired.
+func TestNewDialerKeepsTheConnectTimeout(t *testing.T) {
+	if d := newDialer(); d.Timeout != 15*time.Second {
+		t.Errorf("dialer timeout = %v, want 15s (curl --connect-timeout 15)", d.Timeout)
+	}
+}
+
+// TestNewClientDialsThroughTheConstructedDialer proves newClient builds its
+// transport from the dialer newDialer returns. A bound method value cannot be
+// compared by receiver, so the substituted dialer records a real connect
+// through its Control hook: a second, timeout-less dialer constructed inside
+// newClient would never fire it.
+func TestNewClientDialsThroughTheConstructedDialer(t *testing.T) {
+	old := newDialer
+	t.Cleanup(func() { newDialer = old })
+	var dialed bool
+	newDialer = func() *net.Dialer {
+		d := &net.Dialer{Timeout: 15 * time.Second}
+		d.Control = func(_, _ string, _ syscall.RawConn) error {
+			dialed = true
+			return nil
+		}
+		return d
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	c := newClient()
+	tr, ok := c.Transport.(*http.Transport)
+	if !ok || tr.DialContext == nil {
+		t.Fatalf("transport = %T, want *http.Transport with the dialer's DialContext", c.Transport)
+	}
+	conn, err := tr.DialContext(context.Background(), "tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("dial through the client transport: %v", err)
+	}
+	conn.Close()
+	if !dialed {
+		t.Fatal("newClient did not dial through the dialer newDialer constructed")
 	}
 }
 
@@ -635,13 +678,24 @@ func TestGateContractMatchesBootgate(t *testing.T) {
 	}
 	gate := execGate(bin)
 
+	// run() hands the -bootgate flag value to checkGate, which resolves it
+	// with filepath.Abs before probing. Exercise that exact path on the real
+	// gate, then pin the lines it compares.
+	if err := checkGate(context.Background(), gate, bin); err != nil {
+		t.Errorf("checkGate refuses the real bootgate: %v", err)
+	}
+	abs, err := filepath.Abs(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	empty := gate(context.Background(), "boot")
 	if empty.code != negativeProbeExit || empty.out != negativeProbeLine+"\n" {
 		t.Errorf("empty gate: exit %d, output %q; want exit %d, output %q",
 			empty.code, empty.out, negativeProbeExit, negativeProbeLine+"\n")
 	}
 
-	present := gate(context.Background(), "boot", "blob:"+probeName+"="+bin)
+	present := gate(context.Background(), "boot", "blob:"+probeName+"="+abs)
 	wantPresent := "PASS: " + probeName + "\nOK: boot gate (1 checks)\n"
 	if present.code != positiveProbeExit || present.out != wantPresent {
 		t.Errorf("present blob: exit %d, output %q; want exit %d, output %q",

@@ -118,18 +118,28 @@ func run(args []string, out, errw io.Writer) int {
 	return 0
 }
 
+// newDialer builds the connect dialer with curl's --connect-timeout limit. It
+// is a variable only so a test can substitute a dialer and prove the client
+// dials through the one it constructs (a bound method value cannot be compared
+// by receiver).
+var newDialer = func() *net.Dialer {
+	return &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}
+}
+
+// newTransport is the only place the HTTP transport is built, so the dialer's
+// DialContext cannot be dropped while the rest of the client still works.
+func newTransport(d *net.Dialer) *http.Transport {
+	return &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         d.DialContext,
+		TLSHandshakeTimeout: connectTimeout,
+	}
+}
+
 // newClient restores the curl limits the shell had: a 15s connect timeout and
 // a 180s overall deadline, so a stalled server cannot hang the job.
 func newClient() *http.Client {
-	dialer := &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}
-	return &http.Client{
-		Timeout: downloadTimeout,
-		Transport: &http.Transport{
-			Proxy:               http.ProxyFromEnvironment,
-			DialContext:         dialer.DialContext,
-			TLSHandshakeTimeout: connectTimeout,
-		},
-	}
+	return &http.Client{Timeout: downloadTimeout, Transport: newTransport(newDialer())}
 }
 
 // install downloads url, requires HTTP 200, a complete and bounded body, and
