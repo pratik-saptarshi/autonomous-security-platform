@@ -353,9 +353,48 @@ func splitCSV(s string) []string {
 	return r
 }
 
+// checkPlainScalars rejects the one YAML error this checker has seen reach
+// GitHub: an unquoted value holding ": " (or ending in ":"), which makes the
+// whole workflow unparsable, so that no job runs at all. It is not a YAML
+// parser. Block scalar bodies are skipped.
+func checkPlainScalars(text string) []string {
+	var problems []string
+	block := -1 // key indent of the open block scalar, or -1
+	for i, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		indent := len(line) - len(trimmed)
+		if block >= 0 && (trimmed == "" || indent > block) {
+			continue
+		}
+		block = -1
+		m := plainPairRe.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		value := m[2]
+		if value[0] == '|' || value[0] == '>' {
+			block = len(m[1])
+			continue
+		}
+		if strings.ContainsRune("\"'[{&*#", rune(value[0])) {
+			continue
+		}
+		value, _, _ = strings.Cut(value, " #")
+		value = strings.TrimRight(value, " ")
+		if strings.Contains(value, ": ") || strings.HasSuffix(value, ":") {
+			problems = append(problems, fmt.Sprintf("line %d is not valid YAML: unquoted value %q holds a mapping colon", i+1, value))
+		}
+	}
+	return problems
+}
+
+// plainPairRe splits "  - key: value" into the key's indent and the value.
+var plainPairRe = regexp.MustCompile(`^( *(?:- )?)[A-Za-z0-9_.-]+: +(\S.*)$`)
+
 func checkWorkflow(text string) []string {
 	jobs, problems := parseJobs(text)
 	problems = append(problems, checkTopLevel(text)...)
+	problems = append(problems, checkPlainScalars(text)...)
 	add := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }
 
 	count := map[string]int{}
