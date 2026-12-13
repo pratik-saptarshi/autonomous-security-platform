@@ -1,0 +1,79 @@
+package projectsync
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestExportWritesOutsideRepoWithTightModes(t *testing.T) {
+	root := repoFixture(t)
+	out := filepath.Join(t.TempDir(), "export")
+	if err := Export(root, out); err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	dirInfo, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := dirInfo.Mode().Perm(); perm != 0o700 {
+		t.Errorf("directory mode = %o, want 700", perm)
+	}
+	file := filepath.Join(out, "plan.json")
+	fi, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := fi.Mode().Perm(); perm != 0o600 {
+		t.Errorf("file mode = %o, want 600", perm)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "TASK-0001") || !strings.HasSuffix(string(data), "\n") {
+		t.Errorf("export content = %q", data)
+	}
+}
+
+func TestExportRefusesInsideRepository(t *testing.T) {
+	root := repoFixture(t)
+	for _, out := range []string{
+		filepath.Join(root, "export"),
+		root, // the repository root itself
+		filepath.Join(root, "docs", "plans", "export"), // even a plan-doc directory
+	} {
+		if err := Export(root, out); err == nil {
+			t.Errorf("Export(root, %q) = nil error; writing into the repository must be refused", out)
+		}
+	}
+}
+
+func TestExportRefusesSymlinkedTarget(t *testing.T) {
+	root := repoFixture(t)
+	outside := t.TempDir()
+	link := filepath.Join(outside, "link")
+	if err := os.Symlink(filepath.Join(root, "docs"), link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if err := Export(root, link); err == nil {
+		t.Error("Export through a symlinked target directory = nil error")
+	}
+}
+
+func TestExportIsDeterministic(t *testing.T) {
+	root := repoFixture(t)
+	a, b := t.TempDir(), t.TempDir()
+	if err := Export(root, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := Export(root, b); err != nil {
+		t.Fatal(err)
+	}
+	da, _ := os.ReadFile(filepath.Join(a, "plan.json"))
+	db, _ := os.ReadFile(filepath.Join(b, "plan.json"))
+	if string(da) != string(db) {
+		t.Errorf("two exports differ:\n%s\n%s", da, db)
+	}
+}
