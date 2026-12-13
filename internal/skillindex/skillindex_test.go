@@ -456,6 +456,34 @@ func TestBuildFailureKeepsPreviousOutput(t *testing.T) {
 	}
 }
 
+// TestSwapIntoRestoresOnFailure: a swap that fails after moving the old entry
+// aside must put it back (the aside path is already qualified).
+func TestSwapIntoRestoresOnFailure(t *testing.T) {
+	out, stage := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(out, "lib", "SKILL.md"), "old")
+	// No staged lib: the second rename fails after the old one was moved aside.
+	if err := swapInto(out, stage, []string{"lib"}); err == nil {
+		t.Fatal("swapInto succeeded with no staged lib")
+	}
+	b, err := os.ReadFile(filepath.Join(out, "lib", "SKILL.md"))
+	if err != nil || string(b) != "old" {
+		t.Fatalf("previous output lost after a failed swap: %q, %v", b, err)
+	}
+}
+
+// TestBuildCreatesMissingOutDir: a fresh Out path (with missing parents) is
+// created before staging, as the old direct writes did.
+func TestBuildCreatesMissingOutDir(t *testing.T) {
+	f := newFixture(t, nil)
+	f.routing = filepath.Join(f.root, "routing.tsv")
+	write(t, f.routing, routingTSV)
+	f.out = filepath.Join(f.root, "fresh", "aep")
+	mustBuild(t, f)
+	if !exists(filepath.Join(f.out, "MANIFEST.json")) {
+		t.Error("MANIFEST.json was not written into the fresh output directory")
+	}
+}
+
 func TestBuildRemovesStaleOutput(t *testing.T) {
 	f := newFixture(t, nil)
 	write(t, filepath.Join(f.out, "lib/stale/SKILL.md"), "x")

@@ -201,6 +201,18 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 	}
 }
 
+// TestRunnerTieAcceptsCIBroaderRunPattern: CI's -run is a regex, so a broader
+// pattern (Test.*) does select the eval's test even though it is not a
+// substring of it.
+func TestRunnerTieAcceptsCIBroaderRunPattern(t *testing.T) {
+	root := runnerFixture(t)
+	writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+	writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run 'Test.*'\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "go test ./internal/evalcorpus -run TestA")); len(problems) != 0 {
+		t.Fatalf("wrongly rejected: %v", problems)
+	}
+}
+
 // Forms the guard must accept, so the mutants above are not satisfied by
 // blanket rejection.
 func TestRunnerTieCheckerAcceptsPermittedForms(t *testing.T) {
