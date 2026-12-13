@@ -30,7 +30,7 @@ N=0
 # self-check below proves it still matches a long line instead of erroring out
 # (a grep error would make "forbidden line present" silently false).
 LONG=$(head -c 5000 /dev/zero | tr '\0' A)
-LONG_MUSTNOT='^(PASS|OK)|^.{300}'
+LONG_MUSTNOT='^(PASS|OK)|^.{255}.{45}'
 
 echo "== TASK-0006 boot/scan gate eval (eval/ci/bootgate-fixtures) =="
 
