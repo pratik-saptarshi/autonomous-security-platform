@@ -353,10 +353,12 @@ func splitCSV(s string) []string {
 	return r
 }
 
-// checkPlainScalars rejects the one YAML error this checker has seen reach
-// GitHub: an unquoted value holding ": " (or ending in ":"), which makes the
-// whole workflow unparsable, so that no job runs at all. It is not a YAML
-// parser. Block scalar bodies are skipped.
+// checkPlainScalars targets one error that reached GitHub: an unquoted value
+// holding ": " (or ending in ":") makes the whole workflow unparsable, so no job
+// runs at all. It is not a YAML parser. It reads only "key: value" lines whose
+// key is plain (letters, digits, "_", ".", "-"); quoted or templated keys, flow
+// collections and tab indentation are out of its scope. Block scalar bodies are
+// skipped.
 func checkPlainScalars(text string) []string {
 	var problems []string
 	block := -1 // key indent of the open block scalar, or -1

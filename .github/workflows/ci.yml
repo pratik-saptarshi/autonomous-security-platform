@@ -21,8 +21,8 @@ jobs:
       - run: scripts/eval/bootstrap.sh
 
   # SUB-0001.4: two clean kernel builds per runner on one fixed target, then a
-  # comparison across runners. This has NEVER run on GitHub, so reproducibility
-  # across runners is not verified - only wired.
+  # comparison across runners. It passed once (PR #11, 2026-12-13) for the empty
+  # kernel stub; reproducibility across runners is not established beyond that.
   reproducible-build:
     strategy:
       matrix:

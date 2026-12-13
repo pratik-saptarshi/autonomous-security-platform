@@ -221,7 +221,8 @@ func checkRustChecksPin(workflow string) []string {
 		if j.id != "rust-checks" {
 			continue
 		}
-		// One exact command: grep fails the step unless rustc reports the pin.
+		// One exact command: grep fails the step unless rustc reports the pin. The
+		// whole line must match, so a commented-out or echoed variant does not count.
 		want := "run: rustc --version | grep -F 'rustc " + pinnedRustChannel + " '"
 		found := false
 		for _, line := range strings.Split(j.body, "\n") {
