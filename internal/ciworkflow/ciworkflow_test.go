@@ -25,6 +25,7 @@ import (
 //     only matters on PRs)
 
 var requiredJobs = []string{
+	"boot-gate",
 	"bootstrap-eval", "commit-subjects", "promotion-guard", "skills-verify",
 	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta",
 	"ci-required",
@@ -51,6 +52,7 @@ const (
 
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
+	"boot-gate":        {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 	"bootstrap-eval":   {"scripts/eval/bootstrap.sh"},
 	"commit-subjects":  {"scripts/ci/commit-subjects.sh"},
 	"promotion-guard":  {"ciguard promotion"},
@@ -68,6 +70,7 @@ var mustContain = map[string][]string{
 // a failure must be attributable to exactly one toolchain: these tools may not appear in the job.
 // security builds the Go gate binary that runs the scanner, so it may contain Go build steps.
 var mustNotContain = map[string][]string{
+	"boot-gate":        {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"go-checks":        {"cargo", "shellcheck", "gitleaks"},
 	"rust-checks":      {"go ", "setup-go", "shellcheck", "gitleaks"},
 	"security":         {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
@@ -118,6 +121,61 @@ const expectedSecurityJob = `  security:
 // duplicate changes what every step runs while the line-oriented checks still
 // pass, so anything outside this list is a failure.
 var allowedTopLevel = []string{"name", "on", "permissions", "jobs"}
+
+// expectedBootFiles is every file the boot-gate job must require, by check
+// name. Each is a real file that an existing job or gate reads; there is no
+// policy bundle yet, so none is listed. A spec added, dropped, duplicated or
+// re-pointed fails until this set and ci.yml change together.
+var expectedBootFiles = map[string]string{
+	"go-work":              "go.work",
+	"root-go-mod":          "go.mod",
+	"kernel-go-mod":        "kernel/go.mod",
+	"control-plane-go-mod": "control-plane/go.mod",
+	"gateway-go-mod":       "gateway/go.mod",
+	"rust-manifest":        "rust/Cargo.toml",
+	"rust-lockfile":        "rust/Cargo.lock",
+	"rust-toolchain":       "rust-toolchain.toml",
+	"ci-workflow":          ".github/workflows/ci.yml",
+	"eval-index":           "eval/index.json",
+	"corpus-manifest":      "testdata/manifest.json",
+	"skills-manifest":      "skills/aep/MANIFEST.json",
+	"readme":               "README.md",
+	"agents":               "AGENTS.md",
+}
+
+// bootSpec matches one blob:NAME=PATH spec in the boot-gate job body. The
+// path stops at whitespace or the shell line continuation.
+var bootSpec = regexp.MustCompile(`blob:([a-z0-9][a-z0-9._-]*)=([^\s\\]+)`)
+
+// checkBootFiles compares the boot specs in a job body with expectedBootFiles.
+func checkBootFiles(body string) []string {
+	var problems []string
+	got := map[string][]string{}
+	for _, m := range bootSpec.FindAllStringSubmatch(body, -1) {
+		got[m[1]] = append(got[m[1]], m[2])
+	}
+	for name, want := range expectedBootFiles {
+		paths := got[name]
+		switch {
+		case len(paths) == 0:
+			problems = append(problems, fmt.Sprintf("job boot-gate: required file %s (%s) is not required", name, want))
+		case len(paths) > 1:
+			problems = append(problems, fmt.Sprintf("job boot-gate: required file %s appears %d times", name, len(paths)))
+		case paths[0] != want:
+			problems = append(problems, fmt.Sprintf("job boot-gate: required file %s points at %q, want %q", name, paths[0], want))
+		}
+		delete(got, name)
+	}
+	var extra []string
+	for name := range got {
+		extra = append(extra, name)
+	}
+	sort.Strings(extra)
+	for _, name := range extra {
+		problems = append(problems, fmt.Sprintf("job boot-gate: %s is required but is not in the expected set", name))
+	}
+	return problems
+}
 
 // normalizeBlock returns s's lines without blank lines and full-line comments.
 // A line is a comment only when its first non-space character is '#'. Inline
@@ -400,6 +458,9 @@ func checkWorkflow(text string) []string {
 		want := normalizeBlock(expectedSecurityJob)
 		problems = append(problems, compareBlock("job security", got, want)...)
 	}
+	if bg, ok := byID["boot-gate"]; ok {
+		problems = append(problems, checkBootFiles(bg.body)...)
+	}
 	if rc, ok := byID["rust-checks"]; ok {
 		for _, bad := range []string{"-A ", "--allow", "--cap-lints", "RUSTFLAGS"} {
 			if strings.Contains(rc.body, bad) {
@@ -528,6 +589,11 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		want   string
 	}{
 		{"required job renamed away", rep("\n  shell-lint:\n", "\n  shell-lintx:\n"), "missing job shell-lint"},
+		{"boot-gate: a required file dropped", rep(" blob:corpus-manifest=testdata/manifest.json", ""), "job boot-gate: required file corpus-manifest"},
+		{"boot-gate: a required path changed", rep("blob:ci-workflow=.github/workflows/ci.yml", "blob:ci-workflow=.github/workflows/other.yml"), `job boot-gate: required file ci-workflow points at ".github/workflows/other.yml"`},
+		{"boot-gate: an unexpected file added", rep("blob:agents=AGENTS.md", "blob:agents=AGENTS.md blob:extra=LICENSE"), "job boot-gate: extra is required but is not in the expected set"},
+		{"boot-gate: a file required twice", rep("blob:readme=README.md", "blob:readme=README.md blob:readme=AGENTS.md"), "job boot-gate: required file readme appears 2 times"},
+		{"boot-gate: boot invocation removed", rep("scripts/ci/bootgate.sh boot", "scripts/ci/bootgate.sh"), `job boot-gate: lacks "scripts/ci/bootgate.sh boot"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
 		{"continue-on-error", rep(gofmtHdr, gofmtHdr+"    continue-on-error: true\n"), "continue-on-error is forbidden"},
 		{"or true", rep("go vet", "go vet || true #"), "|| true"},
@@ -540,7 +606,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
 		{"aggregate: a job missing from needs", rep(", policy-delta]", "]"), "job ci-required: needs"},
 		{"aggregate: policy-delta required", rep("-reported policy-delta", "-reported none"), "job ci-required: -reported must be exactly"},
-		{"aggregate: a required job dropped", rep("-required bootstrap-eval,", "-required "), "job ci-required: -required must be every job"},
+		{"aggregate: a required job dropped", rep("-required boot-gate,", "-required "), "job ci-required: -required must be every job"},
 		{"inline download reintroduced", rep("        run: bin/securityscan", "        run: curl -fsSL -o x https://example.invalid/a; bin/securityscan"), "job security: block differs"},
 		{"checksum pin moved back into the workflow", rep("        run: bin/securityscan", "        run: echo \""+gitleaksSHA256+"  x\" | sha256sum -c -; bin/securityscan"), "job security: block differs"},
 		{"driver build removed", rep("      - name: Build the security scanner driver\n        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan\n", ""), "job security: block differs"},
@@ -549,7 +615,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"driver gains a trailing override flag", rep(`run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, `run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP" -url https://example.invalid/a`), "job security: block differs"},
 		{"driver hidden behind a no-op prefix", rep("run: bin/securityscan", "run: : bin/securityscan"), "job security: block differs"},
 		{"gate build step removed", rep("      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate\n", ""), "job security: block differs"},
-		{"gate build replaced", rep("go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate", "go build -trimpath -o bin/bootgate ./control-plane/cmd/ciguard"), "job security: block differs"},
+		{"gate build replaced", rep("      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate", "      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/ciguard"), "job security: block differs"},
 		{"driver build gains a flag", rep("go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan", "go build -trimpath -race -o bin/securityscan ./control-plane/cmd/securityscan"), "job security: block differs"},
 		{"step-level env", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        env:\n          GOFLAGS: -mod=mod\n"), "job security: block differs"},
 		{"step-level shell", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        shell: bash -x {0}\n"), "job security: block differs"},

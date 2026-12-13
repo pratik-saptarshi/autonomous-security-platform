@@ -54,6 +54,37 @@ jobs:
           BASE_REPO: ${{ github.repository }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
 
+  # `bootgate boot` over the files the repository cannot work without (T10).
+  # Every spec is a real file an existing job reads; there is no policy bundle,
+  # so no policy blob is pretended to exist. A missing, empty or symlinked file
+  # blocks here. The expected set is pinned in internal/ciworkflow.
+  boot-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+      - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
+      - name: boot gate: required repository files
+        run: |
+          scripts/ci/bootgate.sh boot \
+            blob:go-work=go.work \
+            blob:root-go-mod=go.mod \
+            blob:kernel-go-mod=kernel/go.mod \
+            blob:control-plane-go-mod=control-plane/go.mod \
+            blob:gateway-go-mod=gateway/go.mod \
+            blob:rust-manifest=rust/Cargo.toml \
+            blob:rust-lockfile=rust/Cargo.lock \
+            blob:rust-toolchain=rust-toolchain.toml \
+            blob:ci-workflow=.github/workflows/ci.yml \
+            blob:eval-index=eval/index.json \
+            blob:corpus-manifest=testdata/manifest.json \
+            blob:skills-manifest=skills/aep/MANIFEST.json \
+            blob:readme=README.md \
+            blob:agents=AGENTS.md
+
   skills-verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -179,7 +210,7 @@ jobs:
   # is reported, never counted as a pass, and blocks if it fails.
   ci-required:
     if: always() && github.event_name == 'pull_request'
-    needs: [bootstrap-eval, commit-subjects, promotion-guard, skills-verify, go-checks, rust-checks, security, vendor-integrity, docs-lint, shell-lint, policy-delta]
+    needs: [boot-gate, bootstrap-eval, commit-subjects, promotion-guard, skills-verify, go-checks, rust-checks, security, vendor-integrity, docs-lint, shell-lint, policy-delta]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -188,6 +219,6 @@ jobs:
         with:
           go-version: "1.27.5"
       - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
-      - run: scripts/ci/bootgate.sh needs -required bootstrap-eval,commit-subjects,promotion-guard,skills-verify,go-checks,rust-checks,security,vendor-integrity,docs-lint,shell-lint -reported policy-delta
+      - run: scripts/ci/bootgate.sh needs -required boot-gate,bootstrap-eval,commit-subjects,promotion-guard,skills-verify,go-checks,rust-checks,security,vendor-integrity,docs-lint,shell-lint -reported policy-delta
         env:
           NEEDS: ${{ toJSON(needs) }}
