@@ -23,7 +23,8 @@ A missing TASK that the repository gives no title (its brief has no card line, o
 brief) is not created and does not stop the plan: it is listed as
 `UNTITLED TASK-0112: missing on the board, not created`, everything else is still planned, and
 it counts as drift, so `verify` exits 1 while it exists. `apply` repeats the line in its report.
-No title is ever invented.
+No title is ever invented. The line depends on the board: a card under the bare ID matches by identity, is updated like any
+other, and is not listed, so `0 untitled` does not mean every task has a title.
 Ruling R2: the ledger's status vocabulary is closed. `Status` is `Done` only for `complete`, and
 `Todo` only for an explicit not-started word (`open`, `todo`, `not started`, case-insensitive).
 Every other cell — `in progress`, `blocked`, `fix round 1`, an empty cell — states no status at
@@ -41,7 +42,8 @@ A live item is identified by the **leading plan ID** of its title: `TASK-0001` o
 Classification of the live board:
 
 - **planned**: one live item has the projected identity;
-- **foreign**: no plan ID at all (arbitrary titles) or an unknown `TASK-####`; titles starting
+- **foreign**: no plan ID at all (arbitrary titles) or a `TASK-####` that has
+  no ledger row and no `docs/sdd/TASK-*` directory, so this tool manages only the tasks that have one, not the whole board; titles starting
   with `[` (`[P1] ...`, `[BLOCKING] ...`) are always foreign. Reported and left untouched;
 - **unmanaged**: a plan ID of a kind the tool never writes (SUB, FN, FEAT, US, CAP, GATE, ABUSE)
   or a live PLAN/EVAL item matching the projection. Reported and left untouched;

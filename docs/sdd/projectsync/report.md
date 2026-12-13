@@ -190,3 +190,14 @@ and the NOT CREATED line against a live GraphQL failure.
 The round-1 and round-2 GREEN commits are `9d9cd99` and `bff7b3c`; earlier
 SHAs in this file were cited from the branch as it stood then and are kept as
 written. The round-3 SHAs are the ones on this branch now.
+
+## Round-3 review and controller ruling
+
+Verdict: changes required, on one finding: that the `UNTITLED ... not created` line is false when the board has a card
+under the bare task ID. Ruling: rejected. In that case no `UNTITLED` line is printed, and updating the card is the stated
+identity rule. The review's statement that the ledger has a `TASK-0112` row is also wrong; it has none. Accepted: the
+wording of the `foreign` class and a note that the untitled report depends on board content (both in `design.md`, edited
+by the controller, to be checked by the whole-branch review).
+
+Live read-only `diff` against the real board at this point: 0 to create, 0 to update, 3 untitled
+(`TASK-0112`-`0114`), 190 foreign, 328 unmanaged. Nothing was written; `apply` and `verify` have not been run against it.
