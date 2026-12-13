@@ -108,7 +108,7 @@ Never skip, disable, or quarantine a test to get green.
 
 ## 9. Commands
 
-On 2026-12-12, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 70 passed and 2 failed: that launcher rejects `--manifest-path`, so the Cargo steps now run from `rust/` (`cd rust && cargo …`); the launcher runs that form. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
+On 2026-12-13, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 72 passed and 0 failed. That launcher rejects `--manifest-path`, so Cargo is run from `rust/`. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
 
 ```bash
 bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
