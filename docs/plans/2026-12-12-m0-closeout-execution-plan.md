@@ -29,7 +29,7 @@ for any code (RED commit before GREEN), fix loop of at most 5 rounds.
 | T7 | 4a | Pin Go 1.27.5 and Rust 1.100.1; record fuzz-only nightly rule | DeepSeek (Mistral) | SubQ | 2 (CI lane 1) | T3 |
 | T8 | 3a | Move CI `security` shell into a Go subcommand | SubQ | DeepSeek (Mistral) | 2 (CI lane 2) | T7 |
 | T9 | 5a | Register eval IDs for v2/A1/A2/A3 tasks | DeepSeek (free) | SubQ | 2 | T1 |
-| T10 | 5a | `bootgate boot` wiring, `planned→passing` guard, cron stub, ubuntu+macos matrix; fix `scripts/eval/bootgate_test.sh`, which on macOS prints FAIL lines and exits 0 | SubQ | DeepSeek (Mistral) | 2 (CI lane 3) | T8, T9 |
+| T10 | 5a | `bootgate boot` wiring, `planned→passing` guard, cron stub, ubuntu+macos matrix; fix `scripts/eval/bootgate_test.sh`, which on macOS prints FAIL lines and exits 0; make `scripts/eval/bootstrap.sh` run Cargo from `rust/` (host policy rejects `--manifest-path`) | SubQ | DeepSeek (Mistral) | 2 (CI lane 3) | T8, T9 |
 | T11 | 10a | `cmd/projectsync` (stdlib Go, one-way plan/diff/apply/verify/export) | SubQ | DeepSeek (Mistral) | 2 | T5 |
 | T12 | 5a, 7a | `TASK-0106` NeuroStrata pin (second pinned tree) | SubQ | DeepSeek (Mistral) | 3 | T1 merged |
 | T13 | 5a | `TASK-0079 → 0080 → 0096 → 0097`, one at a time | SubQ | DeepSeek (Mistral) | 3 | T1 merged, T9 |
