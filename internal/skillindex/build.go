@@ -85,6 +85,16 @@ func Build(o BuildOptions) error {
 	}
 
 	m := &Manifest{Schema: SchemaVersion, Source: Source{Repo: o.Upstream, Branch: o.Branch, Commit: o.Pin}}
+	// The aggregate cap is enforced as content arrives, so an oversized tree
+	// stops early instead of being fully read into memory first.
+	total := 0
+	add := func(n int) error {
+		total += n
+		if total > maxVendoredTotal {
+			return fmt.Errorf("vendored content is %d bytes, over the 16 MiB cap (%d)", total, maxVendoredTotal)
+		}
+		return nil
+	}
 	var built []builtSkill
 	for _, r := range routes {
 		if r.Tier == "W" {
@@ -94,6 +104,11 @@ func Build(o BuildOptions) error {
 		bs, err := buildSkill(srcReal, r, table, overrides)
 		if err != nil {
 			return err
+		}
+		for _, f := range bs.files {
+			if err := add(len(f.data)); err != nil {
+				return err
+			}
 		}
 		built = append(built, bs)
 		m.Skills = append(m.Skills, bs.entry)
@@ -110,6 +125,9 @@ func Build(o BuildOptions) error {
 		}
 		a := Attribution{Name: name, WithheldFiles: withheld}
 		for _, f := range files {
+			if err := add(len(f.data)); err != nil {
+				return err
+			}
 			a.Files = append(a.Files, FileEntry{Path: f.rel, SHA256: sha256Hex(f.data)})
 			attrFiles = append(attrFiles, vendored{rel: "_attribution/" + name + "/" + f.rel, data: f.data})
 		}
@@ -124,19 +142,6 @@ func Build(o BuildOptions) error {
 	for _, a := range m.Attribution {
 		m.Totals.VendoredFiles += len(a.Files)
 		m.Totals.WithheldFiles += len(a.WithheldFiles)
-	}
-
-	total := 0
-	for _, b := range built {
-		for _, f := range b.files {
-			total += len(f.data)
-		}
-	}
-	for _, f := range attrFiles {
-		total += len(f.data)
-	}
-	if total > maxVendoredTotal {
-		return fmt.Errorf("vendored content is %d bytes, over the 16 MiB cap (%d)", total, maxVendoredTotal)
 	}
 
 	mj, err := MarshalCanonical(m)
@@ -158,14 +163,17 @@ func Build(o BuildOptions) error {
 			return fmt.Errorf("refusing to write %s: existing entry is a symlink or not a regular file", name)
 		}
 	}
-	// All checks passed: write.
-	for _, d := range []string{"lib", "index"} {
-		if err := os.RemoveAll(filepath.Join(o.Out, d)); err != nil {
-			return err
-		}
+	// All checks passed: write into a staging directory inside Out (same
+	// filesystem, so the final swap is a rename) and only replace the previous
+	// output once every write has succeeded. A failed build leaves the last
+	// good output untouched instead of deleting it first.
+	stage, err := os.MkdirTemp(o.Out, ".stage-")
+	if err != nil {
+		return err
 	}
+	defer os.RemoveAll(stage)
 	put := func(rel string, data []byte) error {
-		p := filepath.Join(o.Out, filepath.FromSlash(rel))
+		p := filepath.Join(stage, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return err
 		}
@@ -191,7 +199,43 @@ func Build(o BuildOptions) error {
 	if err := put("MANIFEST.json", mj); err != nil {
 		return err
 	}
-	return put("SOURCES.md", []byte(sources))
+	if err := put("SOURCES.md", []byte(sources)); err != nil {
+		return err
+	}
+	return swapInto(o.Out, stage, []string{"lib", "index", "MANIFEST.json", "SOURCES.md"})
+}
+
+// swapInto replaces each name in out with the staged copy. An existing entry is
+// moved aside first and restored if the swap fails, so a partial swap does not
+// lose it.
+func swapInto(out, stage string, names []string) error {
+	type moved struct{ name, aside string }
+	var done []moved
+	restore := func() {
+		for i := len(done) - 1; i >= 0; i-- {
+			os.RemoveAll(filepath.Join(out, done[i].name))
+			os.Rename(filepath.Join(out, done[i].aside), filepath.Join(out, done[i].name))
+		}
+	}
+	for _, name := range names {
+		dst := filepath.Join(out, name)
+		aside := filepath.Join(stage, ".old-"+name)
+		if _, err := os.Lstat(dst); err == nil {
+			if err := os.Rename(dst, aside); err != nil {
+				restore()
+				return err
+			}
+			done = append(done, moved{name, aside})
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			restore()
+			return err
+		}
+		if err := os.Rename(filepath.Join(stage, name), dst); err != nil {
+			restore()
+			return err
+		}
+	}
+	return nil
 }
 
 func within(root, p string) bool {

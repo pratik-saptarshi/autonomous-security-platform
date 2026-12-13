@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -373,6 +374,29 @@ func runScans(ctx context.Context, run cmdRunner, bootgate, gitleaks, workdir st
 		if err := run(ctx, bootgate, s.args...); err != nil {
 			return fmt.Errorf("scan %s: %w", s.name, err)
 		}
+		// The gate proves the report parses, not that it is empty. gitleaks'
+		// JSON report is an array of findings, so a non-empty one is a leak
+		// even when the scanner exited 0.
+		if err := noFindings(s.out); err != nil {
+			return fmt.Errorf("scan %s: %w", s.name, err)
+		}
+	}
+	return nil
+}
+
+// noFindings reads a gitleaks JSON report and refuses a non-empty findings
+// array. An unreadable or non-array report fails closed too.
+func noFindings(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("cannot read the report: %v", err)
+	}
+	var findings []json.RawMessage
+	if err := json.Unmarshal(b, &findings); err != nil {
+		return fmt.Errorf("the report is not a gitleaks JSON array: %v", err)
+	}
+	if len(findings) != 0 {
+		return fmt.Errorf("gitleaks reported %d finding(s); a successful exit does not clear them", len(findings))
 	}
 	return nil
 }
