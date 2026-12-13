@@ -55,7 +55,7 @@ $ go test -count=1 -v ./internal/projectsync | grep -c -- '--- PASS'
 ```
 
 Real repository, read-only: `go run ./cmd/projectsync plan` -> 97 items
-(8 plan documents, 9 tasks, 80 evals), no network, no writes.
+(8 plan documents, 9 tasks, 80 evals), no network, no writes. The count follows the eval registry, so it differs on a later tree.
 
 ## Test edits made during GREEN (disclosed, not hidden)
 
@@ -188,8 +188,8 @@ and the NOT CREATED line against a live GraphQL failure.
 - `a4d69ff` fix(projectsync): address round-3 review findings
 
 The round-1 and round-2 GREEN commits are `9d9cd99` and `bff7b3c`; earlier
-SHAs in this file were cited from the branch as it stood then and are kept as
-written. The round-3 SHAs are the ones on this branch now.
+SHAs in this file were cited from the branches the work was done on. Rebasing changed them, so none is expected to be
+reachable from this branch, including where an earlier note says so; match commits by subject.
 
 ## Round-3 review and controller ruling
 
