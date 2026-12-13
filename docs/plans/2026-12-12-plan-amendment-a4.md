@@ -24,26 +24,41 @@ private tracker and are not reproduced here; the repository is public.
 
 ### A4-R1 · Signing locus (B2, C-02)
 
-The Signing Service is the only signer in every profile. The kernel emits the worker
-receipt and submits it for signing; the kernel never signs. `SUB-0042.3` is read as
-"worker receipt emission; the Signing Service signs on ingestion", and its done-when is
-"the receipt verifies after signing by the Signing Service; an unsigned or kernel-signed
-worker receipt is never accepted as evidence of record."
+The Signing Service is the only signer in every profile. The Rust worker runner emits the
+unsigned worker receipt; the kernel submits it to the Signing Service for signing. The
+kernel never signs, and neither does the worker. `SUB-0042.3` is read as worker receipt
+emission, the kernel submitting it, and the Signing Service signing on ingestion; its
+done-when is restated as "the receipt verifies after signing by the Signing Service; an
+unsigned or kernel-signed worker receipt is never accepted as evidence of record."
+
+This agrees with `TASK-0042`'s own acceptance criterion, which already says the kernel
+submits the worker receipt for signing and that neither the kernel nor the worker signs.
 
 Supersedes: `docs/plans/2026-12-08-execution-breakdown.html:497` (`SUB-0042.3` title
-"kernel-side signing on ingestion" and its done-when "receipt verifies after kernel
-signing").
+"Worker receipt emission + kernel-side signing on ingestion" and its done-when "receipt
+verifies after kernel signing").
 
 ### A4-R2 · R0 price and denominator (B7, C-15, C-16)
 
 - The R0 denominator is **41 core R0 tasks and 164 agent-runs** (41 × 4). This replaces
   both the printed "30 tasks ≤ 120 agent-runs" and the interim ledger tracking of
-  "~40 tasks / 160 agent-runs". The midpoint kill check is measured against 41 tasks.
+  "~40 tasks / 160 agent-runs", which is marked superseded in `docs/sdd/progress.md`.
+  The midpoint kill check is measured against 41 tasks.
+- The 41 is recomputable as: the **30 R0 task cards** in the execution breakdown
+  (`TASK-0001`–`TASK-0030`, every card tagged `Release R0`) plus the **ten v2 R0 tasks**
+  (`TASK-0079`, `TASK-0080`, `TASK-0084`, `TASK-0085`, `TASK-0086`, `TASK-0091`,
+  `TASK-0093`, `TASK-0094`, `TASK-0096`, `TASK-0097`) plus **`TASK-0081`**, the
+  Component Domain modeling session, which is the R0→R1 gate and runs in R0.
+  `TASK-0103` (Context-pack contract + R0 manual inscription discipline) is tagged
+  `R0 / R4`; it is the R4 contract with an R0 discipline applied from the start, not a
+  distinct R0 task, so it does not count.
 - A2/A3 tasks that sit in or touch R0/M0 (`TASK-0106`–`TASK-0114`) are build-lane work
   and are tracked separately. They do not change the 41/164 core denominator.
-- "There are no hour estimates anywhere in this plan" is superseded by the R0 price
-  block: R0 is budgeted in agent-runs and a 15-working-day time-box, not in hours. The
-  sentence may not be quoted as evidence that the build has no budget.
+- "There are no hour estimates anywhere in this plan" is superseded only as far as the
+  R0 price block is concerned: R0 is budgeted in agent-runs and a 15-working-day
+  time-box, not in hours, and the ops budget is stated in hours per week. The sentence
+  still holds for per-task sizing (T-shirt sizes). It may not be quoted as evidence
+  that the build has no budget.
 
 Supersedes: `docs/plans/2026-12-08-execution-breakdown.html:54` (the "no hour estimates"
 sentence), `docs/plans/2026-12-08-execution-breakdown.html:55` and
@@ -69,11 +84,16 @@ Supersedes: `docs/plans/2026-12-08-execution-breakdown.html:111` (TASK-0004 meta
 
 ### A4-R4 · A2 confirmations
 
-All five points listed in A2 §3.2 are confirmed as written: the scope of "always
-installed" is the control-plane/agent profile and not the offline CLI or gate; the
-AST-ingest trust-zone rule stands, including treating this repository as owner-trusted;
-the licence scan is a deployment gate (`TASK-0111`); the milestone placement keeps the
-supervisor at M4; and the build-lane persistence procedure is the open item O5.
+All five points listed under A2's **"§3.2 · Points decided on the owner's behalf,
+pending confirmation"** heading (the paragraph at
+`docs/plans/2026-12-12-runtime-amendment-a2.md:38`–`:39`) are confirmed as written: the
+scope of "always installed" is the control-plane/agent profile and not the offline CLI
+or gate; the AST-ingest trust-zone rule stands, including treating this repository as
+owner-trusted; the licence scan is a deployment gate (`TASK-0111`); the milestone
+placement keeps the supervisor at M4; and the build-lane persistence procedure is the
+open item O5. The §4 "Resolved design" entries that carry a **[3.2-pending]** tag
+(`docs/plans/2026-12-12-runtime-amendment-a2.md:44`, `:46` and `:47`) are therefore
+unblocked by this ruling; the tag remains in A2's text until a later change removes it.
 
 The §5.1 story anchors are also confirmed: `TASK-0106`, `TASK-0108`, `TASK-0109`,
 `TASK-0110` and `TASK-0111` are INTERNAL under F4, and `TASK-0107` is anchored to US-9.9.
@@ -82,18 +102,31 @@ Supersedes: `docs/plans/2026-12-12-runtime-amendment-a2.md:3` ("points in §3.2 
 pending"), `:39` (the §3.2 list), `:62` ("the controller's proposal and take effect on
 the owner's confirmation").
 
-### A4-R5 · Receipt naming, service cap, worker memory (N10: C-21, C-22, C-23)
+### A4-R5 · Receipt naming, service cap, worker memory (N10 of this evaluation: C-21, C-22, C-23)
+
+The key `N10` here is this evaluation's finding key. It is not the `N10` of
+`docs/plans/2026-12-08-plan-amendments.html` (the receipt-side completion-gate re-census,
+§7 and §5 line 98); the two are unrelated and share only a label.
 
 - **C-21.** The run-level record in A1 §21.3 and `TASK-0099` is renamed: it is a run
-  record, not a §2.2 Receipt (which is the signed record of one gate evaluation). The
-  §08 event contract admits the pending-inscription event type. A4 uses "run record" as
-  the working name; the corrective re-issue fixes the final term.
+  record, not a §2.2 Receipt. The §2.2 glossary defines Receipt as "the signed,
+  canonical-serialised record of one gate evaluation" (`docs/plans/2026-12-08-execution-plan-v2.html:154`),
+  which the run-level record is not. The §08 event contract
+  (`docs/plans/2026-12-08-architecture-v1.2.html:170`–`:171`) admits the
+  pending-inscription event type. A4 uses "run record" as the working name. Two
+  coupled items move with the rename: the eval IDs `receipt-pointer-not-content` and
+  `neurostrata-unavailable-no-context-marker`
+  (`docs/plans/2026-12-08-runtime-amendment.html:223`–`:224`), and `TASK-0099`'s title
+  "Run-start retrieval: context pack with pointers-not-content receipts"
+  (`docs/plans/2026-12-08-runtime-amendment.html:175`). None of them is renamed here;
+  the corrective re-issue fixes the final term across all of them.
 - **C-22.** The "At most 2, time-boxed" cap in the deployment table counts pilot
   **domain stores** only (Dependency-Track first, SecObserve second). It does not count
   the control-plane binary, the Signing Service, or the NeuroStrata runtime process.
 - **C-23.** Rust one-shot worker runs do not host the Go MCP client. Where a worker
   needs memory, it reaches it through the kernel broker over the worker boundary (IPC).
-  A1 §21.1's client claim is scoped to agent and kernel/control-plane runs.
+  The broker returns entry IDs and content hashes only, never memory content. A1 §21.1's
+  client claim is scoped to agent and kernel/control-plane runs.
 
 Supersedes: `docs/plans/2026-12-08-runtime-amendment.html:126`, `:131`, `:223` ("run's
 receipt"); `docs/plans/2026-12-08-architecture-v1.2.html:276` (the "At most 2, time-boxed"
@@ -102,11 +135,27 @@ worker runs").
 
 ### A4-R6 · A3 adoption
 
-A3 is formally adopted: FEAT-9.9 and `TASK-0112`–`TASK-0114` are registered. The items
-withheld in A3 §4 stay withheld: `agent_operations` (CC BY-SA share-alike),
-`ste80-humanizer` (Python dependency), and all bundled scripts and code. Licence rows
-that cannot be verified will be withheld after a separate licence sweep (T4) rather than
-resting on the owner's word.
+A3 is formally adopted: FEAT-9.9 and `TASK-0112`–`TASK-0114` are registered. The skill
+rows were already vendored when A3 was adopted, so adoption changes their status, not
+their presence. The A3 eval IDs are not yet registered in `eval/index.json` (the OPEN GAP
+recorded in the TASK-0008 ledger note, `docs/sdd/progress.md`); registering them is
+separate work, not a claim of this amendment.
+
+The items withheld in A3 §4 stay withheld: `agent_operations` (CC BY-SA share-alike),
+`ste80-humanizer` (Python dependency), and all bundled scripts and code. `governed-exception`
+stays vendored, as a reference-only (`R`) skill with the `defer_asp` flag
+(`skills/aep/routing.tsv:58`): it is gated, never auto-selected, and never overrides ASP's
+own exception authority (P2).
+
+The licence sweep of 2026-12-12 (T4) found **no skill to withhold** on the evidence it
+could gather. 13 rows were verified as permissive: 10 AEP-original skills, plus
+`plan-review-integrator`, `open-code-review-delegate` and `delegate_code_review`.
+`delegate_code_review`'s `licenses.tsv` row is still missing (its licence is recorded
+from the source README as Apache-2.0 in `skills/aep/SOURCES.md`).
+`api-only-flag-fallback-route`, `consumer-sweep-proof-boundary` and `opencode-runner` are
+attributed to `Musebot-Astro`, which `skills/aep/lib/ralph_loop/SKILL.md:57` gives as the
+owner's commit identity; they keep their owner-confirmed rows. Rows that cannot be
+verified will be withheld after a further sweep rather than resting on the owner's word.
 
 Supersedes: `docs/plans/2026-12-12-skills-amendment-a3.md:3` (DRAFT / registration
 pending), `:55` ("owner may override each"), `:59`–`:61` (withheld table, now fixed
@@ -121,29 +170,50 @@ decisions), `:87` (anchor "owner confirmation pending").
 - The Go Identity context owns PURL normalization, alias resolution and quarantine.
   Component and Application findings both use the full §08 canonical-key conjunction,
   never a shortened per-domain key.
+- `SUB-0012.1` is restated accordingly: its done-when is raw PURL capture plus digest,
+  with normalization and canonical-key construction in the Identity context, not in the
+  Rust parser.
 
 Supersedes: `docs/plans/2026-12-08-execution-breakdown.html:236` (`SUB-0016.1`
-"subprocess/library seam"), `:196` (`SUB-0012.1` PURL normalization in the Rust parser),
-`docs/plans/2026-12-08-execution-plan-v2.html:167`–`:168` (per-domain key forms), and
-`docs/plans/2026-12-08-architecture-v1.2.html:161` (the §08 key is the single key for all
-findings).
+"subprocess/library seam"), `:196` (`SUB-0012.1` "PURL normalization + digest capture",
+whose done-when reads "golden with equivalent-but-reordered PURLs normalizes to one
+canonical key set"), `docs/plans/2026-12-08-execution-plan-v2.html:167`–`:168`
+(per-domain key forms), and `docs/plans/2026-12-08-architecture-v1.2.html:161` (the §08
+key is the single key for all findings).
 
 ### A4-R8 · Context boundaries (C-12, C-13, C-33)
 
 `internal/` is organised by bounded context from the first real package. The boundary
 guard is a Go import-graph test: it rejects cross-context imports except through declared
-contracts, and rejects shared stores. It replaces the module-count scope guard.
+contracts, and rejects shared stores. It replaces the module-count scope guard. This
+amendment is the decision record that `SUB-0039.1`'s removal clause requires, so the
+scope guard's definition-of-done and the D5 traceability row are satisfied without
+editing the breakdown.
 
 Supersedes: `docs/plans/2026-12-08-execution-breakdown.html:467` (`SUB-0039.1` "a build
-with any third module present fails the module-boundary fixture").
+with any third module present fails the module-boundary fixture"), read with `:468` (its
+definition of done, "removing it requires a decision record") and `:923` (the D5 row,
+"One control-plane binary; Signing the only separate component").
 
 ### A4-R9 · Policy authority (C-11)
 
 The mechanical Go-side checks are listed explicitly as D6-governed wrapper invariants
-beside OPA: snapshot freshness (`TASK-0017`), bundle age (`TASK-0024`), missing-input
-fail-closed (`SUB-0021.1`), and kernel ordering (`TASK-0052`). "OPA is the sole policy
-authority" is read as "OPA decides policy; these wrapper invariants are enumerated,
-governed exceptions, not separate authorities".
+beside OPA: snapshot freshness (`TASK-0017`), high-water-mark monotonicity
+(`TASK-0018`), coverage-attestation completeness (`TASK-0019`), bundle verification
+(`TASK-0020`), the fail-closed outcome table in the Go evaluation wrapper
+(`SUB-0021.1`, `TASK-0021`) and bundle age (`TASK-0024`).
+
+The wrapper's authority is bounded: a named wrapper check may only **block**, by
+returning `INDETERMINATE` or `EXECUTION_ERROR`. A wrapper may never return `ALLOW`, and
+it may never clear the hard floor. `ALLOW` and floor clearance stay OPA-only, so the
+five-outcome contract's only pass comes from the policy decision, and a wrapper defect
+can fail closed but never open.
+
+"OPA is the sole policy authority" is read as "OPA decides policy; the named wrapper
+checks can only block, and are not separate authorities". The earlier draft of this
+ruling cited `TASK-0052` for "kernel ordering"; that citation was wrong. `TASK-0052` is
+the §07 lexicographic prioritization queue (`docs/plans/2026-12-08-execution-breakdown.html:592`),
+a different ordering from the gate-check ordering, and it owns no wrapper invariant.
 
 Supersedes: `docs/plans/2026-12-08-architecture-v1.2.html:217` ("OPA is the sole policy
 authority"), read with the D6 section at `:216`.
@@ -159,31 +229,44 @@ Supersedes: `go.mod:3` (`go 1.24`, with no `toolchain` directive) and the absenc
 
 ### A4-R11 · Project tracker authority
 
-`docs/plans/` together with `docs/sdd/` is the sole authority for plans, findings and
-task state. GitHub Project #6 is a one-way projection of private DraftIssues: it is
-never a second writer, and no bidirectional sync is permitted.
+`docs/plans/` together with `docs/sdd/` is the single authority for plans and task state.
+The private tracker (GitHub Project #6) is the single authority for the bodies of the
+pre-implementation findings; `docs/sdd/` holds only a public register of their IDs and
+rulings. Each domain therefore has one writer (P1). Projection runs one way, docs →
+Project #6, for plan and task fields only, and never overwrites finding bodies.
 
 Supersedes: `AGENTS.md:83` ("the SDLC planning store (GitHub Project #6 + `docs/plans/`)")
 and `docs/plans/2026-12-12-runtime-amendment-a2.md:46` ("Project #6 and `docs/plans/`
-remain the plan of record").
+remain the plan of record"). Also affected, and read subject to this ruling:
+`docs/plans/2026-12-08-runtime-amendment.html:50` ("The SDLC plan of record") and `:232`
+("Project #6 + `docs/plans/` remain the project-management layer"), plus the Project #6
+lines of `docs/plans/2026-12-12-m0-closeout-execution-plan.md` (`:14`, `:27`, `:36`,
+`:50`, `:55`, `:64`), which describe projection and private finding storage rather than
+authority.
 
 ## 3. Ledger changes
 
 `docs/sdd/progress.md`:
 
 - **D2** now records the ruled denominator (41 core R0 tasks / 164 agent-runs; A2/A3
-  tracked separately) in place of "Owner ruling needed: 30 vs ~40".
+  tracked separately) in place of "Owner ruling needed: 30 vs ~40". The interim
+  "~40 tasks / 160 agent-runs" line in the rulings section is marked superseded there.
 - **D5** was checked and refreshed: the literal "Precedes: every implementation task" is
   no longer on `develop`; the F5 scoping is present in
   `docs/plans/2026-12-08-execution-plan-v2.html:319` and the amendments record
   (`docs/plans/2026-12-08-plan-amendments.html:77`). The row is marked resolved rather
   than left as an open defect.
+- **I4** (the M0-validation item on unpinned toolchains) is annotated: the toolchain
+  version choice is closed by A4-R10, while application of the pins stays open work.
+- The M0 validation's open-items list also names **`TASK-0004`** and **`TASK-0005`**,
+  which A4-R3 re-tags `M1 · R0` → `M0 · R0`: they are M0 exit items, not R0-only work.
 
 ## 4. Verification notes and carries
 
 - Every file:line citation above was opened and read first-hand. The `SUB-0042.3`,
   `SUB-0012.1`, `SUB-0016.1`, `SUB-0039.1`, `SUB-0021.1`, tag and service-cap texts match
-  the rulings' premises.
+  the rulings' premises. The one citation that did not match, `TASK-0052` for "kernel
+  ordering", is corrected in A4-R9 rather than kept.
 - The C-15/C-16 and C-53 corrections are recorded as rulings only. The breakdown and
   plan v2 still print the old values; applying them is separate work.
 - The toolchain pins are decisions, not applied changes: `go.mod` is still `go 1.24` and
@@ -191,6 +274,7 @@ remain the plan of record").
 - A2's §3.2 fifth point (build-lane persistence) stays an open procedure under O5; the
   ruling confirms the wording, not a completed procedure.
 - The final name for the C-21 run-level record is a working name in A4; the corrective
-  re-issue fixes it.
-- The licence sweep that decides which A3 rows are withheld is separate work (T4) and
-  has not run here.
+  re-issue fixes it, together with the coupled eval IDs and the `TASK-0099` title.
+- A3's eval IDs are not yet registered in `eval/index.json`; the 2026-12-12 licence sweep
+  found nothing to withhold, and a further sweep is still what would decide any
+  unverified row.
