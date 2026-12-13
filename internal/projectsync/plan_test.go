@@ -28,11 +28,10 @@ func TestMakePlanClassifiesItems(t *testing.T) {
 	if c, ok := findChange(sp, "TASK-0002", "Status"); !ok || c.Kind != ChangeUpdate || c.From != "Todo" || c.To != "Done" || c.ItemID != "I_2" {
 		t.Errorf("TASK-0002 Status = %+v (ok=%v), want update Todo->Done on I_2", c, ok)
 	}
-	// TASK-0003: a human value outside the tool's vocabulary is never overwritten.
-	for _, c := range sp.Changes {
-		if c.Title == "TASK-0003" && c.Kind == ChangeUpdate {
-			t.Errorf("TASK-0003 must not be overwritten: %+v", c)
-		}
+	// TASK-0003: the ledger says open, so a live In Progress is a managed value
+	// and is updated to Todo; the downgrade flag is only for Done -> Todo.
+	if c, ok := findChange(sp, "TASK-0003", "Status"); !ok || c.Kind != ChangeUpdate || c.From != "In Progress" || c.To != "Todo" || c.ItemID != "I_3" || c.Downgrade {
+		t.Errorf("TASK-0003 Status = %+v (ok=%v), want update In Progress->Todo on I_3", c, ok)
 	}
 	// R1: no PLAN or EVAL item is ever created.
 	if creates := sp.Creates(); len(creates) != 0 {
@@ -202,6 +201,50 @@ func TestMakePlanMarksDowngrade(t *testing.T) {
 	}
 	if out := FormatPlan(sp); !strings.Contains(out, "DOWNGRADE") {
 		t.Errorf("FormatPlan does not show the downgrade distinctly:\n%s", out)
+	}
+}
+
+func TestMakePlanLeavesUnknownLiveStatus(t *testing.T) {
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"docs/sdd/progress.md":         "## Tasks\n| Task | Status |\n|---|---|\n| TASK-0001 | in progress |\n",
+		"docs/sdd/TASK-0001/report.md": "x\n",
+		"eval/index.json":              `{"schema_version":1,"entries":[]}`,
+	})
+	p := mustProjection(t, dir)
+	v := viewFixture()
+	for i := range v.Items {
+		if v.Items[i].ID == "I_1" {
+			// A value the tool does not manage (a human's own status word).
+			v.Items[i].Values = map[string]string{"Status": "Paused"}
+		}
+	}
+	sp, err := MakePlan(p, v)
+	if err != nil {
+		t.Fatalf("MakePlan: %v", err)
+	}
+	c, ok := findChange(sp, "TASK-0001", "Status")
+	if !ok || c.Kind != ChangeUnchanged || c.From != "Paused" || c.To != "Paused" {
+		t.Fatalf("TASK-0001 = %+v (ok=%v), want Paused left unchanged", c, ok)
+	}
+}
+
+func TestMakePlanInProgressIsNotADowngrade(t *testing.T) {
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"docs/sdd/progress.md":         "## Tasks\n| Task | Status |\n|---|---|\n| TASK-0001 | in progress |\n",
+		"docs/sdd/TASK-0001/report.md": "x\n",
+		"eval/index.json":              `{"schema_version":1,"entries":[]}`,
+	})
+	p := mustProjection(t, dir)
+	// viewFixture's TASK-0001 is Done on the board; the ledger now says in progress.
+	sp, err := MakePlan(p, viewFixture())
+	if err != nil {
+		t.Fatalf("MakePlan: %v", err)
+	}
+	c, ok := findChange(sp, "TASK-0001", "Status")
+	if !ok || c.Kind != ChangeUpdate || c.From != "Done" || c.To != "In Progress" || c.Downgrade {
+		t.Fatalf("TASK-0001 = %+v (ok=%v), want a plain Done->In Progress update", c, ok)
 	}
 }
 

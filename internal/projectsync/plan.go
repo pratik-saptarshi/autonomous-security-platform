@@ -79,7 +79,7 @@ func (p *SyncPlan) Drift() bool {
 func writable(field, value string) bool {
 	switch field {
 	case StatusField:
-		return value == StatusTodo || value == StatusDone
+		return value == StatusTodo || value == StatusInProgress || value == StatusDone
 	case ReleaseField:
 		return releases[value]
 	}
@@ -209,7 +209,7 @@ func MakePlan(p Projection, v *ProjectView) (*SyncPlan, error) {
 			want := it.Fields[f]
 			from, has := live.Values[f]
 			if has && from != "" && !writable(f, from) {
-				// A human-set value (for example "In progress") is left alone.
+				// A live value outside the tool's vocabulary is left alone.
 				sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, ID: it.Title, Title: it.Title, Field: f, From: from, To: from, ItemID: live.ID})
 				continue
 			}
