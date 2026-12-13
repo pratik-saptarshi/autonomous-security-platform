@@ -47,7 +47,6 @@ var allowedUses = map[string]bool{"actions/checkout@v4": true, "actions/setup-go
 const (
 	gitleaksVersion = "8.28.0"
 	gitleaksSHA256  = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
-	sumLine         = `echo "` + gitleaksSHA256 + `  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -`
 	gofmtLine       = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
 )
 
@@ -59,7 +58,7 @@ var mustContain = map[string][]string{
 	"skills-verify":    {"go run ./cmd/skillindex verify"},
 	"go-checks":        {"gofmt", "go vet", "go test", gofmtLine},
 	"rust-checks":      {"cargo fmt", "cargo clippy", "cargo test", "-- -D warnings"},
-	"security":         {"gitleaks", sumLine},
+	"security":         {"bin/securityscan"},
 	"vendor-integrity": {"go run ./cmd/vendorpin verify -all"},
 	"docs-lint":        {"go run ./cmd/doclint"},
 	"shell-lint":       {"shellcheck"},
@@ -72,7 +71,7 @@ var mustContain = map[string][]string{
 var mustNotContain = map[string][]string{
 	"go-checks":        {"cargo", "shellcheck", "gitleaks"},
 	"rust-checks":      {"go ", "setup-go", "shellcheck", "gitleaks"},
-	"security":         {"cargo", "shellcheck", "go vet", "go test", "gofmt"},
+	"security":         {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
 	"vendor-integrity": {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"docs-lint":        {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
 	"shell-lint":       {"go ", "setup-go", "cargo", "gitleaks"},
@@ -282,36 +281,30 @@ func checkWorkflow(text string) []string {
 	}
 
 	if sec, ok := byID["security"]; ok {
-		if !strings.Contains(sec.body, "gitleaks/releases/download/v"+gitleaksVersion+"/gitleaks_"+gitleaksVersion+"_linux_x64.tar.gz") {
-			add("job security: gitleaks release URL is not pinned to v%s", gitleaksVersion)
+		// The download, checksum, extraction and both scans live in
+		// control-plane/cmd/securityscan. The workflow step must stay a thin call:
+		// no pinned URL, digest, archive handling or scanner flags in YAML.
+		for _, want := range []string{
+			"go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan",
+			`bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`,
+		} {
+			if !strings.Contains(sec.body, want) {
+				add("job security: lacks the thin driver call %q", want)
+			}
 		}
-		if !strings.Contains(sec.body, gitleaksSHA256+"  ") {
-			add("job security: pinned sha256 of the gitleaks archive missing or changed")
+		for _, forbidden := range []string{
+			"curl ", "wget ", "sha256sum", "tar ",
+			"gitleaks/releases/download/v" + gitleaksVersion, gitleaksSHA256,
+		} {
+			if strings.Contains(sec.body, forbidden) {
+				add("job security: inline install logic %q must live in the Go command", forbidden)
+			}
 		}
 		for _, h := range hex64.FindAllString(sec.body, -1) {
-			if h != gitleaksSHA256 {
-				add("job security: unexpected 64-hex value %s", h)
-			}
-		}
-		for _, l := range strings.Split(sec.body, "\n") {
-			if strings.Contains(l, "sha256sum") && strings.TrimSpace(l) != sumLine {
-				add("job security: the sha256sum line must be exactly the pinned check, got %q", strings.TrimSpace(l))
-			}
-		}
-		ck, tar := strings.Index(sec.body, "sha256sum -c"), strings.Index(sec.body, "tar ")
-		if ck < 0 || tar < 0 || ck > tar {
-			add("job security: the checksum must be verified before the archive is extracted")
+			add("job security: 64-hex value %s belongs in the Go command, not the workflow", h)
 		}
 		if !strings.Contains(sec.body, "fetch-depth: 0") {
 			add("job security: needs full history for the git scan (fetch-depth: 0)")
-		}
-		for _, w := range []struct{ name, sub string }{
-			{"gitleaks tree", `scripts/ci/bootgate.sh scan -name gitleaks-tree -out "$RUNNER_TEMP/gitleaks-tree.json" -- "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-tree.json" .`},
-			{"gitleaks history", `scripts/ci/bootgate.sh scan -name gitleaks-history -out "$RUNNER_TEMP/gitleaks-history.json" -- "$RUNNER_TEMP/gitleaks" git --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-history.json" .`},
-		} {
-			if !strings.Contains(sec.body, w.sub) {
-				add("job security: %s scan must run through the scan gate exactly as pinned", w.name)
-			}
 		}
 	}
 	if rc, ok := byID["rust-checks"]; ok {
@@ -446,13 +439,11 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"aggregate: a job missing from needs", rep(", policy-delta]", "]"), "job ci-required: needs"},
 		{"aggregate: policy-delta required", rep("-reported policy-delta", "-reported none"), "job ci-required: -reported must be exactly"},
 		{"aggregate: a required job dropped", rep("-required bootstrap-eval,", "-required "), "job ci-required: -required must be every job"},
-		{"checksum check removed", rep("sha256sum -c", "sha256sum"), "lacks"},
-		{"checksum value changed", rep(gitleaksSHA256, strings.Repeat("0", 64)), "pinned sha256 of the gitleaks archive missing or changed"},
-		{"version unpinned", rep("download/v"+gitleaksVersion, "download/latest"), "not pinned to v"},
-		{"pipe to shell", rep("tar ", "echo x | sh; tar "), "pipes into a shell"},
-		{"after sha256sum: ;", rep("sha256sum -c -\n", "sha256sum -c -; echo continue\n"), "the sha256sum line must be exactly the pinned check"},
-		{"after sha256sum: ||", rep("sha256sum -c -\n", "sha256sum -c - || echo unverified\n"), "the sha256sum line must be exactly the pinned check"},
-		{"after sha256sum: &&", rep("sha256sum -c -\n", "sha256sum -c - && echo ok\n"), "the sha256sum line must be exactly the pinned check"},
+		{"inline download reintroduced", rep("        run: bin/securityscan", "        run: curl -fsSL -o x https://example.invalid/a; bin/securityscan"), "inline install logic"},
+		{"checksum pin moved back into the workflow", rep("        run: bin/securityscan", "        run: echo \""+gitleaksSHA256+"  x\" | sha256sum -c -; bin/securityscan"), "inline install logic"},
+		{"driver build removed", rep("      - name: Build the security scanner driver\n        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan\n", ""), "lacks the thin driver call"},
+		{"driver replaced by a raw scanner", rep("bin/securityscan -bootgate", "bin/gitleaks -bootgate"), "lacks the thin driver call"},
+		{"bootgate flag dropped", rep("-bootgate bin/bootgate ", ""), "lacks the thin driver call"},
 		{"unlisted action", rep("actions/setup-go@v5", "evil/setup@v1"), "not in the pinned allowlist"},
 		{"floating action ref", rep("actions/checkout@v4", "actions/checkout@main"), "not in the pinned allowlist"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
@@ -474,8 +465,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"swallow: || echo", rep("cargo test --locked", "cargo test --locked || echo ignored #"), "error swallowing in run: body"},
 		{"swallow: set +e", rep("      - name: go vet\n        run: go vet", "      - name: go vet\n        run: set +e; go vet"), "error swallowing in run: body"},
 		{"gofmt exit 1 removed", rep("; exit 1; }", "; }"), "job go-checks: lacks"},
-		{"gitleaks history replaced by a no-op", rep("scripts/ci/bootgate.sh scan -name gitleaks-history", "echo history-disabled #"), "gitleaks history scan must run through the scan gate"},
-		{"gitleaks tree bypasses the gate", rep("scripts/ci/bootgate.sh scan -name gitleaks-tree", "echo tree-disabled #"), "gitleaks tree scan must run through the scan gate"},
+
 		{"timeout removed", rep(gofmtHdr+"    timeout-minutes: 20\n", gofmtHdr), "job go-checks: timeout-minutes missing"},
 		{"timeout too long", rep(gofmtHdr+"    timeout-minutes: 20\n", gofmtHdr+"    timeout-minutes: 360\n"), "job go-checks: timeout-minutes 360 out of range"},
 	}
