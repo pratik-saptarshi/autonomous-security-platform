@@ -141,3 +141,37 @@ func TestExportLeavesExistingDirectoryModesAlone(t *testing.T) {
 		t.Errorf("file mode = %o, want 600", got)
 	}
 }
+
+// Export replaces only a plan.json that an earlier export wrote. Any other file
+// of that name is the user's and is refused untouched.
+func TestExportReplacesOnlyItsOwnFile(t *testing.T) {
+	root := repoFixture(t)
+	for name, content := range map[string]string{
+		"notes":          "OPERATOR NOTES, NOT A PLAN\n",
+		"other json":     `{"name":"x"}`,
+		"other schema":   `{"schema":2,"items":[]}`,
+		"no items":       `{"schema":1}`,
+		"extra key":      `{"schema":1,"items":[],"mine":true}`,
+		"trailing bytes": `{"schema":1,"items":[]} more`,
+		"empty":          "",
+	} {
+		out := t.TempDir()
+		target := filepath.Join(out, ExportFileName)
+		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := Export(root, out); err == nil || !strings.Contains(err.Error(), "not a previous export") {
+			t.Errorf("%s: err = %v, want a refusal", name, err)
+		}
+		if got, err := os.ReadFile(target); err != nil || string(got) != content {
+			t.Errorf("%s: file changed to %q (%v)", name, got, err)
+		}
+	}
+
+	out := t.TempDir()
+	for i := range 2 {
+		if err := Export(root, out); err != nil {
+			t.Fatalf("export %d: %v", i+1, err)
+		}
+	}
+}
