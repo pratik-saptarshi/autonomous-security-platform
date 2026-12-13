@@ -13,11 +13,16 @@ export GOFLAGS=-mod=readonly GOPROXY=off GOTOOLCHAIN=local
 FIX=$ROOT/eval/ci/bootgate-fixtures
 SHIM=$ROOT/scripts/ci/bootgate.sh
 TMP=$(mktemp -d) || exit 1
+# macOS mktemp returns a path under /var, which is a symlink to /private/var; the
+# gate refuses a symlink anywhere on a path, so resolve the physical path first.
+TMP=$(cd "$TMP" && pwd -P) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 PASSES=0
 FAILS=0
 MODE=real
-declare -A FAILED=()
+# Assertions that failed against a mutant, as "|name|name|". A plain string, not
+# an associative array: macOS ships bash 3.2, which has no 'declare -A'.
+FAILED='|'
 N=0
 
 echo "== TASK-0006 boot/scan gate eval (eval/ci/bootgate-fixtures) =="
@@ -27,9 +32,12 @@ record() {
   if [ "$MODE" = real ]; then
     if [ "$2" = 1 ]; then PASSES=$((PASSES + 1)); echo "PASS: $1"; else FAILS=$((FAILS + 1)); echo "FAIL: $1 ($3)"; fi
   elif [ "$2" != 1 ]; then
-    FAILED[$1]=1
+    FAILED="$FAILED$1|"
   fi
 }
+
+# failed_has NAME: true when NAME failed against the current mutant.
+failed_has() { case "$FAILED" in *"|$1|"*) return 0 ;; esac; return 1; }
 
 # t NAME WANT_RC MUST_MATCH MUST_NOT_MATCH -- CMD...   (stdout checked by ERE; empty pattern = skip)
 t() {
@@ -164,10 +172,10 @@ echo "-- mutation proof: broken gates must be caught by named assertions"
 mutant() { # NAME BIN ASSERTION...
   local name=$1 bin=$2 a missing=""
   shift 2
-  MODE=mutant; FAILED=()
+  MODE=mutant; FAILED='|'
   suite "$bin"
   MODE=real
-  for a in "$@"; do [ -n "${FAILED[$a]:-}" ] || missing="$missing $a"; done
+  for a in "$@"; do failed_has "$a" || missing="$missing $a"; done
   if [ -z "$missing" ]; then record "mutant '$name' is caught by: $*" 1 ""; else record "mutant '$name' escaped these assertions:$missing" 0 "assertion(s) still passed against a broken gate"; fi
 }
 printf '#!/bin/sh\necho "PASS: $*"\nexit 0\n' > "$TMP/m-accept-all"; chmod +x "$TMP/m-accept-all"
@@ -189,13 +197,16 @@ mutant empty-result-value-treated-as-pass "$TMP/m-empty-as-pass" aggregate-empty
 mutant needs-accepts-skip-and-failure "$TMP/m-needs-ok" needs-skipped-blocks needs-failure-blocks needs-missing-result-blocks
 sed 's|^gate=.*|gate=${ASP_BOOTGATE:-$(command -v bootgate \|\| echo "$here/../../bin/bootgate")}|' "$SHIM" > "$TMP/m-shim-path.sh"
 if grep -q 'command -v bootgate' "$TMP/m-shim-path.sh"; then
-  MODE=mutant; FAILED=()
+  MODE=mutant; FAILED='|'
   shim_path shim-never-searches-path "$TMP/m-shim-path.sh"
   MODE=real
-  if [ -n "${FAILED[shim-never-searches-path]:-}" ]; then record "mutant 'shim falls back to PATH' is caught by: shim-never-searches-path" 1 ""; else record "mutant 'shim falls back to PATH' escaped shim-never-searches-path" 0 "decoy on PATH was accepted"; fi
+  if failed_has shim-never-searches-path; then record "mutant 'shim falls back to PATH' is caught by: shim-never-searches-path" 1 ""; else record "mutant 'shim falls back to PATH' escaped shim-never-searches-path" 0 "decoy on PATH was accepted"; fi
 else
   record "mutant 'shim falls back to PATH' could not be built (sed anchor)" 0 "shim layout changed"
 fi
 
 echo "== result: $PASSES passed, $FAILS failed =="
-[ "$FAILS" -eq 0 ] && [ "$PASSES" -gt 0 ]
+# Any failed assertion (and a run that asserted nothing) must exit non-zero:
+# a bare '[ ... ] && [ ... ]' tail can be masked, and bash 3.2 once exited 0.
+if [ "$FAILS" -ne 0 ] || [ "$PASSES" -eq 0 ]; then exit 1; fi
+exit 0
