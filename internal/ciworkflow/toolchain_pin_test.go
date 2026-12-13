@@ -57,6 +57,14 @@ func checkGoPin(goWork string, mods map[string]string) []string {
 	for name, text := range mods {
 		files[name] = text
 	}
+	// Every pinned module must be present: a go.mod dropped from the input is a
+	// missing pin, not a pass.
+	for _, name := range moduleFiles {
+		if files[name] == "" {
+			problems = append(problems, fmt.Sprintf("%s: missing or empty", name))
+			delete(files, name)
+		}
+	}
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
@@ -64,10 +72,6 @@ func checkGoPin(goWork string, mods map[string]string) []string {
 	sort.Strings(names)
 	for _, name := range names {
 		text := files[name]
-		if text == "" {
-			problems = append(problems, fmt.Sprintf("%s: missing or empty", name))
-			continue
-		}
 		var goLine, toolchainLine string
 		for _, l := range strings.Split(text, "\n") {
 			t := strings.TrimSpace(l)

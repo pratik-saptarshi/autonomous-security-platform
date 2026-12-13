@@ -13,7 +13,7 @@ Where this file and the full adopted architecture brief (v1.1) disagree, the bri
   - Vendor pinning: `cmd/vendorpin` with the manifest registry in `.github/vendor/`; the one pinned tree is `skills/aep`.
   - Skills: the vendored AEP library `skills/aep` and the master skill `.claude/skills/autonomous-secure-SDLC/` (build-lane tooling only).
   - CI: `.github/workflows/ci.yml` defines 12 jobs (`bootstrap-eval`, `commit-subjects`, `promotion-guard`, `skills-verify`, `go-checks`, `rust-checks`, `security`, `vendor-integrity`, `docs-lint`, `shell-lint`, `policy-delta`, `ci-required`). It first ran on GitHub in PR #9, where all 12 jobs passed. `policy-delta` is still a SKIP stub, and marking `ci-required` a required check is an owner action not yet taken (`docs/deps/REQUIRED-CHECKS.md`). `.github/CODEOWNERS` exists but routes nothing until branch protection requires code-owner review.
-  - Nothing is built beyond the R0 skeleton, and nothing is production-ready. Toolchains (Go, Rust) are not pinned, and reproducible builds are verified on one machine only.
+  - Nothing is built beyond the R0 skeleton, and nothing is production-ready. Both toolchains are pinned (`go.work` and every `go.mod` declare Go 1.27.5; the root `rust-toolchain.toml` pins Rust 1.100.1), but reproducible builds are verified on one machine only.
 - **Production deployment is not authorized.** Do not write docs or code that imply otherwise.
 - Never describe a planned feature as shipped. The README "Status & honesty" table is authoritative; if you change what is real, update it in the same PR.
 - Default branch: `develop`. Plan PRs #1 (execution breakdown), #3 (Amendment A1 + fixes) and #8 (skills library, A3) are merged; their documents are on `develop` (see §6).
@@ -104,10 +104,11 @@ Never skip, disable, or quarantine a test to get green.
 - Do not edit existing plan documents in place to resolve conflicts — conflicts are ruled on in the SDD ledger; amend via a new amendment doc.
 - Doc style: keep claims honest (real / in progress / planned); preserve Mermaid diagrams and badges unless the change is the point of the PR; quotes attributed to the architecture brief must be verbatim.
 - Layout that now exists: Go root module plus `go.work` with `kernel`, `control-plane`, `gateway`; Rust workspace in `rust/`; `/bin` and `/dist` git-ignored; fixtures under `testdata/` with `testdata/manifest.json`; eval registry `eval/index.json`. Still planned and **not present**: per-context `GLOSSARY.md` files and the root `GLOSSARY-MAP.md` (TASK-0079/0080).
+- **Toolchain pins.** Builds, CI and tests use the pinned stable toolchains only. A nightly toolchain is allowed solely for fuzz runs (`cargo +nightly fuzz …`, TASK-0005) and never replaces the pin for builds, CI or tests; do not add a nightly channel to `rust-toolchain.toml`.
 
 ## 9. Commands
 
-All commands below were run once on 2026-12-12 at the time of writing and passed (Go 1.24.7, Rust/cargo 1.97.0). Run from the repo root unless noted. Go and Rust toolchains are not pinned.
+All commands below were run once on 2026-12-12 and passed; the run in this branch used Go 1.27.5 and cargo 1.100.1. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
 
 ```bash
 bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
