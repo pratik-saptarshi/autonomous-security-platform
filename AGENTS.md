@@ -108,7 +108,7 @@ Never skip, disable, or quarantine a test to get green.
 
 ## 9. Commands
 
-All commands below were run once on 2026-12-12 and passed; the run in this branch used Go 1.27.5 and cargo 1.100.1. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
+On 2026-12-12, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 70 passed and 2 failed: that launcher rejects `--manifest-path`, so the two Cargo steps fail there. `cargo build` and `cargo test` passed when run from `rust/`. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
 
 ```bash
 bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
