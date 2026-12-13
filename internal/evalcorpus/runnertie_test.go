@@ -139,6 +139,16 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
 			},
 			"matches no top-level test"},
+		{"-run matches only a underscore-prefixed file", "go test ./internal/evalcorpus -run TestHidden",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/_x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestHidden(t *testing.T) {}\n")
+			},
+			"matches no top-level test"},
+		{"-run matches only a dot-prefixed file", "go test ./internal/evalcorpus -run TestDot",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/.x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestDot(t *testing.T) {}\n")
+			},
+			"matches no top-level test"},
 		{"-run matches only a build-constrained test", "go test ./internal/evalcorpus -run TestLinuxOnly",
 			func(t *testing.T, root string) {
 				writeFile(t, root, "internal/evalcorpus/x_test.go", "//go:build linux\n\npackage evalcorpus\n\nimport \"testing\"\n\nfunc TestLinuxOnly(t *testing.T) {}\n")
