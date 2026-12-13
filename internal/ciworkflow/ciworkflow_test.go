@@ -444,6 +444,8 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"driver build removed", rep("      - name: Build the security scanner driver\n        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan\n", ""), "lacks the thin driver call"},
 		{"driver replaced by a raw scanner", rep("bin/securityscan -bootgate", "bin/gitleaks -bootgate"), "lacks the thin driver call"},
 		{"bootgate flag dropped", rep("-bootgate bin/bootgate ", ""), "lacks the thin driver call"},
+		{"driver gains a trailing override flag", rep(`run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, `run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP" -url https://example.invalid/a`), "lacks the thin driver call"},
+		{"driver hidden behind a no-op prefix", rep("run: bin/securityscan", "run: : bin/securityscan"), "lacks the thin driver call"},
 		{"unlisted action", rep("actions/setup-go@v5", "evil/setup@v1"), "not in the pinned allowlist"},
 		{"floating action ref", rep("actions/checkout@v4", "actions/checkout@main"), "not in the pinned allowlist"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
