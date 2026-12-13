@@ -29,11 +29,53 @@ func planForApply(t *testing.T) (*Client, *fakeServer, *ProjectView, *SyncPlan) 
 	}
 	p := mustProjection(t, repoFixture(t))
 	v := viewFixture()
+	// Drop TASK-0003 so the plan holds one create with one field, as well as updates.
+	var kept []Node
+	for _, it := range v.Items {
+		if it.ID != "I_3" {
+			kept = append(kept, it)
+		}
+	}
+	v.Items = kept
 	sp, err := MakePlan(p, v)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c, f, v, sp
+}
+
+func TestApplyRefusesOverBudgetBeforeMutation(t *testing.T) {
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		return gqlReply{Data: map[string]any{}}, true
+	})
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One call is already spent on the board reads; three mutations are left
+	// but only two calls remain under the ceiling.
+	var out map[string]any
+	if err := c.Do(context.Background(), "query { x }", nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeUpdate, Title: "TASK-0002", Field: "Status", From: "Todo", To: "Done", ItemID: "I_2"},
+		{Kind: ChangeUpdate, Title: "TASK-0004", Field: "Status", From: "Todo", To: "Done", ItemID: "I_4"},
+		{Kind: ChangeUpdate, Title: "TASK-0005", Field: "Status", From: "Todo", To: "Done", ItemID: "I_5"},
+	}}
+	v := &ProjectView{ID: "PVT_x", Fields: map[string]Field{
+		"Status": {ID: "F_status", Options: map[string]string{"Todo": "o_todo", "Done": "o_done"}},
+	}}
+	n, err := Apply(context.Background(), c, v, sp)
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "ceiling") {
+		t.Fatalf("error = %v, want a ceiling refusal before any mutation", err)
+	}
+	if n != 0 {
+		t.Errorf("applied %d mutations, want 0", n)
+	}
+	if got := len(f.Requests()); got != 1 {
+		t.Fatalf("server saw %d requests, want 1 (the earlier read) and no mutation", got)
+	}
 }
 
 func TestApplyEmptyPlanMakesNoRequest(t *testing.T) {

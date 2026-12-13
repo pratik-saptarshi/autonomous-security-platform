@@ -161,10 +161,13 @@ func TestRunDiffVerifyApply(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("diff exit = %d, stderr = %s", code, errOut)
 	}
-	for _, want := range []string{"CREATE", "UPDATE", "UNCHANGED"} {
+	for _, want := range []string{"UPDATE", "UNCHANGED", "UNMANAGED"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("diff output lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "CREATE") {
+		t.Errorf("diff plans a create although every task exists and PLAN/EVAL items are never created:\n%s", out)
 	}
 
 	code, _, _ = runCLI(t, append([]string{"verify"}, base...), boardDeps(f.URL()))
@@ -178,7 +181,7 @@ func TestRunDiffVerifyApply(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("apply (dry run) exit = %d, stderr = %s", code, errOut)
 	}
-	if !strings.Contains(out, "dry run") || !strings.Contains(out, "CREATE") {
+	if !strings.Contains(out, "dry run") || !strings.Contains(out, "UPDATE") {
 		t.Errorf("apply dry run printed no plan:\n%s", out)
 	}
 	for _, r := range f.Requests()[before:] {

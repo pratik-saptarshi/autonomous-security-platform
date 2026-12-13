@@ -150,16 +150,19 @@ const evalIndexFixture = `{
 }
 `
 
-// repoFixture is a minimal repository root: plan documents, the ledger and the
-// eval index.
+// repoFixture is a minimal repository root: plan documents, the ledger, task
+// briefs (the source of task titles) and the eval index.
 func repoFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{
-		"docs/plans/2026-01-01-plan-a.html": "<html></html>",
-		"docs/plans/2026-01-02-plan-b.md":   "# b\n",
-		"docs/sdd/progress.md":              ledgerFixture,
-		"eval/index.json":                   evalIndexFixture,
+		"docs/plans/2026-01-01-plan-a.html":     "<html></html>",
+		"docs/plans/2026-01-02-plan-b.md":       "# b\n",
+		"docs/sdd/progress.md":                  ledgerFixture,
+		"docs/sdd/TASK-0001/brief.md":           " TASK-0001 Repository skeleton: Go + Rust workspaces\n",
+		"docs/sdd/TASK-0002/brief.md":           " TASK-0002 Fixture corpus layout\n",
+		"docs/sdd/TASK-0003/brief.md":           "\n TASK-0003 Golden-file harness\n",
+		"eval/index.json":                       evalIndexFixture,
 	})
 	return dir
 }
@@ -182,9 +185,10 @@ func titles(p Projection) []string {
 	return out
 }
 
-// viewFixture is a live board matching repoFixture partially: TASK-0001 exists
-// and is Done, TASK-0002 exists but is Todo (drift), TASK-0003 exists with a
-// human value the tool must never overwrite, and two foreign items exist.
+// viewFixture is a live board matching repoFixture partially. Titles carry the
+// real board shape ("ID — text"): TASK-0001 is Done, TASK-0002 is Todo (drift),
+// TASK-0003 carries a human value the tool must never overwrite, SUB-0001.1 is a
+// subtask the tool owns but does not manage, and two foreign items exist.
 func viewFixture() *ProjectView {
 	return &ProjectView{
 		ID:    "PVT_kw",
@@ -194,11 +198,12 @@ func viewFixture() *ProjectView {
 			"Release": {ID: "F_release", Options: map[string]string{"R0": "r0", "R1": "r1"}},
 		},
 		Items: []Node{
-			{ID: "I_1", Title: "TASK-0001", Values: map[string]string{"Status": "Done"}},
-			{ID: "I_2", Title: "TASK-0002", Values: map[string]string{"Status": "Todo"}},
-			{ID: "I_3", Title: "TASK-0003", Values: map[string]string{"Status": "In progress"}},
+			{ID: "I_1", Title: "TASK-0001 — Repository skeleton: Go + Rust workspaces", Values: map[string]string{"Status": "Done"}},
+			{ID: "I_2", Title: "TASK-0002 — Fixture corpus layout", Values: map[string]string{"Status": "Todo"}},
+			{ID: "I_3", Title: "TASK-0003 — Golden-file harness", Values: map[string]string{"Status": "In progress"}},
+			{ID: "I_s1", Title: "SUB-0001.1 — Go workspace layout", Values: map[string]string{"Status": "Done"}},
 			{ID: "I_f1", Title: "Foreign item alpha", Values: map[string]string{"Status": "Todo"}},
-			{ID: "I_f2", Title: "Foreign item beta", Values: map[string]string{"Status": "In progress"}},
+			{ID: "I_f2", Title: "[P1] Foreign bracket item", Values: map[string]string{"Status": "In progress"}},
 		},
 	}
 }

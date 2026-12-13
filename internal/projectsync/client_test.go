@@ -3,8 +3,10 @@ package projectsync
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func clientFor(t *testing.T, endpoint string) *Client {
@@ -22,11 +24,51 @@ func TestClientRejectsBadOptions(t *testing.T) {
 		{Endpoint: "http://127.0.0.1:1", Token: "", MaxCalls: 1},
 		{Endpoint: "http://127.0.0.1:1", Token: "t", MaxCalls: 0},
 		{Endpoint: "not a url", Token: "t", MaxCalls: 1},
+		// Plain HTTP to a remote host would send the token in clear text.
+		{Endpoint: "http://example.com/graphql", Token: "t", MaxCalls: 1},
 	}
 	for _, o := range cases {
 		if _, err := NewClient(o); err == nil {
 			t.Errorf("NewClient(%+v) = nil error", o)
 		}
+	}
+}
+
+func TestClientAllowsHTTPSAndLoopback(t *testing.T) {
+	for _, endpoint := range []string{
+		"https://api.github.com/graphql",
+		"http://127.0.0.1:1234/graphql",
+		"http://localhost:1234/graphql",
+		"http://[::1]:1234/graphql",
+	} {
+		if _, err := NewClient(ClientOptions{Endpoint: endpoint, Token: "t", MaxCalls: 1}); err != nil {
+			t.Errorf("NewClient(%q) = %v, want it accepted", endpoint, err)
+		}
+	}
+}
+
+func TestClientDefaultHTTPTimeout(t *testing.T) {
+	c, err := NewClient(ClientOptions{Endpoint: "https://api.github.com/graphql", Token: "t", MaxCalls: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.http.Timeout <= 0 {
+		t.Fatal("the default HTTP client has no timeout")
+	}
+}
+
+func TestClientRequestTimeout(t *testing.T) {
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		time.Sleep(300 * time.Millisecond)
+		return gqlReply{Data: map[string]any{}}, true
+	})
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "t", MaxCalls: 1, HTTP: &http.Client{Timeout: 30 * time.Millisecond}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := c.Do(context.Background(), "query { x }", nil, &out); err == nil {
+		t.Fatal("Do = nil error against a server slower than the client timeout")
 	}
 }
 

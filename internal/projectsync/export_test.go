@@ -62,6 +62,21 @@ func TestExportRefusesSymlinkedTarget(t *testing.T) {
 	}
 }
 
+func TestExportRefusesSymlinkAsOutput(t *testing.T) {
+	root := repoFixture(t)
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "out-link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if err := Export(root, link); err == nil {
+		t.Fatal("Export(out = symlink) = nil error; the output itself must not be a symlink")
+	}
+	if _, err := os.Stat(filepath.Join(real, "plan.json")); !os.IsNotExist(err) {
+		t.Errorf("export wrote through the symlink (stat err = %v)", err)
+	}
+}
+
 func TestExportIsDeterministic(t *testing.T) {
 	root := repoFixture(t)
 	a, b := t.TempDir(), t.TempDir()

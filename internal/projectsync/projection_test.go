@@ -57,7 +57,7 @@ func TestLoadProjectionFields(t *testing.T) {
 	}
 }
 
-func TestLoadProjectionTaskWithoutLedgerRowIsTodo(t *testing.T) {
+func TestLoadProjectionTaskWithoutLedgerRowHasNoStatus(t *testing.T) {
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{
 		"docs/sdd/progress.md":         "## Tasks\n| Task | Status |\n|---|---|\n",
@@ -65,8 +65,46 @@ func TestLoadProjectionTaskWithoutLedgerRowIsTodo(t *testing.T) {
 		"eval/index.json":              `{"schema_version":1,"entries":[]}`,
 	})
 	p := mustProjection(t, dir)
-	if len(p.Items) != 1 || p.Items[0].Title != "TASK-0009" || p.Items[0].Fields["Status"] != "Todo" {
-		t.Fatalf("items = %+v, want one TASK-0009 Todo", p.Items)
+	if len(p.Items) != 1 || p.Items[0].Title != "TASK-0009" {
+		t.Fatalf("items = %+v, want one TASK-0009", p.Items)
+	}
+	// R2: silence in the ledger is not a statement that the task is open.
+	if _, ok := p.Items[0].Fields["Status"]; ok {
+		t.Fatalf("fields = %v, want no Status for a task the ledger does not mention", p.Items[0].Fields)
+	}
+}
+
+func TestLoadProjectionTaskCreateTitle(t *testing.T) {
+	p := mustProjection(t, repoFixture(t))
+	byTitle := map[string]Item{}
+	for _, it := range p.Items {
+		byTitle[it.Title] = it
+	}
+	if got := byTitle["TASK-0001"].CreateTitle; got != "TASK-0001 — Repository skeleton: Go + Rust workspaces" {
+		t.Errorf("TASK-0001 CreateTitle = %q", got)
+	}
+	if got := byTitle["TASK-0003"].CreateTitle; got != "TASK-0003 — Golden-file harness" {
+		t.Errorf("TASK-0003 CreateTitle = %q", got)
+	}
+}
+
+func TestLoadProjectionIgnoresHiddenPlanEntries(t *testing.T) {
+	dir := repoFixture(t)
+	writeTree(t, dir, map[string]string{"docs/plans/.DS_Store": "junk"})
+	if p := mustProjection(t, dir); len(p.Items) != 8 {
+		t.Fatalf("items = %d, want 8 (a hidden file is not a plan document)", len(p.Items))
+	}
+}
+
+func TestParseEvalIndexRejectsTrailingData(t *testing.T) {
+	for _, doc := range []string{
+		`{"schema_version":1,"entries":[]}}`,
+		`{"schema_version":1,"entries":[]}]`,
+		`{"schema_version":1,"entries":[]} x`,
+	} {
+		if _, err := ParseEvalIndex([]byte(doc)); err == nil {
+			t.Errorf("ParseEvalIndex(%q) = nil error; trailing data must be refused", doc)
+		}
 	}
 }
 
@@ -118,6 +156,11 @@ func TestLoadProjectionFailsClosed(t *testing.T) {
 			"docs/sdd/progress.md":           "## Tasks\n",
 			"eval/index.json":                `{"schema_version":1,"entries":[]}`,
 		}, "README.md"},
+		{"unexpected plan entry", map[string]string{
+			"docs/plans/notes.txt": "x", // a visible stray file is still an error
+			"docs/sdd/progress.md": "## Tasks\n",
+			"eval/index.json":      `{"schema_version":1,"entries":[]}`,
+		}, "unexpected"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

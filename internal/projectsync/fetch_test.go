@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+// projectPayload mirrors the repositoryOwner shape: the owner may be a user or
+// an organization, and the tool never needs to know which.
 func projectPayload(title string, fields []any, fieldPages ...map[string]any) map[string]any {
 	fieldsConn := map[string]any{
 		"pageInfo": map[string]any{"hasNextPage": len(fieldPages) > 0, "endCursor": nil},
@@ -15,14 +17,14 @@ func projectPayload(title string, fields []any, fieldPages ...map[string]any) ma
 		fieldsConn["pageInfo"] = map[string]any{"hasNextPage": true, "endCursor": "fc1"}
 	}
 	return map[string]any{
-		"organization": map[string]any{
+		"repositoryOwner": map[string]any{
+			"__typename": "User",
 			"projectV2": map[string]any{
 				"id":     "PVT_x",
 				"title":  title,
 				"fields": fieldsConn,
 			},
 		},
-		"user": nil,
 	}
 }
 
@@ -45,14 +47,13 @@ func TestFetchProject(t *testing.T) {
 		}
 		// Page 2: Release.
 		return gqlReply{Data: map[string]any{
-			"organization": map[string]any{"projectV2": map[string]any{
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{
 				"id": "PVT_x", "title": "Planning",
 				"fields": map[string]any{
 					"pageInfo": map[string]any{"hasNextPage": false, "endCursor": nil},
 					"nodes":    []any{singleSelect("F_release", "Release", "R0", "r0")},
 				},
 			}},
-			"user": nil,
 		}}, true
 	})
 	c := clientFor(t, f.URL())
@@ -75,13 +76,19 @@ func TestFetchProject(t *testing.T) {
 	if c.Calls() != 2 {
 		t.Errorf("calls = %d, want 2", c.Calls())
 	}
+	// The query must be owner-type agnostic: a user-owned board is the live case.
+	q := f.Requests()[0].Query
+	if !strings.Contains(q, "repositoryOwner") || !strings.Contains(q, "ProjectV2Owner") {
+		t.Errorf("project query is not repositoryOwner/ProjectV2Owner based:\n%s", q)
+	}
 }
 
 func TestFetchProjectUserOwned(t *testing.T) {
+	var ownerVar any
 	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		ownerVar = r.Variables["owner"]
 		return gqlReply{Data: map[string]any{
-			"organization": nil,
-			"user": map[string]any{"projectV2": map[string]any{
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{
 				"id": "PVT_u", "title": "P",
 				"fields": map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": []any{}},
 			}},
@@ -92,6 +99,25 @@ func TestFetchProjectUserOwned(t *testing.T) {
 	if err != nil || v.ID != "PVT_u" {
 		t.Fatalf("v = %+v, err = %v", v, err)
 	}
+	if ownerVar != "someone" {
+		t.Errorf("owner variable = %v, want someone", ownerVar)
+	}
+}
+
+func TestFetchProjectOrganizationOwned(t *testing.T) {
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		return gqlReply{Data: map[string]any{
+			"repositoryOwner": map[string]any{"__typename": "Organization", "projectV2": map[string]any{
+				"id": "PVT_o", "title": "P",
+				"fields": map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": []any{}},
+			}},
+		}}, true
+	})
+	c := clientFor(t, f.URL())
+	v, err := c.FetchProject(context.Background(), "an-org", 6)
+	if err != nil || v.ID != "PVT_o" {
+		t.Fatalf("v = %+v, err = %v", v, err)
+	}
 }
 
 func TestFetchProjectFailsClosed(t *testing.T) {
@@ -100,32 +126,25 @@ func TestFetchProjectFailsClosed(t *testing.T) {
 		data map[string]any
 		want string
 	}{
-		{"not found", map[string]any{"organization": nil, "user": nil}, "not found"},
-		{"ambiguous owner", map[string]any{
-			"organization": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a", "fields": map[string]any{"pageInfo": map[string]any{}, "nodes": []any{}}}},
-			"user":         map[string]any{"projectV2": map[string]any{"id": "B", "title": "b", "fields": map[string]any{"pageInfo": map[string]any{}, "nodes": []any{}}}},
-		}, "ambiguous"},
+		{"not found", map[string]any{"repositoryOwner": nil}, "not found"},
+		{"project missing", map[string]any{"repositoryOwner": map[string]any{"projectV2": nil}}, "not found"},
 		{"missing project id", map[string]any{
-			"organization": map[string]any{"projectV2": map[string]any{"id": "", "title": "a", "fields": map[string]any{"pageInfo": map[string]any{}, "nodes": []any{}}}},
-			"user":         nil,
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{"id": "", "title": "a", "fields": map[string]any{"pageInfo": map[string]any{}, "nodes": []any{}}}},
 		}, "id"},
 		{"missing title", map[string]any{
-			"organization": map[string]any{"projectV2": map[string]any{"id": "A", "title": "", "fields": map[string]any{"pageInfo": map[string]any{}, "nodes": []any{}}}},
-			"user":         nil,
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{"id": "A", "title": "", "fields": map[string]any{"pageInfo": map[string]any{}, "nodes": []any{}}}},
 		}, "title"},
 		{"duplicate field name", map[string]any{
-			"organization": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a", "fields": map[string]any{
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a", "fields": map[string]any{
 				"pageInfo": map[string]any{},
 				"nodes":    []any{singleSelect("F1", "Status", "Todo", "t"), singleSelect("F2", "status", "Todo", "t")},
 			}}},
-			"user": nil,
 		}, "duplicate"},
 		{"page without cursor", map[string]any{
-			"organization": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a", "fields": map[string]any{
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a", "fields": map[string]any{
 				"pageInfo": map[string]any{"hasNextPage": true, "endCursor": nil},
 				"nodes":    []any{},
 			}}},
-			"user": nil,
 		}, "cursor"},
 	}
 	for _, c := range cases {
@@ -145,7 +164,7 @@ func itemNode(id, title string, values ...any) map[string]any {
 	return map[string]any{
 		"id":          id,
 		"content":     map[string]any{"__typename": "DraftIssue", "title": title},
-		"fieldValues": map[string]any{"nodes": values},
+		"fieldValues": map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": values},
 	}
 }
 
@@ -221,6 +240,22 @@ func TestFetchItemsFailsClosed(t *testing.T) {
 				t.Fatalf("error = %v, want it to mention %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestFetchItemsFieldValuesTruncated(t *testing.T) {
+	node := itemNode("I_1", "TASK-0001", singleValue("Status", "Done"))
+	node["fieldValues"] = map[string]any{
+		"pageInfo": map[string]any{"hasNextPage": true},
+		"nodes":    []any{singleValue("Status", "Done")},
+	}
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		return gqlReply{Data: itemsPage([]any{node}, false, nil)}, true
+	})
+	c := clientFor(t, f.URL())
+	err := c.FetchItems(context.Background(), &ProjectView{ID: "PVT_x"})
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "truncat") {
+		t.Fatalf("error = %v, want a truncation refusal", err)
 	}
 }
 
