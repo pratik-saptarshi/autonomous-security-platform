@@ -112,8 +112,8 @@ The key `N10` here is this evaluation's finding key. It is not the `N10` of
   record, not a §2.2 Receipt. The §2.2 glossary defines Receipt as "the signed,
   canonical-serialised record of one gate evaluation" (`docs/plans/2026-12-08-execution-plan-v2.html:154`),
   which the run-level record is not. The §08 event contract
-  (`docs/plans/2026-12-08-architecture-v1.2.html:170`–`:171`) admits the
-  pending-inscription event type. A4 uses "run record" as the working name. Two
+  (`docs/plans/2026-12-08-architecture-v1.2.html:170`–`:171`) lists generic event fields
+  and no event types; A4 reads it as open to a pending-inscription event. A4 uses "run record" as the working name. Two
   coupled items move with the rename: the eval IDs `receipt-pointer-not-content` and
   `neurostrata-unavailable-no-context-marker`
   (`docs/plans/2026-12-08-runtime-amendment.html:223`–`:224`), and `TASK-0099`'s title
@@ -125,7 +125,8 @@ The key `N10` here is this evaluation's finding key. It is not the `N10` of
   the control-plane binary, the Signing Service, or the NeuroStrata runtime process.
 - **C-23.** Rust one-shot worker runs do not host the Go MCP client. Where a worker
   needs memory, it reaches it through the kernel broker over the worker boundary (IPC).
-  The broker returns entry IDs and content hashes only, never memory content. A1 §21.1's
+  The broker returns entry IDs and content hashes only, never memory content, and caps the
+  number of entries per response. A1 §21.1's
   client claim is scoped to agent and kernel/control-plane runs.
 
 Supersedes: `docs/plans/2026-12-08-runtime-amendment.html:126`, `:131`, `:223` ("run's
@@ -147,15 +148,18 @@ stays vendored, as a reference-only (`R`) skill with the `defer_asp` flag
 (`skills/aep/routing.tsv:58`): it is gated, never auto-selected, and never overrides ASP's
 own exception authority (P2).
 
-The licence sweep of 2026-12-12 (T4) found **no skill to withhold** on the evidence it
-could gather. 13 rows were verified as permissive: 10 AEP-original skills, plus
-`plan-review-integrator`, `open-code-review-delegate` and `delegate_code_review`.
-`delegate_code_review`'s `licenses.tsv` row is still missing (its licence is recorded
-from the source README as Apache-2.0 in `skills/aep/SOURCES.md`).
+The licence sweep of 2026-12-12 (task T4) found **no skill to withhold**. It reported
+these as permissive: ten skills whose text it found only in the AEP source
+(`adopting-external-skills`, `direct_drive_execution`, `filing-upstream-prs`,
+`filing-validated-issues`, `merging-gated-prs`, `planning-wringer`, `product-roadmapping`,
+`readme-forge`, `shape_assumption_audit`, `skill_ingestion_gate`), and
+`plan-review-integrator`, `open-code-review-delegate` and `delegate_code_review`, whose
+licences it matched against their upstream repositories. A search that finds text in one
+public place is evidence, not proof of authorship. `skills/aep/licenses.tsv` does not yet
+record these results and has no `delegate_code_review` row; task T6 records both.
 `api-only-flag-fallback-route`, `consumer-sweep-proof-boundary` and `opencode-runner` are
 attributed to `Musebot-Astro`, which `skills/aep/lib/ralph_loop/SKILL.md:57` gives as the
-owner's commit identity; they keep their owner-confirmed rows. Rows that cannot be
-verified will be withheld after a further sweep rather than resting on the owner's word.
+owner's commit identity; they keep their owner-confirmed rows.
 
 Supersedes: `docs/plans/2026-12-12-skills-amendment-a3.md:3` (DRAFT / registration
 pending), `:55` ("owner may override each"), `:59`–`:61` (withheld table, now fixed
@@ -177,7 +181,10 @@ decisions), `:87` (anchor "owner confirmation pending").
 Supersedes: `docs/plans/2026-12-08-execution-breakdown.html:236` (`SUB-0016.1`
 "subprocess/library seam"), `:196` (`SUB-0012.1` "PURL normalization + digest capture",
 whose done-when reads "golden with equivalent-but-reordered PURLs normalizes to one
-canonical key set"), `docs/plans/2026-12-08-execution-plan-v2.html:167`–`:168`
+canonical key set"), `docs/plans/2026-12-08-execution-breakdown.html:423` (`TASK-0035`,
+"the canonical key the parser produced": the key is produced by the Go Identity context),
+`:192` (`TASK-0012` acceptance, "keyed by PURL + version + digest": the parser emits these
+as raw fields and Identity does the keying), `docs/plans/2026-12-08-execution-plan-v2.html:167`–`:168`
 (per-domain key forms), and `docs/plans/2026-12-08-architecture-v1.2.html:161` (the §08
 key is the single key for all findings).
 
@@ -205,7 +212,8 @@ beside OPA: snapshot freshness (`TASK-0017`), high-water-mark monotonicity
 
 The wrapper's authority is bounded: a named wrapper check may only **block**, by
 returning `INDETERMINATE` or `EXECUTION_ERROR`. A wrapper may never return `ALLOW`, and
-it may never clear the hard floor. `ALLOW` and floor clearance stay OPA-only, so the
+it may never clear the hard floor. `ALLOW` comes only from OPA, and the floor is cleared
+only when the policy decision honours a signed disposition from the sole-writer domain store, so the
 five-outcome contract's only pass comes from the policy decision, and a wrapper defect
 can fail closed but never open.
 
@@ -225,14 +233,15 @@ dated nightly pin for libFuzzer only, isolated from the stable build and from ev
 non-fuzz target.
 
 Supersedes: `go.mod:3` (`go 1.24`, with no `toolchain` directive) and the absence of a
-`rust-toolchain.toml`; it closes the "toolchains unpinned" item carried in the ledger.
+`rust-toolchain.toml`; it closes the toolchain version-choice part of the "toolchains unpinned" item carried in the
+ledger. Applying the pins is task T7 of the M0 close-out execution plan.
 
 ### A4-R11 · Project tracker authority
 
 `docs/plans/` together with `docs/sdd/` is the single authority for plans and task state.
 The private tracker (GitHub Project #6) is the single authority for the bodies of the
-pre-implementation findings; `docs/sdd/` holds only a public register of their IDs and
-rulings. Each domain therefore has one writer (P1). Projection runs one way, docs →
+pre-implementation findings; the public register of their IDs and rulings is sections 1
+and 2 of this amendment. Each domain therefore has one writer (P1). Projection runs one way, docs →
 Project #6, for plan and task fields only, and never overwrites finding bodies.
 
 Supersedes: `AGENTS.md:83` ("the SDLC planning store (GitHub Project #6 + `docs/plans/`)")
@@ -258,7 +267,7 @@ authority.
   than left as an open defect.
 - **I4** (the M0-validation item on unpinned toolchains) is annotated: the toolchain
   version choice is closed by A4-R10, while application of the pins stays open work.
-- The M0 validation's open-items list also names **`TASK-0004`** and **`TASK-0005`**,
+- The I4 ledger row now also names **`TASK-0004`** and **`TASK-0005`**,
   which A4-R3 re-tags `M1 · R0` → `M0 · R0`: they are M0 exit items, not R0-only work.
 
 ## 4. Verification notes and carries
