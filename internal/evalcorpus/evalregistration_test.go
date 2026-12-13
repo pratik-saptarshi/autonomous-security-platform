@@ -82,15 +82,21 @@ func inRegistrationRanges(task string) bool {
 	return false
 }
 
-// registrationProblems reports each task in the ranges that has no index entry
+// registrationProblems reports each entry whose task is neither in the breakdown
+// nor in a range, each task in the ranges that has no index entry
 // and no exemption with a stated reason, and each exemption that is stale (the
 // task is registered, so the exemption no longer applies).
 func registrationProblems(idx *Index, exempt map[string]string) []error {
 	var problems []error
 	registered := map[string]bool{}
 	for _, e := range idx.Entries {
-		if inRegistrationRanges(e.Task) {
+		switch {
+		case inRegistrationRanges(e.Task):
 			registered[e.Task] = true
+		case e.Task > "TASK-0078":
+			// TASK-0001-0078 are held to the breakdown cards; anything else
+			// outside the ranges has nothing to be checked against.
+			problems = append(problems, fmt.Errorf("%s: %s is outside the breakdown and every registration range", e.Path, e.Task))
 		}
 	}
 	for _, task := range registrationTasks() {
