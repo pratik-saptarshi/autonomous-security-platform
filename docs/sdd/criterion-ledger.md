@@ -128,3 +128,7 @@ Owner proposals only, relative to `d8b734c`. No status or board changes applied.
 - **TASK-0112:** retain the separate branch's complete assessment for A3:83; record late registration as a process exception requiring owner disposition.
 - **TASK-0113:** propose in progress pending a real-pin rebuild comparison. Keep the passing synthetic eval result.
 - **TASK-0114:** propose in progress pending independent routing review evidence against §4. Keep the passing budget eval result.
+
+## Panel follow-ups
+
+See [Panel follow-ups](panel-followups.md) for the R0 midpoint denominator (J13, [A4-R2](../plans/2026-12-12-plan-amendment-a4.md), lines 41–56), the seven tasks’ recorded review heads and chronology gaps (J14), and the later TASK-0113 and TASK-0114 briefs merged in `3f6c75c`.
