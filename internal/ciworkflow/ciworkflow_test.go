@@ -640,6 +640,8 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		mutate func(string) string
 		want   string
 	}{
+		{"unquoted step name holding a second colon", rep("      - run: go run ./cmd/doclint", "      - name: docs: links\n        run: go run ./cmd/doclint"), "is not valid YAML"},
+		{"unquoted run command ending in a colon", rep("      - run: go run ./cmd/doclint", "      - run: go run ./cmd/doclint label:"), "is not valid YAML"},
 		{"required job renamed away", rep("\n  shell-lint:\n", "\n  shell-lintx:\n"), "missing job shell-lint"},
 		{"boot-gate: a required file dropped", rep(" blob:corpus-manifest=testdata/manifest.json", ""), "job boot-gate: required file corpus-manifest"},
 		{"boot-gate: a required path changed", rep("blob:ci-workflow=.github/workflows/ci.yml", "blob:ci-workflow=.github/workflows/other.yml"), `job boot-gate: required file ci-workflow points at ".github/workflows/other.yml"`},
