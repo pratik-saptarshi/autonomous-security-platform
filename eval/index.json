@@ -10,6 +10,7 @@
       "status": "passing",
       "files": [
         "scripts/eval/bootstrap.sh",
+        "scripts/eval/reproducible_build_test.sh",
         "eval/repo/bootstrap-clean-clone/README.md"
       ]
     },

@@ -13,4 +13,8 @@ It clones the committed tree into a temp directory and asserts, offline
 5. PRs into `main` are accepted only from `develop` (promotion guard).
 6. Two clean builds of the kernel binary in different directories give identical sha256
    (same machine only; cross-runner reproducibility is NOT proven by this eval).
-7. CI workflow, `docs/BRANCHING.md` and the README build commands exist.
+7. The cross-runner artifact record: `reproducible_build.sh compare` accepts exactly one
+   ubuntu-latest and one macos-latest record at the expected commit and target with equal
+   hashes, and rejects a duplicate or missing runner, a wrong commit or target, a different
+   hash, and an empty or malformed record.
+8. CI workflow, `docs/BRANCHING.md` and the README build commands exist.

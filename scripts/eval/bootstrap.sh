@@ -138,6 +138,9 @@ else
   tail -n 4 "$TMP/k1.log" | sed 's/^/    | /'
 fi
 
+echo "-- SUB-0001.4 cross-runner artifact record (compare rejects every defect)"
+check_in "$A" "reproducible build compare eval (scripts/eval/reproducible_build_test.sh)" 'bash scripts/eval/reproducible_build_test.sh'
+
 echo "-- T7 toolchain pins"
 check_in "$A" "go.work and every go.mod declare go 1.27.5 and toolchain go1.27.5" '
   for f in go.work go.mod kernel/go.mod control-plane/go.mod gateway/go.mod; do
