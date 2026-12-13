@@ -45,9 +45,8 @@ var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": tru
 var allowedUses = map[string]bool{"actions/checkout@v4": true, "actions/setup-go@v5": true}
 
 const (
-	gitleaksVersion = "8.28.0"
-	gitleaksSHA256  = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
-	gofmtLine       = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
+	gitleaksSHA256 = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
+	gofmtLine      = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
 )
 
 // every job must contain all of these (what makes it that family's check)
@@ -84,7 +83,6 @@ var (
 	usesLine    = regexp.MustCompile(`^\s*-?\s*uses:\s*(\S+)`)
 	orTrue      = regexp.MustCompile(`\|\|\s*(true|:|exit\s+0)\b`)
 	pipeToSh    = regexp.MustCompile(`\|\s*(sudo\s+)?(ba|z)?sh\b`)
-	hex64       = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
 	xargsNoRun  = regexp.MustCompile(`xargs\s[^|\n]*(-r\b|--no-run-if-empty)`)
 	runKey      = regexp.MustCompile(`^(\s*)(- )?run:\s*(.*)$`)
 	needsLine   = regexp.MustCompile(`(?m)^    needs: \[([^\]]*)\]$`)
@@ -92,6 +90,116 @@ var (
 	swallow     = regexp.MustCompile(`;\s*(true|:|exit\s+0)\b|\bset\s+\+e\b|\|\|\s*(echo|printf|:|true|exit\s+0)\b`)
 	shellcheckL = regexp.MustCompile(`(?m)xargs -0 shellcheck( -S (warning|info|style))?$`)
 )
+
+// expectedSecurityJob is the whole security job exactly as it must appear,
+// with comments and blank lines omitted (normalizeBlock drops them from both
+// sides). Every remaining line is significant: a new step, key, flag, quoted
+// key, flow mapping or inline comment fails until this block and ci.yml change
+// together, on purpose.
+const expectedSecurityJob = `  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+      - name: Build the scan gate
+        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
+      - name: Build the security scanner driver
+        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan
+      - name: gitleaks tree and history (through the scan gate)
+        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`
+
+// allowedTopLevel is every top-level key ci.yml may use, each exactly once.
+// A workflow-level env: or defaults:, a quoted key, a flow mapping or a
+// duplicate changes what every step runs while the line-oriented checks still
+// pass, so anything outside this list is a failure.
+var allowedTopLevel = []string{"name", "on", "permissions", "jobs"}
+
+// normalizeBlock returns s's lines without blank lines and full-line comments.
+// A line is a comment only when its first non-space character is '#'. Inline
+// comments are kept: after a value a '#' is data to this check, and the
+// expected block has none, so any inline comment fails the comparison. A real
+// line that is commented out is therefore removed, not matched, and its
+// absence fails the comparison.
+func normalizeBlock(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// compareBlock reports the first difference between got and want, or the
+// length difference when one is a prefix of the other.
+func compareBlock(name string, got, want []string) []string {
+	for i := 0; i < len(got) && i < len(want); i++ {
+		if got[i] != want[i] {
+			return []string{fmt.Sprintf("%s: block differs at line %d: got %q want %q (comments and blank lines are ignored; inline comments are not)",
+				name, i+1, got[i], want[i])}
+		}
+	}
+	if len(got) != len(want) {
+		side, lines := "unexpected", got
+		if len(got) < len(want) {
+			side, lines = "missing", want
+		}
+		return []string{fmt.Sprintf("%s: block has %d lines, want %d: %s line %q",
+			name, len(got), len(want), side, lines[len(got)])}
+	}
+	return nil
+}
+
+// checkTopLevel requires every non-indented, non-comment, non-blank line of
+// the workflow to be one of allowedTopLevel, each exactly once. It is what
+// rejects a workflow-level env: or defaults:, a quoted key, a flow mapping at
+// column 0 and a duplicate key: YAML would honour them even though the per-job
+// line checks never see them.
+func checkTopLevel(text string) []string {
+	var problems []string
+	count := map[string]int{}
+	for i, l := range strings.Split(text, "\n") {
+		if l == "" || l[0] == ' ' || l[0] == '\t' {
+			continue // blank, or indented content of a block
+		}
+		if t := strings.TrimSpace(l); t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		key, _, ok := strings.Cut(l, ":")
+		if !ok {
+			problems = append(problems, fmt.Sprintf("line %d: top-level line %q is not a key", i+1, l))
+			continue
+		}
+		allowed := false
+		for _, a := range allowedTopLevel {
+			if key == a {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			problems = append(problems, fmt.Sprintf("line %d: top-level key %q is not allowed (allowed: %s)",
+				i+1, key, strings.Join(allowedTopLevel, ", ")))
+		}
+		count[key]++
+	}
+	for _, k := range allowedTopLevel {
+		switch n := count[k]; {
+		case n == 0:
+			problems = append(problems, fmt.Sprintf("top-level key %q is missing", k))
+		case n > 1:
+			problems = append(problems, fmt.Sprintf("top-level key %q appears %d times (each allowed key exactly once)", k, n))
+		}
+	}
+	return problems
+}
 
 type job struct{ id, body string }
 
@@ -174,6 +282,7 @@ func splitCSV(s string) []string {
 
 func checkWorkflow(text string) []string {
 	jobs, problems := parseJobs(text)
+	problems = append(problems, checkTopLevel(text)...)
 	add := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }
 
 	count := map[string]int{}
@@ -281,97 +390,15 @@ func checkWorkflow(text string) []string {
 	}
 
 	if sec, ok := byID["security"]; ok {
-		// The download, checksum, extraction and both scans live in
-		// control-plane/cmd/securityscan. The workflow step must stay a thin call:
-		// no pinned URL, digest, archive handling or scanner flags in YAML. The
-		// call line is compared for trimmed equality, so a trailing flag or a
-		// no-op prefix cannot ride along on a substring match.
-		const (
-			driverBuild = "go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan"
-			driverCall  = `bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`
-		)
-		if !strings.Contains(sec.body, driverBuild) {
-			add("job security: lacks the thin driver call %q", driverBuild)
-		}
-		var calls []string
-		for _, rb := range runBodies(sec.body) {
-			for _, l := range strings.Split(rb, "\n") {
-				if l = strings.TrimSpace(l); strings.HasPrefix(l, "bin/securityscan") {
-					calls = append(calls, l)
-				}
-			}
-		}
-		if len(calls) != 1 || calls[0] != driverCall {
-			add("job security: lacks the thin driver call %q (got %q)", driverCall, calls)
-		}
-		for _, forbidden := range []string{
-			"curl ", "wget ", "sha256sum", "tar ",
-			"gitleaks/releases/download/v" + gitleaksVersion, gitleaksSHA256,
-		} {
-			if strings.Contains(sec.body, forbidden) {
-				add("job security: inline install logic %q must live in the Go command", forbidden)
-			}
-		}
-		for _, h := range hex64.FindAllString(sec.body, -1) {
-			add("job security: 64-hex value %s belongs in the Go command, not the workflow", h)
-		}
-		if !strings.Contains(sec.body, "fetch-depth: 0") {
-			add("job security: needs full history for the git scan (fetch-depth: 0)")
-		}
-		// The gate and driver build lines are required exactly as written, so a
-		// step that builds something else (or nothing) cannot satisfy them.
-		// This is still a TEXT check: it cannot prove a step runs, that the
-		// binaries behave, or that GitHub honours the YAML.
-		const (
-			gateBuild = "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"
-			drvBuild  = "go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan"
-		)
-		built := map[string]bool{}
-		for _, rb := range runBodies(sec.body) {
-			built[strings.TrimSpace(rb)] = true
-		}
-		for _, want := range []string{gateBuild, drvBuild} {
-			if !built[want] {
-				add("job security: the build step must be exactly %q", want)
-			}
-		}
-		for _, l := range strings.Split(sec.body, "\n") {
-			t := strings.TrimSpace(l)
-			for _, k := range []string{"env:", "shell:", "if:"} {
-				if strings.HasPrefix(t, k) || strings.HasPrefix(t, "- "+k) {
-					add("job security: step-level %q is forbidden: %q", k, t)
-				}
-			}
-		}
-		// The driver call must be one inline scalar: a block scalar (| or >)
-		// could hide extra lines behind the exact-match check above.
-		lines := strings.Split(sec.body, "\n")
-		for i := 0; i < len(lines); i++ {
-			m := runKey.FindStringSubmatch(lines[i])
-			if m == nil {
-				continue
-			}
-			v := strings.TrimSpace(m[3])
-			if !strings.HasPrefix(v, "|") && !strings.HasPrefix(v, ">") {
-				continue
-			}
-			indent := len(m[1])
-			if m[2] != "" {
-				indent += 2
-			}
-			var blk []string
-			for i+1 < len(lines) {
-				n := lines[i+1]
-				if strings.TrimSpace(n) != "" && len(n)-len(strings.TrimLeft(n, " ")) <= indent {
-					break
-				}
-				blk = append(blk, n)
-				i++
-			}
-			if strings.Contains(strings.Join(blk, "\n"), "bin/securityscan") {
-				add("job security: the driver run: must be a single-line scalar, not %q", v)
-			}
-		}
+		// The whole job is compared, not hunted line by line: job-level
+		// defaults: (a shell for every step), a step shell:, if: or
+		// continue-on-error:, a quoted key, a flow mapping, a block scalar or an
+		// inline comment all change what CI runs while the old pattern checks
+		// still passed. This is still a TEXT check: it cannot prove a step
+		// runs, that the binaries behave, or that GitHub honours the YAML.
+		got := normalizeBlock("  security:\n" + sec.body)
+		want := normalizeBlock(expectedSecurityJob)
+		problems = append(problems, compareBlock("job security", got, want)...)
 	}
 	if rc, ok := byID["rust-checks"]; ok {
 		for _, bad := range []string{"-A ", "--allow", "--cap-lints", "RUSTFLAGS"} {
@@ -580,10 +607,10 @@ func TestCheckerAcceptsPermittedForms(t *testing.T) {
 	rep := mutator(t)
 	hdr := "  go-checks:\n    runs-on: ubuntu-latest\n"
 	for name, m := range map[string]func(string) string{
-		"unchanged":                     func(s string) string { return s },
-		"job permissions contents read": rep(hdr, hdr+"    permissions:\n      contents: read\n"),
-		"stricter shellcheck severity":  rep("shellcheck -S warning", "shellcheck -S style"),
-		"${{ in env: is fine":           rep(hdr, hdr+"    env:\n      X: ${{ github.sha }}\n"),
+		"unchanged":                                 func(s string) string { return s },
+		"job permissions contents read":             rep(hdr, hdr+"    permissions:\n      contents: read\n"),
+		"stricter shellcheck severity":              rep("shellcheck -S warning", "shellcheck -S style"),
+		"${{ in env: is fine":                       rep(hdr, hdr+"    env:\n      X: ${{ github.sha }}\n"),
 		"security full-line comment and blank line": rep("  security:\n    runs-on: ubuntu-latest\n", "  security:\n    # a comment is not a step\n\n    runs-on: ubuntu-latest\n"),
 	} {
 		if p := checkWorkflow(m(base)); len(p) != 0 {
