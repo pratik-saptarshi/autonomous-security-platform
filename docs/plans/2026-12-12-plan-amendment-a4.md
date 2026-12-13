@@ -155,8 +155,10 @@ these as permissive: ten skills whose text it found only in the AEP source
 `readme-forge`, `shape_assumption_audit`, `skill_ingestion_gate`), and
 `plan-review-integrator`, `open-code-review-delegate` and `delegate_code_review`, whose
 licences it matched against their upstream repositories. A search that finds text in one
-public place is evidence, not proof of authorship. `skills/aep/licenses.tsv` does not yet
-record these results and has no `delegate_code_review` row; task T6 records both.
+public place is evidence, not proof of authorship. Task T6 records the checks in
+`docs/sdd/TASK-A3-licence-sweep.md`. `delegate_code_review` and `open-code-review-delegate`
+need no `skills/aep/licenses.tsv` row: the index tooling already has their licence and
+rejects a redundant override.
 `api-only-flag-fallback-route`, `consumer-sweep-proof-boundary` and `opencode-runner` are
 attributed to `Musebot-Astro`, which `skills/aep/lib/ralph_loop/SKILL.md:57` gives as the
 owner's commit identity; they keep their owner-confirmed rows.
