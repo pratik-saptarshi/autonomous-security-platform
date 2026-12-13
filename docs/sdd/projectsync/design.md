@@ -59,7 +59,7 @@ Exit codes: 0 ok, 1 failure or drift, 2 usage.
 - Every GraphQL request counts; `-max-calls` (default 150) is a hard ceiling for the run.
 - Token from `ASP_PROJECTSYNC_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`. It is never
   printed, and error text is scrubbed of it.
-- `apply` prints the plan, then the diff, then applies only with `-apply` (default dry run).
+- `apply` prints the plan first, then applies only with `-apply` (default dry run).
   A failure mid-apply stops; already-applied changes stay applied and are reported.
 - `export` is offline and writes `plan.json` only outside the repository, directory 0700, file
   0600 (atomic write, no symlinks).

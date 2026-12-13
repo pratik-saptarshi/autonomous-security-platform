@@ -2,6 +2,7 @@ package projectsync
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -22,7 +23,10 @@ func planForApply(t *testing.T) (*Client, *fakeServer, *ProjectView, *SyncPlan) 
 		}
 		return gqlReply{}, false
 	})
-	c := clientFor(t, f.URL())
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
 	p := mustProjection(t, repoFixture(t))
 	v := viewFixture()
 	sp, err := MakePlan(p, v)
@@ -51,8 +55,11 @@ func TestApplyUpdatesThenCreates(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	wantN := len(sp.Updates()) + len(sp.Creates())
+	for i := 0; i < len(sp.Creates()); i++ {
+		wantN += len(sp.Creates()[i].Fields) // each new item's fields are set one by one
+	}
 	if n != wantN {
-		t.Errorf("applied %d, want %d", n, wantN)
+		t.Errorf("applied %d mutations, want %d", n, wantN)
 	}
 	var updates, creates int
 	for _, r := range f.Requests() {
@@ -65,8 +72,8 @@ func TestApplyUpdatesThenCreates(t *testing.T) {
 			t.Errorf("unexpected mutation: %s", r.Query)
 		}
 	}
-	if updates != len(sp.Updates()) || creates != len(sp.Creates()) {
-		t.Errorf("updates %d creates %d, want %d and %d", updates, creates, len(sp.Updates()), len(sp.Creates()))
+	if updates != wantN-len(sp.Creates()) || creates != len(sp.Creates()) {
+		t.Errorf("updates %d creates %d, want %d and %d", updates, creates, wantN-len(sp.Creates()), len(sp.Creates()))
 	}
 	// A create carries the title; fields of a new item are set afterwards.
 	var afterCreate bool
@@ -122,13 +129,23 @@ func TestApplyMutationSetIsClosed(t *testing.T) {
 	// The only mutation names the code may ever send.
 	allowed := map[string]bool{"addProjectV2DraftIssue": true, "updateProjectV2ItemFieldValue": true}
 	forbidden := []string{"deleteProjectV2Item", "archiveProjectV2Item", "updateProjectV2ItemPosition",
-		"convertProjectV2DraftIssueItemToIssue", "updateProjectV2", "createProjectV2Field", "clearProjectV2ItemFieldValue"}
+		"convertProjectV2DraftIssueItemToIssue", "createProjectV2Field", "clearProjectV2ItemFieldValue",
+		"updateProjectV2Visibility", "unarchiveProjectV2Item"}
 	for _, name := range forbidden {
 		if allowed[name] {
 			t.Errorf("%s is in the allowed mutation set", name)
 		}
 		if strings.Contains(sourceOfPackage(t), name) {
 			t.Errorf("package source mentions the forbidden mutation %s", name)
+		}
+	}
+	// Every mutation name the source contains must be one of the two allowed.
+	for _, m := range regexp.MustCompile(`\b[a-zA-Z]+ProjectV2[A-Za-z]*`).FindAllString(sourceOfPackage(t), -1) {
+		if strings.HasPrefix(m, "ProjectV2") || strings.HasPrefix(m, "on ProjectV2") || m == "ProjectV2SingleSelectField" || m == "ProjectV2ItemFieldSingleSelectValue" || m == "ProjectV2Field" {
+			continue
+		}
+		if !allowed[m] {
+			t.Errorf("package source names %q, which is not in the allowed mutation set", m)
 		}
 	}
 }

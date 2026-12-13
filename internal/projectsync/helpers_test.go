@@ -197,8 +197,8 @@ func viewFixture() *ProjectView {
 			{ID: "I_1", Title: "TASK-0001", Values: map[string]string{"Status": "Done"}},
 			{ID: "I_2", Title: "TASK-0002", Values: map[string]string{"Status": "Todo"}},
 			{ID: "I_3", Title: "TASK-0003", Values: map[string]string{"Status": "In progress"}},
-			{ID: "I_f1", Title: "Finding: ci-required aggregate may accept an empty needs", Values: map[string]string{"Status": "Todo"}},
-			{ID: "I_f2", Title: "Finding: eval registry promotions are not CI-checked", Values: map[string]string{"Status": "In progress"}},
+			{ID: "I_f1", Title: "Foreign item alpha", Values: map[string]string{"Status": "Todo"}},
+			{ID: "I_f2", Title: "Foreign item beta", Values: map[string]string{"Status": "In progress"}},
 		},
 	}
 }

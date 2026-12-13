@@ -1,0 +1,82 @@
+package projectsync
+
+// Shared types of the projectsync tool. The projection, client, plan, apply,
+// export, token and CLI code live in their own files.
+
+import (
+	"context"
+	"net/http"
+)
+
+// Kind says what produced a planned item.
+type Kind string
+
+const (
+	KindPlan Kind = "plan"
+	KindTask Kind = "task"
+	KindEval Kind = "eval"
+)
+
+// Item is one planned board item. Fields holds only the values this tool owns.
+type Item struct {
+	Title  string
+	Kind   Kind
+	Fields map[string]string
+}
+
+// Projection is the whole repository-side desired state, sorted by title.
+type Projection struct{ Items []Item }
+
+// Field is one project single-select field.
+type Field struct {
+	ID      string
+	Options map[string]string // option name -> option id
+}
+
+// Node is one live board item.
+type Node struct {
+	ID     string
+	Title  string
+	Values map[string]string // field name -> single-select option name
+}
+
+// ProjectView is what the tool reads from the live board.
+type ProjectView struct {
+	ID     string
+	Title  string
+	Fields map[string]Field
+	Items  []Node
+}
+
+// ChangeKind classifies one entry of a sync plan.
+type ChangeKind string
+
+const (
+	ChangeCreate    ChangeKind = "create"
+	ChangeUpdate    ChangeKind = "update"
+	ChangeUnchanged ChangeKind = "unchanged"
+)
+
+// Change is one planned difference (or one unchanged item).
+type Change struct {
+	Kind   ChangeKind
+	Title  string
+	Field  string
+	From   string
+	To     string
+	ItemID string
+	Fields map[string]string // create: every field value to set
+}
+
+// SyncPlan is the diff between the projection and the live board.
+type SyncPlan struct {
+	Changes []Change
+	Foreign []string
+}
+
+// Deps injects the process environment for tests.
+type Deps struct {
+	Getenv func(string) string
+	GH     func(context.Context) (string, error)
+	HTTP   *http.Client
+}

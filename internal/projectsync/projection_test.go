@@ -70,6 +70,17 @@ func TestLoadProjectionTaskWithoutLedgerRowIsTodo(t *testing.T) {
 	}
 }
 
+func TestLoadProjectionEmptyPlanDir(t *testing.T) {
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"docs/sdd/progress.md": "## Tasks\n",
+		"eval/index.json":      `{"schema_version":1,"entries":[]}`,
+	})
+	if p := mustProjection(t, dir); len(p.Items) != 0 {
+		t.Fatalf("items = %+v, want none", p.Items)
+	}
+}
+
 func TestLoadProjectionFailsClosed(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -103,9 +114,9 @@ func TestLoadProjectionFailsClosed(t *testing.T) {
 			"eval/index.json":      `{"schema_version":1,"entries":[]}`,
 		}, "duplicate"},
 		{"non-regular plan doc", map[string]string{
-			"docs/plans/README.md": "", // placeholder so the dir exists
-			"docs/sdd/progress.md": "## Tasks\n",
-			"eval/index.json":      `{"schema_version":1,"entries":[]}`,
+			"docs/plans/README.md/notes.txt": "", // a directory named like a plan doc
+			"docs/sdd/progress.md":           "## Tasks\n",
+			"eval/index.json":                `{"schema_version":1,"entries":[]}`,
 		}, "README.md"},
 	}
 	for _, c := range cases {

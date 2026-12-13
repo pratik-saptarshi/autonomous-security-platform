@@ -50,14 +50,14 @@ func TestMakePlanClassifiesItems(t *testing.T) {
 	// Foreign items are reported, never changed.
 	sort.Strings(sp.Foreign)
 	wantForeign := []string{
-		"Finding: ci-required aggregate may accept an empty needs",
-		"Finding: eval registry promotions are not CI-checked",
+		"Foreign item alpha",
+		"Foreign item beta",
 	}
 	if !reflect.DeepEqual(sp.Foreign, wantForeign) {
 		t.Errorf("foreign = %q, want %q", sp.Foreign, wantForeign)
 	}
 	for _, c := range sp.Changes {
-		if strings.HasPrefix(c.Title, "Finding:") {
+		if strings.HasPrefix(c.Title, "Foreign item") {
 			t.Errorf("foreign item appears in changes: %+v", c)
 		}
 	}
@@ -130,7 +130,7 @@ func TestMakePlanRefusesNilView(t *testing.T) {
 func TestFormatPlan(t *testing.T) {
 	sp, _, _ := planFor(t)
 	out := FormatPlan(sp)
-	for _, want := range []string{"CREATE", "UPDATE", "UNCHANGED", "FOREIGN", "TASK-0002", "Todo -> Done"} {
+	for _, want := range []string{"CREATE", "UPDATE", "UNCHANGED", "FOREIGN", "TASK-0002", `Todo" -> "Done`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("FormatPlan output lacks %q:\n%s", want, out)
 		}

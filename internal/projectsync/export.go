@@ -1,0 +1,127 @@
+package projectsync
+
+// Offline export: the projection as JSON, written only outside the repository,
+// with directory mode 0700 and file mode 0600.
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// ExportFileName is the single file Export writes inside its output directory.
+const ExportFileName = "plan.json"
+
+// Export writes the projection to out/plan.json. out must be an absolute path
+// outside root, must not exist as anything but a real directory (no symlink),
+// and is created with mode 0700; the file is created with mode 0600.
+func Export(root, out string) error {
+	if root == "" {
+		return errors.New("empty root (refusing to read it as the current directory)")
+	}
+	if out == "" || !filepath.IsAbs(out) {
+		return fmt.Errorf("output %q must be an absolute path", out)
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	realRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		return fmt.Errorf("root: %w", err)
+	}
+	out = filepath.Clean(out)
+	// Resolve the deepest existing ancestor so a symlink cannot smuggle the
+	// target inside the repository.
+	probe := out
+	var rest []string
+	for {
+		if _, err := os.Lstat(probe); err == nil {
+			break
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		rest = append([]string{filepath.Base(probe)}, rest...)
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return fmt.Errorf("output %q has no existing ancestor", out)
+		}
+		probe = parent
+	}
+	real, err := filepath.EvalSymlinks(probe)
+	if err != nil {
+		return fmt.Errorf("output: %w", err)
+	}
+	real = filepath.Join(append([]string{real}, rest...)...)
+	if real == realRoot || strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
+		return fmt.Errorf("output %q is inside the repository %q; export writes outside it", out, absRoot)
+	}
+
+	p, err := LoadProjection(root)
+	if err != nil {
+		return err
+	}
+	data, err := MarshalProjection(p)
+	if err != nil {
+		return err
+	}
+
+	// Create the directory chain with 0700, refusing symlinks at every step.
+	cur := probe
+	if err := os.MkdirAll(probe, 0o700); err != nil {
+		return err
+	}
+	for _, c := range rest {
+		if c == ".." || c == "." || strings.ContainsRune(c, filepath.Separator) {
+			return fmt.Errorf("output %q: invalid component %q", out, c)
+		}
+		cur = filepath.Join(cur, c)
+		if err := os.Mkdir(cur, 0o700); err != nil {
+			return err
+		}
+	}
+	if err := os.Chmod(probe, 0o700); err != nil {
+		return err
+	}
+	fi, err := os.Lstat(out)
+	switch {
+	case err == nil && fi.Mode()&os.ModeSymlink != 0:
+		return fmt.Errorf("output %q: is a symlink", out)
+	case err == nil && !fi.IsDir():
+		return fmt.Errorf("output %q: exists and is not a directory", out)
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+
+	target := filepath.Join(out, ExportFileName)
+	if fi, err := os.Lstat(target); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s: refusing to overwrite a non-regular file", target)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	tmp, err := os.CreateTemp(out, ".plan-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), target); err != nil {
+		return err
+	}
+	return os.Chmod(target, 0o600)
+}
