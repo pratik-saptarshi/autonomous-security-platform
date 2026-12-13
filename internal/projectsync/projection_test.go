@@ -262,6 +262,18 @@ func TestParseEvalIndexUnknownStatus(t *testing.T) {
 	}
 }
 
+// TestParseEvalIndexAcceptsImplemented: "implemented" is a valid registry state
+// (evalcorpus: planned -> implemented -> passing), so it must not abort a run.
+func TestParseEvalIndexAcceptsImplemented(t *testing.T) {
+	items, err := ParseEvalIndex([]byte(`{"schema_version":1,"entries":[{"task":"TASK-0001","path":"p","release":"R0","status":"implemented"}]}`))
+	if err != nil {
+		t.Fatalf("implemented entry rejected: %v", err)
+	}
+	if len(items) != 1 || items[0].Fields["Status"] != StatusTodo {
+		t.Fatalf("items = %+v, want one item with Status Todo (not passing)", items)
+	}
+}
+
 func TestMarshalProjectionDeterministic(t *testing.T) {
 	p := mustProjection(t, repoFixture(t))
 	a, err := MarshalProjection(p)
