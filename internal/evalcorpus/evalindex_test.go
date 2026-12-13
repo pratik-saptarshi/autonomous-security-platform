@@ -477,9 +477,11 @@ func TestEvalIndexAssertsAndRunnersMatchBreakdown(t *testing.T) {
 	if len(cards) != 80 {
 		t.Fatalf("breakdown eval cards: %d, want 80", len(cards))
 	}
+	inBreakdown := map[string]bool{}
 	bad := 0
 	for _, c := range cards {
 		p, runner, asserts := plainText(c[1]), plainText(c[2]), plainText(c[3])
+		inBreakdown[p] = true
 		e, ok := byPath[p]
 		if !ok {
 			t.Errorf("%s: in breakdown but not in index", p)
@@ -494,8 +496,23 @@ func TestEvalIndexAssertsAndRunnersMatchBreakdown(t *testing.T) {
 			t.Errorf("%s: asserts differ from source (index %d chars, source %d chars)", p, len(e.Asserts), len(asserts))
 		}
 	}
-	if len(idx.Entries) != len(cards) {
-		t.Errorf("index has %d entries, breakdown %d cards", len(idx.Entries), len(cards))
+	// The breakdown is the source of truth for the TASK-0001-0078 slice only:
+	// the index also registers the evals of the tasks added after it (plan v2
+	// TASK-0079-0097 and amendments A1-A3), which have no card here and are
+	// checked by evalregistration_test.go. That slice stays exactly the
+	// breakdown: no v1 entry without a card, no card without an entry.
+	v1 := 0
+	for _, e := range idx.Entries {
+		if e.Task > "TASK-0078" {
+			continue
+		}
+		v1++
+		if !inBreakdown[e.Path] {
+			t.Errorf("%s: %s entry has no breakdown card and is not a post-breakdown eval", e.Path, e.Task)
+		}
+	}
+	if v1 != len(cards) {
+		t.Errorf("index has %d TASK-0001-0078 entries, breakdown %d cards", v1, len(cards))
 	}
 	t.Logf("mismatches: %d", bad)
 }

@@ -692,6 +692,313 @@
       "asserts": "Every V and T item resolves to a fixture/evidence link or a reasoned re-deferral; a dangling item fails the check",
       "release": "R5",
       "status": "planned"
+    },
+    {
+      "task": "TASK-0079",
+      "path": "eval/model/glossary-map-coverage",
+      "runner": "go test ./internal/modelcheck -run TestContextCoverage",
+      "asserts": "Enumerates v1 CAP-0 to CAP-9 and asserts each maps to at least one context of the bounded-context map; fails with \"no GLOSSARY-MAP\" before any map content exists [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0080",
+      "path": "eval/model/glossary-completeness",
+      "runner": "go test ./internal/modelcheck -run TestGlossaryCompleteness",
+      "asserts": "Extracts the terms used in the v1 task cards and asserts each resolves to a per-context GLOSSARY.md entry, with the nine canonical terms of the glossary section defined verbatim and no implementation details; fails listing the undefined canonical terms [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0081",
+      "path": "eval/model/component-domain-scenarios",
+      "runner": "go test ./internal/component -run TestModelScenarios",
+      "asserts": "The Component Domain model record's six named edge-case scenarios each end in a stated model behaviour, and the Component Finding sketch compiles against the scenario fixtures written from them [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0082",
+      "path": "eval/model/application-domain-scenarios",
+      "runner": "go test ./internal/application -run TestModelScenarios",
+      "asserts": "The Application Domain model record states dedup as an aggregate operation across its six named scenarios; the dedup fixture fails first because two provenance entries collapse into two findings [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R2",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0083",
+      "path": "eval/model/exception-domain-scenarios",
+      "runner": "go test ./internal/exception -run TestModelScenarios",
+      "asserts": "The Exception aggregate lifecycle record covers grant, refuse, renew, expire, revoke and emergency across its six named scenarios, each naming the aggregate operation and the event emitted including ExceptionRefused; the budget-breach fixture fails against a sketch with no budget invariant [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R3",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0084",
+      "path": "eval/model/evidence-domain-state-machine",
+      "runner": "go test ./internal/evidence -run TestModelScenarios",
+      "asserts": "The Evidence model record separates stored, hashed, signed and verified as a state machine with no skip transition; the fixture asserts that \"parsed implies verified\" is unrepresentable, across the five named scenarios [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0085",
+      "path": "eval/model/policy-domain-outcomes",
+      "runner": "go test ./internal/gate -run TestModelScenarios",
+      "asserts": "The Policy model record for Policy Bundle and Evaluation makes the five outcomes exhaustive and no sixth or best-effort outcome representable; the outcome-exhaustiveness fixture fails first, across the five named scenarios [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0086",
+      "path": "eval/model/identity-domain-alias-collision",
+      "runner": "go test ./internal/identity -run TestModelScenarios",
+      "asserts": "The Identity model record covers canonical key forms, the alias-mapping law and the quarantine states across its five named scenarios; the alias-collision fixture fails first because the sketch mints two canonical keys for one entity [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0087",
+      "path": "eval/model/governance-readonly-projection",
+      "runner": "go test ./internal/controlplane -run TestProjectionReadOnly",
+      "asserts": "The write-attempt fixture fails a projection code path holding a write-capable handle, and the four named scenarios end in \"detected, reported, never repaired\" [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R3",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0088",
+      "path": "eval/model/acl-dependency-track-translation",
+      "runner": "go test ./internal/adapters/dtrack -run TestTranslationGoldens",
+      "asserts": "Golden translations from captured Dependency-Track payloads, a translation table for every consumed DT status and enum with \"quarantine, untranslatable\" as an outcome, and an import-boundary test proving the ACL is DT's only importer [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R1",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0089",
+      "path": "eval/model/acl-secobserve-translation",
+      "runner": "go test ./internal/adapters/secobserve -run TestTranslationGoldens",
+      "asserts": "Golden translations from captured SecObserve payloads with lifecycle states mapped to Disposition terms, and a suppression-leak fixture proving a native suppression cannot emerge from the ACL as an Exception [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R2",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0090",
+      "path": "eval/domain/exception-invariants",
+      "runner": "go test ./internal/exception -run TestInvariants",
+      "asserts": "Executable cases on the exception aggregate's public operations only: 4th Critical/KEV grant refused, 16th total grant refused, repo-wide Critical unconstructible, second renewal refused, expired exception evaluates as absent, emergency grant over 72h unconstructible, and emergency grant cannot clear a signing failure [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R3",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0091",
+      "path": "eval/domain/evidence-invariants",
+      "runner": "go test ./internal/evidence -run TestInvariants",
+      "asserts": "An unsigned-but-hashed object cannot reach verified; a signature over a non-canonical serialisation fails; receipt mutation invalidates content addressing; verification succeeds under a retired bundle for old evidence; a retention-shortened object cannot present as retained [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0092",
+      "path": "eval/domain/finding-disposition-invariants",
+      "runner": "go test ./internal/kernel -run TestFindingInvariants",
+      "asserts": "A re-delivered page changes nothing; a specificity-less VEX is refused with a named reason; a two-producer duplicate is one finding with two provenance entries; corroboration does not move priority; only a signed sole-writer disposition clears the hard floor, and a tool-native suppression must not [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R1",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0093",
+      "path": "eval/domain/identity-invariants",
+      "runner": "go test ./internal/identity -run TestInvariants",
+      "asserts": "One entity yields one canonical key across alias permutations; ambiguous identity lands in quarantine and consumers receive \"quarantined\"; alias remapping never rewrites history; the snapshot high-water mark never moves backwards, including a cold stateless-CI consumer [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0094",
+      "path": "eval/domain/policy-invariants",
+      "runner": "go test ./internal/gate -run TestInvariants",
+      "asserts": "Each of the five outcomes is reachable and no sixth is representable; missing, stale and unsigned required input each yield INDETERMINATE as three fixtures; a floor finding blocks despite ordering inputs; author and approver in the same recorded action is refused at publication while a later distinct approved action passes; a bundle over 180d blocks evaluation while verification under it succeeds [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0095",
+      "path": "eval/model/event-schema-coverage",
+      "runner": "go test ./internal/modelcheck -run TestEventSchemaCoverage",
+      "asserts": "Enumerates the domain-event catalogue and the TASK-0009 contract set and asserts a bijection, failing every catalogued event as unimplemented; an event whose name or fields use a non-glossary term fails [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R3",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0096",
+      "path": "eval/model/terminology-lint",
+      "runner": "go test ./internal/modelcheck -run TestTerminologyLint",
+      "asserts": "Violating and clean lint samples: a banned synonym for a canonical term in code identifiers, event names or contract schemas fails and the check names the term to use, the allowlist covers ACL packages only, and not configured reports SKIP rather than PASS [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0097",
+      "path": "eval/model/pillar-template-conformance",
+      "runner": "go test ./internal/modelcheck -run TestTemplateConformance",
+      "asserts": "Template-conformance fixtures (complete and pillar-missing briefs, reports and reviews): a brief without a spec excerpt and anchor, a report without the eval failing-run record and RED/GREEN evidence, or a review without separate spec and compliance verdicts is refused by the generator or the ledger completion helper [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0098",
+      "path": "eval/memory/asp-namespace-discipline",
+      "runner": "go test ./internal/memory -run TestNamespaceDiscipline",
+      "asserts": "A write addressed outside namespace asp against a stub store is refused before any network call, as a client error; status-check, call and verify sequencing holds for every operation",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0099",
+      "path": "eval/memory/receipt-pointer-not-content",
+      "runner": "go test ./internal/memory -run TestReceiptPointerNotContent",
+      "asserts": "A receipt containing any retrieved content bytes fails verification; the receipt records entry IDs and content hashes only, never a content dump",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0099",
+      "path": "eval/memory/neurostrata-unavailable-no-context-marker",
+      "runner": "go test ./internal/memory -run TestUnavailableNoContextMarker",
+      "asserts": "Store down at run start: the run completes, its receipt and output carry the NO-CONTEXT marker, and no silent empty pack is produced",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0100",
+      "path": "eval/memory/dedupe-before-inscribe",
+      "runner": "go test ./internal/memory -run TestDedupeBeforeInscribe",
+      "asserts": "Two close-outs for one run against a stub store yield exactly one current entry; an inscription attempted without a preceding search call is rejected by the client",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0101",
+      "path": "eval/memory/pending-inscription-retry",
+      "runner": "go test ./internal/memory -run TestPendingInscriptionRetry",
+      "asserts": "Store down at close and up before the next run: exactly one queued pending-inscription event and exactly one landed inscription with the receipt chain intact; the restart leg reconstructs the payload from the durable payload store and lands it byte-identical",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0102",
+      "path": "eval/memory/gate-independent-of-memory",
+      "runner": "go test ./internal/gate -run TestGateIndependentOfMemory",
+      "asserts": "The gate fixture suite produces byte-identical outcomes and receipts with the memory backend healthy, absent and killed mid-evaluation; a static check proves the gate package has no dependency path to the memory client",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0103",
+      "path": "eval/memory/manual-inscription-lane-checklist",
+      "runner": "go test ./internal/laneledger -run TestCompletionChecklist",
+      "asserts": "The lane-ledger completion helper refuses a line missing the inscription field; a line whose stated entry hash covers a field outside the closed list is refused; a build-lane close-out line presented before its inscription ID is backfilled cannot complete",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0104",
+      "path": "eval/memory/context-pack-bounds",
+      "runner": "go test ./internal/memory -run TestContextPackBounds",
+      "asserts": "An oversized stub corpus yields a bounded, truncation-marked pack; an unrecorded cross-domain read outside the run's subkey plus asp/governance is impossible in the harness",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0105",
+      "path": "eval/memory/memory-ledger-divergence-report",
+      "runner": "go test ./internal/memory -run TestDivergenceReport",
+      "asserts": "A runtime inscription pointing at a tampered receipt is flagged and the check leaves both stores byte-identical; the further legs cover a tampered lane pointer reported at lane strength, a pointer of the wrong kind, a provenance flip, a subject resolving in neither store, and missing, stale, unverifiable or incomplete lane divergence reports, each a finding with the affected branch marked unchecked",
+      "release": "R4",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0106",
+      "path": "eval/memory/neurostrata-artifact-pin",
+      "runner": "go run ./cmd/vendorpin verify -all",
+      "asserts": "A wrong or modified digest fails closed and nothing resolves \"latest\" at build or deploy time; the TASK-0007 apparatus records PROVENANCE.md, the digest manifest and deploy-time verification for the pinned artifact [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0107",
+      "path": "eval/memory/neurostrata-supervisor-boundary",
+      "runner": "go test ./internal/controlplane -run TestSupervisorBoundary",
+      "asserts": "The supervisor refuses a non-loopback bind and any foreign-namespace access; the daemon is launched and supervised as a secondary process with a restart policy and secondary status [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0108",
+      "path": "eval/memory/ledger-projection-replay",
+      "runner": "go test ./internal/controlplane -run TestProjectionReplay",
+      "asserts": "A rebuild of the task graph and memory graph from ledger events equals the live view, and the write-attempt fixture fails [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0109",
+      "path": "eval/memory/ast-ingest-zone-isolation",
+      "runner": "cargo test -p asp-worker ast_ingest_isolation",
+      "asserts": "Hostile-repository AST ingest inside a Zone 2 worker cannot reach keys and no hook or plugin file is written [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0110",
+      "path": "eval/memory/build-lane-store-isolation",
+      "runner": "go test ./internal/memory -run TestBuildLaneStoreIsolation",
+      "asserts": "The build-lane instance cannot read or write the runtime asp store, runs under namespace asp-build with installers and hooks disabled, and writes no file outside its isolated home [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0111",
+      "path": "eval/memory/licence-scan-reproducible",
+      "runner": "scripts/eval/neurostrata_licence_scan.sh",
+      "asserts": "The licence scan of the pinned artifact and its transitive dependencies is reproducible against the pinned digest, and must pass before the first runtime deployment [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "planned"
+    },
+    {
+      "task": "TASK-0112",
+      "path": "eval/skills/skillindex-verify",
+      "runner": "go test ./internal/skillindex -run 'TestVerifyFailures|TestVerifyFlags'",
+      "asserts": "verify fails on hash drift, a missing manifest entry, a withheld (W) skill present, an over-budget index or master, a copyleft licence and a non-markdown file, with deterministic sorted output [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "passing",
+      "files": [
+        "internal/skillindex/skillindex_test.go",
+        "internal/skillindex/review1_test.go"
+      ]
+    },
+    {
+      "task": "TASK-0113",
+      "path": "eval/skills/vendor-rebuild-deterministic",
+      "runner": "go test ./internal/skillindex -run 'TestBuildDeterministic|TestVerifyClean'",
+      "asserts": "A rebuild from the same pinned source is byte-identical into the same output directory and into a different one, and verify passes on a clean tree with the source checkout deleted (offline) [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "passing",
+      "files": [
+        "internal/skillindex/skillindex_test.go"
+      ]
+    },
+    {
+      "task": "TASK-0114",
+      "path": "eval/skills/master-skill-budget",
+      "runner": "go test ./internal/skillindex -run 'TestVerifyFailures|TestVerifyMasterHardening'",
+      "asserts": "An index over budget, a master over 500 lines or over its token bound, a missing or wrong frontmatter name or description, and a master that does not name the owner_gated skills all fail verify; the routing review of the row is a review step, not part of this eval [eval ID derived: docs/sdd/eval-registration.tsv]",
+      "release": "R0",
+      "status": "passing",
+      "files": [
+        "internal/skillindex/skillindex_test.go",
+        "internal/skillindex/review1_test.go"
+      ]
     }
   ]
 }
