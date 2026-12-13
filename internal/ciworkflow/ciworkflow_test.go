@@ -494,6 +494,15 @@ func TestRealWorkflowShape(t *testing.T) {
 	}
 }
 
+// The boot gate must run in CI over the real required files (T10). The GREEN
+// commit wires it and moves the detail into checkWorkflow (mustContain and
+// expectedBootFiles), where mutants cover each required spec.
+func TestBootGateIsWired(t *testing.T) {
+	if wf := realWorkflow(t); !strings.Contains(wf, "scripts/ci/bootgate.sh boot") {
+		t.Fatalf("ci.yml does not run 'bootgate boot' over required files")
+	}
+}
+
 func mutator(t *testing.T) func(old, new string) func(string) string {
 	return func(old, new string) func(string) string {
 		return func(s string) string {
