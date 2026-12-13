@@ -58,8 +58,8 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 | `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
 | `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
-| `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one hash per runner; never run on GitHub |
-| `cross-runner-compare` | compares the per-runner kernel hashes | fails below two hashes, on an empty one, or on any difference; never run on GitHub |
+| `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one record per runner (`runner`, `commit`, `target`, `sha256`), written only after the two local builds agree; never run on GitHub |
+| `cross-runner-compare` | compares the per-runner kernel records | requires exactly one `ubuntu-latest` and one `macos-latest` record, all at the expected commit (`GITHUB_SHA`) and `linux/amd64` target, with equal hashes; a duplicate or missing runner, wrong commit/target, different hash, or empty/malformed record fails; never run on GitHub |
 
 ## Known limits
 
