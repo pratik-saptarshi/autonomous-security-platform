@@ -605,6 +605,7 @@ func TestCrossRunnerMatrixIsWired(t *testing.T) {
 	for _, want := range []string{
 		"os: [ubuntu-latest, macos-latest]",
 		"runs-on: ${{ matrix.os }}",
+		"RUNNER_LABEL: ${{ matrix.os }}",
 		"scripts/eval/reproducible_build.sh build",
 		"scripts/eval/reproducible_build.sh compare",
 	} {
