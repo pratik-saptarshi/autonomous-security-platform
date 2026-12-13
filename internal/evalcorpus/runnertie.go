@@ -11,7 +11,8 @@ package evalcorpus
 // real top-level Test function in the named package's _test.go files.
 //
 // It is a static check, not a proof of execution: it never runs the eval or the
-// test, so it cannot show that the test passes. Fail closed: an unreadable
+// test, so it cannot show that the test passes, or that a TestMain or t.Skip
+// does not stop it from running. Fail closed: an unreadable
 // input, an empty command set, an unsupported go test flag, an unrecognised
 // runner form, a pattern that matches nothing, or a test file whose build
 // constraints may exclude it from CI's build is a problem, never a pass.
@@ -443,7 +444,9 @@ func topLevelTests(dir string) (names, constrained []string, err error) {
 	fset := token.NewFileSet()
 	for _, ent := range entries {
 		name := ent.Name()
-		if !strings.HasSuffix(name, "_test.go") {
+		// go test ignores files whose names start with '_' or '.', so their
+		// tests never run and must not count.
+		if !strings.HasSuffix(name, "_test.go") || name[0] == '_' || name[0] == '.' {
 			continue
 		}
 		info, err := ent.Info()
