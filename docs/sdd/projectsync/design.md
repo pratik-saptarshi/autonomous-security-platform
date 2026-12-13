@@ -18,15 +18,19 @@ repository (P1). The tool is build-lane tooling: it is not gate evidence, and no
 Ruling R1: no PLAN or EVAL item is ever created or updated. The only create is a TASK item that
 the repository plans define (a ledger row or a `docs/sdd/TASK-*` directory) and the board lacks.
 `Apply` enforces this itself: a create whose ID is not a `TASK-####` is refused before any
-mutation is sent, whatever the plan says.
+mutation is sent, whatever the plan says, and so are two creates for the same ID.
+A missing TASK that the repository gives no title (its brief has no card line, or there is no
+brief) is not created and does not stop the plan: it is listed as
+`UNTITLED TASK-0112: missing on the board, not created`, everything else is still planned, and
+it counts as drift, so `verify` exits 1 while it exists. `apply` repeats the line in its report.
+No title is ever invented.
 Ruling R2: the ledger's status vocabulary is closed. `Status` is `Done` only for `complete`, and
 `Todo` only for an explicit not-started word (`open`, `todo`, `not started`, case-insensitive).
 Every other cell — `in progress`, `blocked`, `fix round 1`, an empty cell — states no status at
 all, so the item carries no `Status` and the live value is left alone, never downgraded. A task
 with no ledger row is treated the same way. A `Done -> Todo` change is only planned from an
 explicit open row and is printed as `DOWNGRADE`, distinctly from `UPDATE`. A live value outside
-the tool's vocabulary (for example a human's `In progress`) is never overwritten. A task that
-must be created but has no title in its brief is refused rather than invented.
+the tool's vocabulary (for example a human's `In progress`) is never overwritten.
 
 ## Identity, and what counts as an item
 
@@ -68,7 +72,9 @@ Non-zero exit on: a malformed or unreadable source file, an unrecognised status 
 duplicate task row or eval entry, a missing project or field, an unknown single-select option, a
 GraphQL error, an HTTP error, malformed JSON, a null node, a partial page (`hasNextPage` without a
 usable `endCursor`, or an empty page that claims more), truncated `fieldValues`, a near-miss
-title, the call ceiling, or a missing token. Exit codes: 0 ok, 1 failure or drift, 2 usage.
+title, the call ceiling, or a missing token. An untitled task missing on the board is not a
+failure: it is reported and verify treats it as drift. Exit codes: 0 ok, 1 failure or drift,
+2 usage.
 
 ## Bounded calls, token, endpoint, export
 
@@ -82,10 +88,12 @@ title, the call ceiling, or a missing token. Exit codes: 0 ok, 1 failure or drif
   plain HTTP is accepted only for a loopback test server, because the token travels in the
   Authorization header.
 - `apply` prints the plan first, then applies only with `-apply` (default dry run). The apply
-  report lists every applied change (kind, ID, field, old and new value; never an item body) and
-  names any item that was created without all its fields set. A failure mid-apply stops;
-  already-applied changes stay applied and are in that report. Re-running is safe by identity:
-  an item the earlier run created is now live, so the next plan does not create it again.
+  report lists every applied change (kind, ID, field, old and new value; never an item body),
+  names any item that was created without all its fields set (`INCOMPLETE`), names any create
+  that failed (`NOT CREATED`, so an earlier, fully created item is never blamed for it), and
+  repeats the `UNTITLED` lines. A failure mid-apply stops; already-applied changes stay applied
+  and are in that report. Re-running is safe by identity: an item the earlier run created is now
+  live, so the next plan does not create it again.
 - `-out` belongs to `export`; `plan`, `diff`, `verify` and `apply` reject it (exit 2).
 - `export` is offline and writes `plan.json` only outside the repository, directory 0700, file
   0600 (atomic write, no symlinks).

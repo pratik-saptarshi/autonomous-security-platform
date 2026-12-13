@@ -137,7 +137,7 @@ follows.
 | Finding | Disposition |
 |---|---|
 | 1 status vocabulary | Fixed: `ParseLedger` returns a Status per task instead of a bool. `complete` -> Done; `open`, `todo`, `not started` (case-insensitive, bold markers ignored) -> Todo; every other cell, including `in progress`, `blocked`, `fix round 1` and an empty cell, maps to "" so the item carries no Status and the live field is untouched. `TestLedgerStatusVocabulary` pins all eleven words end to end; the fixture's open row is now an explicit `open`. The real `docs/sdd/progress.md` was re-checked: its six rows all say `complete` (Done) and the three directory-only tasks carry no Status. design.md updated. |
-| 2 apply reporting | Fixed: `Apply` returns an `ApplyResult` (mutation count, each applied change as kind/ID/field/old/new, and the created IDs left incomplete); `FormatApplyResult` prints it on success and on a partial stop, and the CLI prints it in both cases. No item body is ever printed. Tests: the exact per-change list, a mid-apply failure that names the half-set create, and a re-run whose plan no longer creates the item. |
+| 2 apply reporting | Fixed: `Apply` returns an `ApplyResult` (mutation count, each applied change as kind/ID/field/old/new, and the created IDs left incomplete); `FormatApplyResult` prints it on success and on a partial stop, and the CLI prints it in both cases. No item body is ever printed. Tests: the exact per-change list, a mid-apply failure that names the half-set create, and a re-run that applies against the fake server, rebuilds the view from what the server received, and plans nothing to create. |
 | 3 non-TASK create | Fixed: `Apply` refuses a create whose ID is not `TASK-####` before the first mutation, whatever the plan says; `TestApplyRefusesNonTaskCreate` checks an EVAL, a SUB and a PLAN create and that the server saw no request. |
 | 4 https | Fixed: the scheme is checked explicitly for every non-loopback host (`!isLoopback && scheme != https` -> refuse); earlier this was "refuse http", which let any other scheme through the first check's allowlist only by accident. `TestClientRequiresHTTPSForNonLoopback` pins both directions. |
 | 5 `-out` | Fixed: `-out` is accepted only by `export`; `plan`, `diff`, `verify` and `apply` exit 2 before any read or call. |
@@ -153,9 +153,40 @@ blocks the whole plan.
 Not verified in this round: the apply report against a real board (the fake
 server only), and the exact live `Status` option names of Project #6.
 
+## Fix round 3
+
+RED first: commit `9f5658d` changes/adds tests only. Against the round-2 code,
+`TestMakePlanReportsUntitledTaskAndKeepsPlanning`, `TestRunVerifyFailsOnUntitledTask`,
+`TestRunApplyRepeatsUntitledLine`, `TestApplyReportsFailedCreate` and
+`TestApplyRefusesDuplicateCreates` failed for the stated reasons (a plan that
+aborts on an untitled task, no UNTITLED line, no NOT CREATED line, no
+duplicate-create refusal). `TestApplyRerunDoesNotRecreate` was rewritten to call
+`Apply` for real; it passes against the round-2 code because the behaviour it
+pins (a re-run creates nothing) already held once the test was not vacuous.
+GREEN follows in `a4d69ff`.
+
+| Finding | Disposition |
+|---|---|
+| 1 untitled task aborts a live run | Fixed: a TASK missing on the board with no repository title is no longer an error. `MakePlan` appends it to `SyncPlan.Untitled`, creates nothing for it, and keeps planning every other item. `FormatPlan` prints `UNTITLED TASK-0112: missing on the board, not created` (and the count line carries the number), and `Drift()` counts it, so `verify` still exits 1 while one exists. `apply -apply` applies the other changes and repeats the line in its report (`ApplyResult.Untitled`). No title is ever invented. TASK-0112, TASK-0113 and TASK-0114 all have no brief card line (0112's brief has no `TASK-0112 <title>` line; 0113 and 0114 have no brief at all), so all three are reported the same way; the test covers two of them plus a titled one. |
+| 2 failed create never named | Fixed: a create that fails (GraphQL error, or no item id returned) is recorded in `ApplyResult.NotCreated` and printed as `NOT CREATED <ID>`; `Incomplete` stays reserved for an item that exists with fields missing, so an earlier, fully created item is no longer marked INCOMPLETE. `TestApplyReportsFailedCreate`: TASK-0003 is created and reported CREATED, TASK-0004's create fails and is named NOT CREATED, and TASK-0003 is not marked incomplete. |
+| 3 re-run test never called Apply | Fixed: `TestApplyRerunDoesNotRecreate` now calls `Apply`, then rebuilds the view from the fake server's received requests (each added draft issue titled as sent, each field value mapped back from field/option IDs), asserts the rebuilt item is `ID — title` with Status=Todo and Release=R0, and plans again: no create. |
+| 4 duplicate creates | Fixed: `Apply` refuses a plan with two creates for the same ID before the first mutation; `TestApplyRefusesDuplicateCreates` checks the refusal, zero mutations, and that the server saw no request. |
+
+Not verified in this round: the untitled reporting against the real board and the
+real repository (the CLI tests use a temporary fixture tree and the fake server),
+and the NOT CREATED line against a live GraphQL failure.
+
 ## Commits
 
 - `f474c4c` test(projectsync): RED for the repository-to-Project projection tool (T11)
 - `e8235b1` feat(projectsync): implement the one-way repository-to-Project projection (T11)
 - `2cf024a` docs(projectsync): record the RED/GREEN evidence and the test edits made during GREEN (T11)
 - `218cb50` test(projectsync): RED for round-1 review findings (owner union, plan-ID identity, rulings R1/R2, call budget)
+- `8b783a7` test(projectsync): RED for round-2 review findings (status vocabulary, apply report, create guard, https, -out)
+- `bff7b3c` fix(projectsync): address round-2 review findings
+- `9f5658d` test(projectsync): RED for round-3 review findings (untitled tasks, failed-create report, rerun proof, duplicate creates)
+- `a4d69ff` fix(projectsync): address round-3 review findings
+
+The round-1 and round-2 GREEN commits are `9d9cd99` and `bff7b3c`; earlier
+SHAs in this file were cited from the branch as it stood then and are kept as
+written. The round-3 SHAs are the ones on this branch now.
