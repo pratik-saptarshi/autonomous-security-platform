@@ -14,7 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
+
+// ghTimeout bounds the `gh auth token` fallback: a hung gh must not hang the run.
+const ghTimeout = 30 * time.Second
 
 const usage = `usage:
   projectsync plan   [-root DIR] [-json]                         offline: print the projection
@@ -35,7 +39,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return RunWith(context.Background(), args, stdout, stderr, Deps{
 		Getenv: os.Getenv,
 		GH:     ghAuthToken,
-		HTTP:   http.DefaultClient,
+		HTTP:   &http.Client{Timeout: defaultHTTPTimeout},
 	})
 }
 
@@ -172,8 +176,10 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, d Dep
 	}
 }
 
-// ghAuthToken runs `gh auth token`.
+// ghAuthToken runs `gh auth token`, bounded by ghTimeout.
 func ghAuthToken(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
+	defer cancel()
 	out, err := exec.CommandContext(ctx, "gh", "auth", "token").Output()
 	if err != nil {
 		var ee *exec.ExitError

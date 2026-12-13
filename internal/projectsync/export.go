@@ -59,6 +59,13 @@ func Export(root, out string) error {
 	if real == realRoot || strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
 		return fmt.Errorf("output %q is inside the repository %q; export writes outside it", out, absRoot)
 	}
+	// Refuse a symlinked output before creating or chmodding anything: with a
+	// symlink the later checks would already have acted on its target.
+	if fi, err := os.Lstat(out); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("output %q: is a symlink", out)
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 
 	p, err := LoadProjection(root)
 	if err != nil {

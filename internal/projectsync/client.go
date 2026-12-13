@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 )
 
 // DefaultMaxCalls is the per-run GraphQL call ceiling.
@@ -27,6 +29,9 @@ const DefaultEndpoint = "https://api.github.com/graphql"
 const (
 	maxReplyBytes = 32 << 20
 	pageSize      = 50
+	// defaultHTTPTimeout bounds one GraphQL request; a hung endpoint must not
+	// hang the run.
+	defaultHTTPTimeout = 30 * time.Second
 )
 
 // ClientOptions configure the GraphQL client.
@@ -46,11 +51,25 @@ type Client struct {
 	calls    int
 }
 
+// isLoopback reports whether host names this machine.
+func isLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // NewClient validates its options and returns a client with no calls spent.
 func NewClient(o ClientOptions) (*Client, error) {
 	u, err := url.Parse(o.Endpoint)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("invalid GraphQL endpoint %q", o.Endpoint)
+	}
+	// The token travels in the Authorization header: plain HTTP is only
+	// acceptable to a loopback test server, never to a remote host.
+	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
+		return nil, fmt.Errorf("refusing plain HTTP to non-loopback host %q (the token would travel in clear text)", u.Host)
 	}
 	if strings.TrimSpace(o.Token) == "" {
 		return nil, errors.New("empty token")
@@ -60,13 +79,16 @@ func NewClient(o ClientOptions) (*Client, error) {
 	}
 	h := o.HTTP
 	if h == nil {
-		h = http.DefaultClient
+		h = &http.Client{Timeout: defaultHTTPTimeout}
 	}
 	return &Client{endpoint: o.Endpoint, token: o.Token, max: o.MaxCalls, http: h}, nil
 }
 
 // Calls reports how many requests were sent.
 func (c *Client) Calls() int { return c.calls }
+
+// Remaining reports how many requests are left under the run's ceiling.
+func (c *Client) Remaining() int { return c.max - c.calls }
 
 // scrub removes the token from text.
 func (c *Client) scrub(s string) string {
@@ -194,22 +216,17 @@ type projectNode struct {
 	} `json:"fields"`
 }
 
+// projectQuery asks through repositoryOwner: the board may belong to a user or
+// to an organization, and ProjectV2Owner is the interface both implement.
 const projectQuery = `query($owner: String!, $number: Int!, $after: String) {
-  organization(login: $owner) {
-    projectV2(number: $number) {
-      id title
-      fields(first: 50, after: $after) {
-        pageInfo { hasNextPage endCursor }
-        nodes { __typename ... on ProjectV2SingleSelectField { id name options { id name } } }
-      }
-    }
-  }
-  user(login: $owner) {
-    projectV2(number: $number) {
-      id title
-      fields(first: 50, after: $after) {
-        pageInfo { hasNextPage endCursor }
-        nodes { __typename ... on ProjectV2SingleSelectField { id name options { id name } } }
+  repositoryOwner(login: $owner) {
+    ... on ProjectV2Owner {
+      projectV2(number: $number) {
+        id title
+        fields(first: 50, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes { __typename ... on ProjectV2SingleSelectField { id name options { id name } } }
+        }
       }
     }
   }
@@ -225,33 +242,17 @@ func (c *Client) FetchProject(ctx context.Context, owner string, number int) (*P
 	var after any
 	for {
 		var data struct {
-			Organization *struct {
+			RepositoryOwner *struct {
 				Project *projectNode `json:"projectV2"`
-			} `json:"organization"`
-			User *struct {
-				Project *projectNode `json:"projectV2"`
-			} `json:"user"`
+			} `json:"repositoryOwner"`
 		}
 		if err := c.Do(ctx, projectQuery, map[string]any{"owner": owner, "number": number, "after": after}, &data); err != nil {
 			return nil, err
 		}
-		var orgP, userP *projectNode
-		if data.Organization != nil {
-			orgP = data.Organization.Project
-		}
-		if data.User != nil {
-			userP = data.User.Project
-		}
-		switch {
-		case orgP != nil && userP != nil:
-			return nil, fmt.Errorf("ambiguous owner %q: both an organization and a user project %d were returned", owner, number)
-		case orgP == nil && userP == nil:
+		if data.RepositoryOwner == nil || data.RepositoryOwner.Project == nil {
 			return nil, fmt.Errorf("project %d not found for owner %q", number, owner)
 		}
-		proj := orgP
-		if proj == nil {
-			proj = userP
-		}
+		proj := data.RepositoryOwner.Project
 		if proj.ID == "" {
 			return nil, errors.New("project node has no id")
 		}
@@ -313,6 +314,9 @@ type rawItem struct {
 		Title    string `json:"title"`
 	} `json:"content"`
 	FieldValues struct {
+		PageInfo struct {
+			HasNextPage bool `json:"hasNextPage"`
+		} `json:"pageInfo"`
 		Nodes []itemFieldValue `json:"nodes"`
 	} `json:"fieldValues"`
 }
@@ -325,7 +329,7 @@ const itemsQuery = `query($project: ID!, $after: String) {
         nodes {
           id
           content { __typename ... on DraftIssue { title } ... on Issue { title } ... on PullRequest { title } }
-          fieldValues(first: 50) { nodes { __typename ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } }
+          fieldValues(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } }
         }
       }
     }
@@ -358,6 +362,9 @@ func (c *Client) FetchItems(ctx context.Context, v *ProjectView) error {
 		for _, it := range data.Node.Items.Nodes {
 			if it.ID == "" || it.Content == nil || it.Content.Title == "" {
 				return fmt.Errorf("unknown item: a node with no id, content or title (%+v)", it.ID)
+			}
+			if it.FieldValues.PageInfo.HasNextPage {
+				return fmt.Errorf("item %q: field values were truncated (more than one page); refusing to plan on partial data", it.Content.Title)
 			}
 			n := Node{ID: it.ID, Title: it.Content.Title, Values: map[string]string{}}
 			for _, fv := range it.FieldValues.Nodes {

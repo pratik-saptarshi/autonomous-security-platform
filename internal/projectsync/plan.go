@@ -1,16 +1,52 @@
 package projectsync
 
 // The comparison between the repository projection (desired) and the live board
-// (actual). Items are identified by exact title only. Anything ambiguous or
-// unknown fails the whole plan; foreign items are reported and never changed;
-// a live value outside the tool's own vocabulary is never overwritten.
+// (actual). A live item's identity is the leading plan ID of its title
+// ("TASK-0001" or "TASK-0001 — text"), never the whole title: titles are the
+// tracker's text and are never changed. Anything ambiguous, unknown or
+// near-missed fails the whole plan; foreign and unmanaged items are reported
+// and never changed; a live value outside the tool's own vocabulary is never
+// overwritten.
 
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+// planIDRe matches a leading plan ID: a kind and at least one dash segment
+// (TASK-0001, SUB-0001.1, FN-0.1.1, FEAT-0.1, CAP-0, ...).
+var planIDRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+(?:\.[0-9]+)*)+`)
+
+// dashTitle is the separator between an ID and its title on the board.
+const dashTitle = " \u2014 "
+
+// planID returns the leading plan ID of a title, if the title is exactly the ID
+// or the ID followed by " — ". A bracketed title ("[P1] ...") is never an ID.
+func planID(title string) (string, bool) {
+	if strings.HasPrefix(title, "[") {
+		return "", false
+	}
+	id := planIDRe.FindString(title)
+	if id == "" {
+		return "", false
+	}
+	rest := title[len(id):]
+	if rest != "" && !strings.HasPrefix(rest, dashTitle) {
+		return "", false
+	}
+	return id, true
+}
+
+// idKind is the kind prefix of a plan ID ("TASK", "SUB", "FN", ...).
+func idKind(id string) string {
+	if i := strings.IndexByte(id, '-'); i > 0 {
+		return id[:i]
+	}
+	return id
+}
 
 // Creates, Updates and Drift are views over a SyncPlan.
 func (p *SyncPlan) Creates() []Change {
@@ -80,6 +116,7 @@ func MakePlan(p Projection, v *ProjectView) (*SyncPlan, error) {
 		return nil
 	}
 	byTitle := map[string]Node{}
+	byID := map[string]Node{}
 	for _, it := range v.Items {
 		if it.ID == "" || it.Title == "" {
 			return nil, fmt.Errorf("unknown item: a live node has no id or title (%+v)", it)
@@ -88,16 +125,58 @@ func MakePlan(p Projection, v *ProjectView) (*SyncPlan, error) {
 			return nil, fmt.Errorf("duplicate live item title %q (ambiguous identity)", it.Title)
 		}
 		byTitle[it.Title] = it
+		if id, ok := planID(it.Title); ok {
+			if other, dup := byID[id]; dup {
+				return nil, fmt.Errorf("duplicate live item identity %q: %q and %q", id, other.Title, it.Title)
+			}
+			byID[id] = it
+		}
 	}
-	planned := map[string]bool{}
+
+	// Collect the projected identities first: a live title that starts with one
+	// of them but is not exactly it ("TASK-0001: text", "TASK-0001x") is a
+	// near-miss. Creating the planned item anyway would duplicate it.
+	seenProjected := map[string]bool{}
+	taskIDs := map[string]bool{}
+	var order []Item
 	for _, it := range p.Items {
 		if it.Title == "" {
 			return nil, errors.New("the projection holds an item with an empty title")
 		}
-		if planned[it.Title] {
+		if seenProjected[it.Title] {
 			return nil, fmt.Errorf("duplicate projected title %q", it.Title)
 		}
-		planned[it.Title] = true
+		seenProjected[it.Title] = true
+		if it.Kind == KindTask {
+			taskIDs[it.Title] = true
+		}
+		order = append(order, it)
+	}
+	var nearMiss []string
+	for _, it := range v.Items {
+		for id := range taskIDs {
+			if !strings.HasPrefix(it.Title, id) || it.Title == id {
+				continue
+			}
+			if !strings.HasPrefix(it.Title[len(id):], dashTitle) {
+				nearMiss = append(nearMiss, fmt.Sprintf("%q is not %q", it.Title, id))
+			}
+		}
+	}
+	if len(nearMiss) > 0 {
+		sort.Strings(nearMiss)
+		return nil, fmt.Errorf("near-miss title(s), refusing to create duplicates: %s", strings.Join(nearMiss, "; "))
+	}
+
+	matched := map[string]bool{}
+	exactUnmanaged := map[string]bool{}
+	for _, it := range order {
+		if it.Kind != KindTask {
+			// R1: PLAN and EVAL items are never created or updated. A live one
+			// with the projected title is reported as unmanaged.
+			exactUnmanaged[it.Title] = true
+			continue
+		}
 		var fieldNames []string
 		for f := range it.Fields {
 			fieldNames = append(fieldNames, f)
@@ -111,28 +190,34 @@ func MakePlan(p Projection, v *ProjectView) (*SyncPlan, error) {
 				return nil, err
 			}
 		}
-		live, exists := byTitle[it.Title]
+		live, exists := byID[it.Title]
 		if !exists {
-			sp.Changes = append(sp.Changes, Change{Kind: ChangeCreate, Title: it.Title, Fields: it.Fields})
+			if it.CreateTitle == "" {
+				return nil, fmt.Errorf("cannot create %s: the repository plans define no title for it", it.Title)
+			}
+			sp.Changes = append(sp.Changes, Change{Kind: ChangeCreate, ID: it.Title, Title: it.CreateTitle, Fields: it.Fields})
 			continue
 		}
+		matched[live.ID] = true
 		for _, f := range fieldNames {
 			want := it.Fields[f]
 			from, has := live.Values[f]
 			if has && from != "" && !writable(f, from) {
 				// A human-set value (for example "In progress") is left alone.
-				sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, Title: it.Title, Field: f, From: from, To: from, ItemID: live.ID})
+				sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, ID: it.Title, Title: it.Title, Field: f, From: from, To: from, ItemID: live.ID})
 				continue
 			}
 			switch {
 			case !has || from == "":
-				sp.Changes = append(sp.Changes, Change{Kind: ChangeUpdate, Title: it.Title, Field: f, From: from, To: want, ItemID: live.ID})
+				sp.Changes = append(sp.Changes, Change{Kind: ChangeUpdate, ID: it.Title, Title: it.Title, Field: f, From: from, To: want, ItemID: live.ID})
 			case from == want:
-				sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, Title: it.Title, Field: f, From: from, To: want, ItemID: live.ID})
+				sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, ID: it.Title, Title: it.Title, Field: f, From: from, To: want, ItemID: live.ID})
 			default:
-				sp.Changes = append(sp.Changes, Change{Kind: ChangeUpdate, Title: it.Title, Field: f, From: from, To: want, ItemID: live.ID})
+				sp.Changes = append(sp.Changes, Change{Kind: ChangeUpdate, ID: it.Title, Title: it.Title, Field: f, From: from, To: want, ItemID: live.ID,
+					Downgrade: from == StatusDone && want == StatusTodo})
 			}
-		} // A field the live item carries but the projection does not manage is
+		}
+		// A field the live item carries but the projection does not manage is
 		// reported as unchanged, never cleared.
 		var extra []string
 		for f := range live.Values {
@@ -142,22 +227,33 @@ func MakePlan(p Projection, v *ProjectView) (*SyncPlan, error) {
 		}
 		sort.Strings(extra)
 		for _, f := range extra {
-			sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, Title: it.Title, Field: f, From: live.Values[f], To: live.Values[f], ItemID: live.ID})
+			sp.Changes = append(sp.Changes, Change{Kind: ChangeUnchanged, ID: it.Title, Title: it.Title, Field: f, From: live.Values[f], To: live.Values[f], ItemID: live.ID})
 		}
 	}
-	var foreign []string
-	for title := range byTitle {
-		if !planned[title] {
-			foreign = append(foreign, title)
+	for _, it := range v.Items {
+		if matched[it.ID] {
+			continue
 		}
+		if exactUnmanaged[it.Title] {
+			sp.Unmanaged = append(sp.Unmanaged, it.Title)
+			continue
+		}
+		if id, ok := planID(it.Title); ok && idKind(id) != "TASK" {
+			// SUB/FN/FEAT/US/CAP/GATE/ABUSE items: the identity is ours, but
+			// the repository states no status for them (R2), so they are left
+			// exactly as they are.
+			sp.Unmanaged = append(sp.Unmanaged, it.Title)
+			continue
+		}
+		sp.Foreign = append(sp.Foreign, it.Title)
 	}
-	sort.Strings(foreign)
-	sp.Foreign = foreign
+	sort.Strings(sp.Foreign)
+	sort.Strings(sp.Unmanaged)
 	return sp, nil
 }
 
-// FormatPlan renders the plan: creates, updates, unchanged entries, foreign
-// items and a count line.
+// FormatPlan renders the plan: creates, updates (downgrades distinctly),
+// unchanged entries, foreign and unmanaged items, and a count line.
 func FormatPlan(sp *SyncPlan) string {
 	var b strings.Builder
 	for _, c := range sp.Changes {
@@ -181,7 +277,11 @@ func FormatPlan(sp *SyncPlan) string {
 			}
 			b.WriteString("\n")
 		case ChangeUpdate:
-			fmt.Fprintf(&b, "UPDATE    %s %s: %q -> %q\n", c.Title, c.Field, c.From, c.To)
+			if c.Downgrade {
+				fmt.Fprintf(&b, "DOWNGRADE %s %s: %q -> %q (the repository states it is open)\n", c.Title, c.Field, c.From, c.To)
+			} else {
+				fmt.Fprintf(&b, "UPDATE    %s %s: %q -> %q\n", c.Title, c.Field, c.From, c.To)
+			}
 		case ChangeUnchanged:
 			fmt.Fprintf(&b, "UNCHANGED %s %s: %q\n", c.Title, c.Field, c.From)
 		}
@@ -189,6 +289,10 @@ func FormatPlan(sp *SyncPlan) string {
 	for _, f := range sp.Foreign {
 		fmt.Fprintf(&b, "FOREIGN   %s (not owned by this tool; left untouched)\n", f)
 	}
-	fmt.Fprintf(&b, "%d to create, %d to update, %d foreign item(s) untouched\n", len(sp.Creates()), len(sp.Updates()), len(sp.Foreign))
+	for _, f := range sp.Unmanaged {
+		fmt.Fprintf(&b, "UNMANAGED %s (owned identity, never written by this tool)\n", f)
+	}
+	fmt.Fprintf(&b, "%d to create, %d to update, %d foreign item(s) untouched, %d unmanaged item(s)\n",
+		len(sp.Creates()), len(sp.Updates()), len(sp.Foreign), len(sp.Unmanaged))
 	return b.String()
 }

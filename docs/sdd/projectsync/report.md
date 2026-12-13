@@ -20,7 +20,7 @@ the final signatures and returned "not implemented" (CLI: exit 99).
 
 Command: `go test -count=1 ./internal/projectsync`
 
-Result: `FAIL ... 0.299s`, 44 of 49 top-level tests failed on assertions
+Result: `FAIL ... 0.427s`, 44 of 50 top-level tests failed on assertions
 (`not implemented`, `exit = 99, want 2/1`, `error = not implemented, want it to
 mention ...`), not on compile errors or panics. The independent failure reasons
 the reviewer should check are in the task brief; each maps to at least one
@@ -31,12 +31,14 @@ n/a, the plan-doc allowlist is by exact name pattern; path traversal -> symlink
 tests; verify depending on network -> every board test uses a fake `httptest`
 server and the offline tests need no token).
 
-Five tests passed against the stub by coincidence: all are negative-only cases
+Six tests passed against the stub by coincidence: all are negative-only cases
 that expect a refusal the stub happens to give for the wrong reason
 (`TestApplyMutationSetIsClosed`, `TestClientRejectsBadOptions`,
 `TestExportRefusesInsideRepository`, `TestExportRefusesSymlinkedTarget`,
-`TestResolveTokenFailsClosed` + `TestResolveTokenErrorNeverEchoesToken`).
-Each was re-verified against the real implementation.
+`TestResolveTokenFailsClosed`, `TestResolveTokenErrorNeverEchoesToken`).
+The count was re-measured from the RED commit (`git archive 07089db` into a
+scratch directory, `go test -v`): 50 top-level tests, 44 FAIL, 6 PASS. Each was
+re-verified against the real implementation.
 
 ## GREEN (commit 83bc576)
 
@@ -95,7 +97,36 @@ The RED commit's tests were not all literally correct. In the GREEN commit:
 - The residual risk that a foreign item titled exactly like a planned item would
   receive field updates is documented in the design, not eliminated.
 
+## Fix round 1
+
+RED first: commit `218cb50` changes/adds tests only and fails to build against
+the round-0 API (`CreateTitle`, `Unmanaged`, `Change.ID`, `Change.Downgrade`,
+`Remaining`). GREEN follows.
+
+| Finding | Disposition |
+|---|---|
+| C1 user-owned board | Fixed: the query reads `repositoryOwner(login:) { ... on ProjectV2Owner { projectV2 } }`; tests cover a user-shaped and an organization-shaped reply and assert the owner variable. |
+| C2 title identity | Fixed: identity is the leading plan ID followed by `" — "` or the end; `[` titles are foreign; duplicate leading IDs fail; titles are never written. |
+| R1 no PLAN/EVAL writes | Fixed: the projection still validates plans and evals, but the plan never creates or updates them; a live match is reported `UNMANAGED`. |
+| R2 no downgrade on silence | Fixed: a task with no ledger row carries no `Status`, so the live value is untouched; an explicit open row yields a marked `DOWNGRADE` line. |
+| I1 call budget | Fixed: `Apply` computes the mutations it needs and refuses before the first mutation; a test asserts zero mutations were sent. |
+| I2 near-miss titles | Fixed: a title starting with a projected TASK ID but not continued by `" — "` fails the plan. |
+| Eval trailing data | Fixed: the decoder must end at `io.EOF`; `}` and `]` suffixes are tested. |
+| Stray files in `docs/plans` | Fixed: hidden entries (`.DS_Store`) are skipped; a visible unexpected file still fails. |
+| Non-HTTPS endpoint | Fixed: plain HTTP is accepted only for loopback hosts. |
+| Timeouts | Fixed for HTTP requests (default 30 s, tested). The `gh auth token` fallback is bounded at 30 s but is not exercised by tests. |
+| `fieldValues` truncation | Fixed: the query asks for `pageInfo` and the run fails on `hasNextPage` instead of planning on partial data. |
+| `out` is a symlink | Fixed: refused before any mkdir/chmod; tested that nothing is written through it. |
+| RED counts | Corrected above (50/44/6, measured from the RED commit). |
+| AGENTS.md | `cmd/projectsync` and `internal/projectsync` added to section 1. |
+
+Still unverified: every live-board assumption (the queries are exercised only
+against the fake server), the user- and organization-owner shapes against real
+GitHub, the `gh` timeout, and real-board pagination.
+
 ## Commits
 
 - `07089db` test(projectsync): RED for the repository-to-Project projection tool (T11)
 - `83bc576` feat(projectsync): implement the one-way repository-to-Project projection (T11)
+- `57fd6a4` docs(projectsync): record the RED/GREEN evidence and the test edits made during GREEN (T11)
+- `218cb50` test(projectsync): RED for round-1 review findings (owner union, plan-ID identity, rulings R1/R2, call budget)

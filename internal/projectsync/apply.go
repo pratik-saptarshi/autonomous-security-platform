@@ -34,6 +34,16 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, e
 	if v.ID == "" {
 		return 0, errors.New("Apply: the project view has no id")
 	}
+	// Every mutation is one GraphQL call. Refuse a plan the remaining ceiling
+	// cannot finish before the first write, never half-way through it.
+	required := len(sp.Updates()) + len(sp.Creates())
+	for _, ch := range sp.Creates() {
+		required += len(ch.Fields)
+	}
+	if required > c.Remaining() {
+		return 0, fmt.Errorf("apply needs %d GraphQL call(s) but only %d remain under the ceiling of %d; refusing before the first mutation (raise -max-calls deliberately)",
+			required, c.Remaining(), c.max)
+	}
 	option := func(field, value string) (string, string, error) {
 		f, ok := v.Fields[field]
 		if !ok || f.ID == "" {

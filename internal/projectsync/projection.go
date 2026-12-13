@@ -117,6 +117,9 @@ func planTitles(root string) ([]string, error) {
 	var out []string
 	for _, e := range ents {
 		name := e.Name()
+		if strings.HasPrefix(name, ".") {
+			continue // .DS_Store and other editor/OS droppings are not plan documents
+		}
 		if e.Type()&fs.ModeSymlink != 0 {
 			return nil, fmt.Errorf("%s/%s: symlink not allowed", PlansDir, name)
 		}
@@ -180,6 +183,33 @@ func ParseLedger(data []byte) (map[string]bool, error) {
 	return out, nil
 }
 
+// briefTitleRe matches the task card line of a brief ("TASK-0001 <title>"),
+// indented or not.
+var briefTitleRe = regexp.MustCompile(`(?m)^\s*(TASK-[0-9]{4})\s+(\S.*?)\s*$`)
+
+// taskTitles reads the title the repository plans give each task from its
+// brief. A brief without a card line leaves the title unknown.
+func taskTitles(root string, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		rel := path.Join("docs/sdd", id, "brief.md")
+		data, err := readSource(root, rel)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return nil, err
+		}
+		for _, m := range briefTitleRe.FindAllSubmatch(data, -1) {
+			if string(m[1]) == id {
+				out[id] = strings.TrimSpace(string(m[2]))
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 // taskDirs lists the TASK-#### directories under docs/sdd.
 func taskDirs(root string) ([]string, error) {
 	ents, err := os.ReadDir(filepath.Join(root, "docs", "sdd"))
@@ -227,7 +257,9 @@ func ParseEvalIndex(data []byte) ([]Item, error) {
 	if err := dec.Decode(&idx); err != nil {
 		return nil, fmt.Errorf("eval/index.json: %w", err)
 	}
-	if dec.More() {
+	// dec.More() is not enough: a stray closing brace or bracket at the top
+	// level reads as "no more elements". Only io.EOF proves the document ended.
+	if _, err := dec.Token(); err != io.EOF {
 		return nil, errors.New("eval/index.json: trailing data after the document")
 	}
 	if idx.SchemaVersion == nil || *idx.SchemaVersion != 1 {
@@ -307,12 +339,25 @@ func LoadProjection(root string) (Projection, error) {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	titles, err := taskTitles(root, ids)
+	if err != nil {
+		return p, err
+	}
 	for _, id := range ids {
-		st := StatusTodo
-		if ledger[id] {
-			st = StatusDone
+		it := Item{Title: id, Kind: KindTask, Fields: map[string]string{}}
+		if title, ok := titles[id]; ok {
+			it.CreateTitle = id + " \u2014 " + title
 		}
-		p.Items = append(p.Items, Item{Title: id, Kind: KindTask, Fields: map[string]string{StatusField: st}})
+		// R2: only an explicit ledger row states a status. A task registered
+		// by its directory alone is left to the board's current value.
+		if done, ok := ledger[id]; ok {
+			if done {
+				it.Fields[StatusField] = StatusDone
+			} else {
+				it.Fields[StatusField] = StatusTodo
+			}
+		}
+		p.Items = append(p.Items, it)
 	}
 
 	data, err = readSource(root, EvalIndexPath)

@@ -49,7 +49,7 @@ func TestMakePlanClassifiesItems(t *testing.T) {
 	}
 	// Foreign items are reported, never changed.
 	sort.Strings(sp.Foreign)
-	wantForeign := []string{"[P1] Foreign bracket item", "Foreign item alpha"}
+	wantForeign := []string{"Foreign item alpha", "[P1] Foreign bracket item"}
 	if !reflect.DeepEqual(sp.Foreign, wantForeign) {
 		t.Errorf("foreign = %q, want %q", sp.Foreign, wantForeign)
 	}

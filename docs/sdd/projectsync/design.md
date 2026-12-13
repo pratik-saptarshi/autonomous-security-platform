@@ -8,35 +8,47 @@ repository (P1). The tool is build-lane tooling: it is not gate evidence, and no
 
 ## Source of each projected field
 
-| Item | Identity (title) | Projected fields | Repository source |
+| Item | Identity | Written by this tool | Repository source |
 |---|---|---|---|
-| Plan document | `PLAN <file stem>` | none | every regular `docs/plans/*.md` and `*.html` file |
-| Task | `TASK-0001` | `Status` | `docs/sdd/progress.md` (the `## Tasks` table) plus `docs/sdd/TASK-*` directories |
-| Eval | `EVAL TASK-0001 eval/repo/bootstrap-clean-clone` | `Release`, `Status` | `eval/index.json` entries |
+| Task | `TASK-0001` | `Status` on an existing item; creates a missing task titled `ID — title` | `docs/sdd/progress.md` (the `## Tasks` table) plus `docs/sdd/TASK-*` directories; the title comes from the brief's card line |
+| Subtask | `SUB-0001.1` | never (no repository status source states one; see R2) | none |
+| Eval | exact title `EVAL TASK-0001 <path>` | never (ruling R1) | `eval/index.json` entries (still parsed and validated) |
+| Plan document | exact title `PLAN <file stem>` | never (ruling R1) | every regular `docs/plans/*.md` and `*.html` file |
 
-Field values: task `Status` = `Done` when the ledger row says complete, else `Todo`
-(a task with no ledger row is `Todo`, never a pass). Eval `Status` = `Done` for `passing`,
-`Todo` for `planned`; `Release` is the entry's `release`. Anything else is an error.
-The tool writes exactly `Status` in {`Todo`,`Done`} and `Release` in {R0..R5}; a live value
-outside those sets (for example a human's `In progress`) is never overwritten.
+Ruling R1: no PLAN or EVAL item is ever created or updated. The only create is a TASK item that
+the repository plans define (a ledger row or a `docs/sdd/TASK-*` directory) and the board lacks.
+Ruling R2: a task's `Status` is `Done` or `Todo` only when the ledger has an explicit row for it.
+A task with no ledger row carries no `Status`; the live value is left alone, never downgraded on
+silence. A `Done -> Todo` change is only planned from an explicit open row and is printed as
+`DOWNGRADE`, distinctly from `UPDATE`. A live value outside the tool's vocabulary (for example a
+human's `In progress`) is never overwritten. A task that must be created but has no title in its
+brief is refused rather than invented.
 
 ## Identity, and what counts as an item
 
-An item is identified by its **exact title**. The tool claims nothing else: it never reads an
-item body, never renames an item, never inspects an item to decide ownership.
+A live item is identified by the **leading plan ID** of its title: `TASK-0001` or
+`TASK-0001 — Repository skeleton: ...` both mean `TASK-0001`, and `SUB-0001.1`, `FN-0.1.1`,
+`FEAT-0.1`, `CAP-0`, `GATE-*`, `ABUSE-*` are IDs too. The ID must be exact and followed by
+`" — "` or the end of the title. Titles are the tracker's text: this tool never changes one.
 Classification of the live board:
 
-- **planned**: exactly one live item has the planned title;
-- **foreign**: any other live item (for example the pre-implementation findings). Reported with
-  its title and count, left completely untouched; it is not an error, because the board
-  legitimately holds items this tool does not own;
-- **ambiguous**: two live items share one title, or two project fields share one name -> fail;
-- **unknown item**: a live node with no id, no title or no content -> fail (nothing can be
-  classified safely).
+- **planned**: one live item has the projected identity;
+- **foreign**: no plan ID at all (arbitrary titles) or an unknown `TASK-####`; titles starting
+  with `[` (`[P1] ...`, `[BLOCKING] ...`) are always foreign. Reported and left untouched;
+- **unmanaged**: a plan ID of a kind the tool never writes (SUB, FN, FEAT, US, CAP, GATE, ABUSE)
+  or a live PLAN/EVAL item matching the projection. Reported and left untouched;
+- **near-miss**: a live title that starts with a projected TASK ID but is not that ID followed by
+  `" — "` or the end (for example `TASK-0001: text`). Fails the whole plan, so a duplicate is
+  never created next to it;
+- **ambiguous**: two live items share a leading ID or an exact title, or two project fields share
+  one name (case-folded) -> fail;
+- **unknown item**: a live node with no id, no title or no content -> fail.
 
-Residual risk, accepted and documented: a foreign item titled exactly like a planned item would
-receive field updates (never a body or title edit). Field values the tool would never write are
-refused instead of overwritten, which limits the damage to values in the tool's own vocabulary.
+## Owner
+
+The board may belong to a user or an organization. The project is read through
+`repositoryOwner(login:) { ... on ProjectV2Owner { projectV2(number:) } }`, so both owner types
+work; the tool never needs to know which one it has.
 
 ## Never written or read
 
@@ -51,14 +63,19 @@ refused instead of overwritten, which limits the damage to values in the tool's 
 Non-zero exit on: a malformed or unreadable source file, an unrecognised status or release, a
 duplicate task row or eval entry, a missing project or field, an unknown single-select option, a
 GraphQL error, an HTTP error, malformed JSON, a null node, a partial page (`hasNextPage` without a
-usable `endCursor`, or an empty page that claims more), the call ceiling, or a missing token.
-Exit codes: 0 ok, 1 failure or drift, 2 usage.
+usable `endCursor`, or an empty page that claims more), truncated `fieldValues`, a near-miss
+title, the call ceiling, or a missing token. Exit codes: 0 ok, 1 failure or drift, 2 usage.
 
-## Bounded calls, token, export
+## Bounded calls, token, endpoint, export
 
 - Every GraphQL request counts; `-max-calls` (default 150) is a hard ceiling for the run.
+  `apply` computes the calls its mutations need and refuses before the first mutation when the
+  remaining ceiling cannot finish them.
 - Token from `ASP_PROJECTSYNC_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`. It is never
-  printed, and error text is scrubbed of it.
+  printed, and error text is scrubbed of it. HTTP requests and the `gh` fallback are bounded by
+  timeouts.
+- The endpoint must be HTTPS; plain HTTP is accepted only for a loopback test server, because
+  the token travels in the Authorization header.
 - `apply` prints the plan first, then applies only with `-apply` (default dry run).
   A failure mid-apply stops; already-applied changes stay applied and are reported.
 - `export` is offline and writes `plan.json` only outside the repository, directory 0700, file
