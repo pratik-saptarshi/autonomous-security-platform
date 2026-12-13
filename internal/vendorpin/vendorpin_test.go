@@ -583,6 +583,63 @@ func TestFreshnessWithNoManifestsFailsClosed(t *testing.T) {
 	}
 }
 
+// SUB-0007.3 / T10: the freshness lane records its run in the cron register.
+// The register is append-only JSONL: a second run adds a line and never
+// rewrites the first.
+func TestFreshnessRegisterRecordsRuns(t *testing.T) {
+	f := newFx(t)
+	clearEnv(t, "CI")
+	clearEnv(t, "GITHUB_ACTIONS")
+	reg := f.p("run/cron-register.jsonl")
+	run := func(at string) (int, string, string) {
+		var o, e bytes.Buffer
+		c := Run([]string{"freshness", "-root", f.root, "-at", at, "-register", reg}, &o, &e)
+		return c, o.String(), e.String()
+	}
+	if c, o, e := run("2026-12-12T00:00:00Z"); c != 0 {
+		t.Fatalf("first run: exit %d, want 0 (stdout %q stderr %q)", c, o, e)
+	}
+	first, err := os.ReadFile(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(first), "\n"), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("register has %d lines after one run, want 1: %q", len(lines), first)
+	}
+	var rec struct {
+		SchemaVersion   int    `json:"schema_version"`
+		Lane            string `json:"lane"`
+		Mode            string `json:"mode"`
+		At              string `json:"at"`
+		UpstreamChecked bool   `json:"upstream_checked"`
+		AutoUpdate      bool   `json:"auto_update"`
+		Trees           []struct {
+			Tree string `json:"tree"`
+		} `json:"trees"`
+	}
+	dec := json.NewDecoder(strings.NewReader(lines[0]))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rec); err != nil {
+		t.Fatalf("register line is not a record: %v (%q)", err, lines[0])
+	}
+	if rec.SchemaVersion != 1 || rec.Lane != "vendor-freshness" || rec.Mode != "record-only" ||
+		rec.At != "2026-12-12T00:00:00Z" || rec.UpstreamChecked || rec.AutoUpdate || len(rec.Trees) != 1 {
+		t.Fatalf("unexpected register record: %s", lines[0])
+	}
+	// a second run appends; the first line is untouched
+	if c, _, e := run("2026-12-13T00:00:00Z"); c != 0 {
+		t.Fatalf("second run: exit %d (%q)", c, e)
+	}
+	second, _ := os.ReadFile(reg)
+	if !strings.HasPrefix(string(second), string(first)) {
+		t.Fatalf("second run rewrote the register:\n%s", second)
+	}
+	if got := strings.Count(string(second), "\n"); got != 2 {
+		t.Fatalf("register has %d lines after two runs, want 2", got)
+	}
+}
+
 func TestRunExitCodes(t *testing.T) {
 	f := newFx(t)
 	clearEnv(t, "CI")
