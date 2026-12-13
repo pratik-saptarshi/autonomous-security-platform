@@ -336,10 +336,8 @@ type scan struct {
 	args []string
 }
 
-// scanSpecs keeps the scanner flags and report paths identical to the shell it
-// replaces: both scans go through bootgate, which blocks on a non-zero gitleaks
-// exit or an unparsable report.
-func scanSpecs(gitleaks, workdir string) []scan {
+// scanSpecs sends both scans through the gate using an independent policy.
+func scanSpecs(gitleaks, workdir, policyDir string) []scan {
 	var specs []scan
 	for _, s := range []struct{ name, mode string }{
 		{"gitleaks-tree", "dir"},
@@ -352,6 +350,7 @@ func scanSpecs(gitleaks, workdir string) []scan {
 			args: []string{
 				"scan", "-name", s.name, "-out", out, "--",
 				gitleaks, s.mode, "--no-banner", "--redact", "--report-format", "json",
+				"--config", filepath.Join(policyDir, "policy.toml"), "--gitleaks-ignore-path", filepath.Join(policyDir, ".gitleaksignore"), "--ignore-gitleaks-allow",
 				"--report-path", out, ".",
 			},
 		})
@@ -370,7 +369,38 @@ func execRunner(ctx context.Context, name string, args ...string) error {
 // runScans runs both scans in order and stops at the first failure, so a
 // blocked tree scan never lets the history scan look successful.
 func runScans(ctx context.Context, run cmdRunner, bootgate, gitleaks, workdir string) error {
-	for _, s := range scanSpecs(gitleaks, workdir) {
+	tree, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	tree, err = filepath.EvalSymlinks(tree)
+	if err != nil {
+		return err
+	}
+	dir, err := filepath.EvalSymlinks(workdir)
+	if err != nil {
+		return fmt.Errorf("policy workdir: %w", err)
+	}
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(tree, dir)
+	if err != nil || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
+		return fmt.Errorf("policy workdir must be outside the scanned tree")
+	}
+	policyDir, err := os.MkdirTemp(dir, "gitleaks-policy-")
+	if err != nil {
+		return fmt.Errorf("create policy directory: %w", err)
+	}
+	defer os.RemoveAll(policyDir)
+	if err := os.WriteFile(filepath.Join(policyDir, "policy.toml"), []byte("[extend]\nuseDefault = true\n"), 0o600); err != nil {
+		return fmt.Errorf("write policy: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(policyDir, ".gitleaksignore"), nil, 0o600); err != nil {
+		return fmt.Errorf("write ignore file: %w", err)
+	}
+	for _, s := range scanSpecs(gitleaks, workdir, policyDir) {
 		if err := run(ctx, bootgate, s.args...); err != nil {
 			return fmt.Errorf("scan %s: %w", s.name, err)
 		}
