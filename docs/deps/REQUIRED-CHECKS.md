@@ -68,11 +68,18 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   gate. The pinned version, URL and sha256 live in that command. The pinned checksum came from the same release channel,
   so this gives integrity, not authenticity (same limitation as NeuroStrata issue #750). The scan gate blocks on a
   non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
+- **Gate self-probe.** Before installing anything, `securityscan` probes the gate twice and requires its exact contract
+  on stdout: an empty gate must print `FAIL: boot gate: no checks given (an empty gate proves nothing)` and exit 1, and
+  a present blob must print `PASS: <name>` and `OK: boot gate (1 checks)` and exit 0. A gate that is silent, inert
+  (always exit 0) or imitates only one line is refused, and nothing is downloaded. This is a liveness check, not an
+  honesty proof: a hostile gate binary that prints exactly those lines and then ignores the scans would still pass it.
+  The probe's expected strings are pinned by a test that compiles the real `bootgate`, so a wording change fails the
+  build instead of weakening the probe.
 - Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
   `persist-credentials: false` are a later hardening decision.
 - The Rust toolchain is pinned by the root `rust-toolchain.toml` (1.100.1); moving the pin can surface new clippy lints in `rust-checks`.
 - `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
-- `internal/ciworkflow` checks the text shape of `ci.yml` only. The workflow has since run on GitHub: PR #9 passed all
+- `internal/ciworkflow` checks the text shape of `ci.yml` only. It requires the security job's gate and driver build lines exactly, forbids step-level `env:`, `shell:` and `if:` there, and requires the driver `run:` to be a single-line scalar. A text check cannot prove that a step runs, that the binaries behave, or that GitHub honours the YAML. The workflow has since run on GitHub: PR #9 passed all
   12 jobs, including the `ci-required` aggregate (its log shows PASS for the ten required jobs and
   `SKIP: policy-delta: reported only`). Still unproven on GitHub: a failing job feeding the aggregate, a required context
   that never reports, and branch-protection behaviour.
