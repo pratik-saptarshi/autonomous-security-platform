@@ -240,7 +240,7 @@ If a feature isn't listed as real today, assume it doesn't exist yet — and if 
 
 ## Building (R0 skeleton)
 
-The repository contains a Go workspace (`kernel`, `control-plane`, `gateway`; the first and last are empty stubs, and `control-plane` holds only the CI gate helpers `bootgate` and `ciguard`), a root Go module with the verification tools (`cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex`), and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`, empty stubs with no tests). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the pinned toolchains.
+The repository contains a Go workspace (`kernel`, `control-plane`, `gateway`; the first and last are empty stubs, and `control-plane` holds only the CI gate helpers `bootgate`, `ciguard` and `securityscan`), a root Go module with the verification tools (`cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex`), and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`, empty stubs with no tests). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the pinned toolchains.
 
 Both toolchains are pinned in-repo: `go.work` and every `go.mod` declare Go 1.27.5 (in the `go` and `toolchain` directives), every Go CI step installs 1.27.5, and the root [`rust-toolchain.toml`](rust-toolchain.toml) pins Rust 1.100.1. The Rust pin sits at the repository root because rustup resolves the toolchain from the working directory and searches upward, so every Cargo invocation (from the root or from `rust/`) finds it; a second pin under `rust/` could disagree with it.
 
