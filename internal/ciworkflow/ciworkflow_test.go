@@ -25,12 +25,19 @@ import (
 //     only matters on PRs)
 
 var requiredJobs = []string{
+	"boot-gate",
 	"bootstrap-eval", "commit-subjects", "promotion-guard", "skills-verify",
 	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta",
+	"reproducible-build", "cross-runner-compare",
 	"ci-required",
 }
 
 const aggregateJob = "ci-required"
+
+// matrixJob is the one job that may run on more than one runner. SUB-0001.4
+// asks for identical kernel artifact hashes from different runners, so it runs
+// on ubuntu and macos; every other job stays on ubuntu-latest.
+const matrixJob = "reproducible-build"
 
 // reportedOnly lists jobs the aggregate reports but does not require until a real check exists.
 var reportedOnly = []string{"policy-delta"}
@@ -42,42 +49,51 @@ const (
 
 var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true}
 
-var allowedUses = map[string]bool{"actions/checkout@v4": true, "actions/setup-go@v5": true}
+var allowedUses = map[string]bool{
+	"actions/checkout@v4": true, "actions/setup-go@v5": true,
+	"actions/upload-artifact@v4": true, "actions/download-artifact@v4": true,
+}
 
 const (
-	gitleaksVersion = "8.28.0"
-	gitleaksSHA256  = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
-	sumLine         = `echo "` + gitleaksSHA256 + `  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -`
-	gofmtLine       = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
+	gitleaksSHA256 = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
+	gofmtLine      = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
 )
 
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
+	"boot-gate":        {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 	"bootstrap-eval":   {"scripts/eval/bootstrap.sh"},
 	"commit-subjects":  {"scripts/ci/commit-subjects.sh"},
 	"promotion-guard":  {"ciguard promotion"},
 	"skills-verify":    {"go run ./cmd/skillindex verify"},
 	"go-checks":        {"gofmt", "go vet", "go test", gofmtLine},
 	"rust-checks":      {"cargo fmt", "cargo clippy", "cargo test", "-- -D warnings"},
-	"security":         {"gitleaks", sumLine},
+	"security":         {"bin/securityscan"},
 	"vendor-integrity": {"go run ./cmd/vendorpin verify -all"},
 	"docs-lint":        {"go run ./cmd/doclint"},
 	"shell-lint":       {"shellcheck"},
 	"policy-delta":     {"scripts/ci/bootgate.sh notrun policy-delta"},
-	"ci-required":      {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
+	"reproducible-build": {"scripts/eval/reproducible_build.sh build", "actions/upload-artifact@v4",
+		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error",
+		"RUNNER_LABEL: ${{ matrix.os }}"},
+	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", "actions/download-artifact@v4"},
+	"ci-required":          {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 }
 
 // a failure must be attributable to exactly one toolchain: these tools may not appear in the job.
 // security builds the Go gate binary that runs the scanner, so it may contain Go build steps.
 var mustNotContain = map[string][]string{
-	"go-checks":        {"cargo", "shellcheck", "gitleaks"},
-	"rust-checks":      {"go ", "setup-go", "shellcheck", "gitleaks"},
-	"security":         {"cargo", "shellcheck", "go vet", "go test", "gofmt"},
-	"vendor-integrity": {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
-	"docs-lint":        {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
-	"shell-lint":       {"go ", "setup-go", "cargo", "gitleaks"},
-	"policy-delta":     {"cargo", "shellcheck", "gitleaks", "PASS", "OK:"},
-	"ci-required":      {"cargo", "shellcheck", "gitleaks"},
+	"boot-gate":            {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"go-checks":            {"cargo", "shellcheck", "gitleaks"},
+	"rust-checks":          {"go ", "setup-go", "shellcheck", "gitleaks"},
+	"security":             {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
+	"vendor-integrity":     {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"docs-lint":            {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
+	"shell-lint":           {"go ", "setup-go", "cargo", "gitleaks"},
+	"policy-delta":         {"cargo", "shellcheck", "gitleaks", "PASS", "OK:"},
+	"reproducible-build":   {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"cross-runner-compare": {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"ci-required":          {"cargo", "shellcheck", "gitleaks"},
 }
 
 var (
@@ -85,7 +101,6 @@ var (
 	usesLine    = regexp.MustCompile(`^\s*-?\s*uses:\s*(\S+)`)
 	orTrue      = regexp.MustCompile(`\|\|\s*(true|:|exit\s+0)\b`)
 	pipeToSh    = regexp.MustCompile(`\|\s*(sudo\s+)?(ba|z)?sh\b`)
-	hex64       = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
 	xargsNoRun  = regexp.MustCompile(`xargs\s[^|\n]*(-r\b|--no-run-if-empty)`)
 	runKey      = regexp.MustCompile(`^(\s*)(- )?run:\s*(.*)$`)
 	needsLine   = regexp.MustCompile(`(?m)^    needs: \[([^\]]*)\]$`)
@@ -93,6 +108,171 @@ var (
 	swallow     = regexp.MustCompile(`;\s*(true|:|exit\s+0)\b|\bset\s+\+e\b|\|\|\s*(echo|printf|:|true|exit\s+0)\b`)
 	shellcheckL = regexp.MustCompile(`(?m)xargs -0 shellcheck( -S (warning|info|style))?$`)
 )
+
+// expectedSecurityJob is the whole security job exactly as it must appear,
+// with comments and blank lines omitted (normalizeBlock drops them from both
+// sides). Every remaining line is significant: a new step, key, flag, quoted
+// key, flow mapping or inline comment fails until this block and ci.yml change
+// together, on purpose.
+const expectedSecurityJob = `  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+      - name: Build the scan gate
+        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
+      - name: Build the security scanner driver
+        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan
+      - name: gitleaks tree and history (through the scan gate)
+        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`
+
+// allowedTopLevel is every top-level key ci.yml may use, each exactly once.
+// A workflow-level env: or defaults:, a quoted key, a flow mapping or a
+// duplicate changes what every step runs while the line-oriented checks still
+// pass, so anything outside this list is a failure.
+var allowedTopLevel = []string{"name", "on", "permissions", "jobs"}
+
+// expectedBootFiles is every file the boot-gate job must require, by check
+// name. Each is a real file that an existing job or gate reads; there is no
+// policy bundle yet, so none is listed. A spec added, dropped, duplicated or
+// re-pointed fails until this set and ci.yml change together.
+var expectedBootFiles = map[string]string{
+	"go-work":              "go.work",
+	"root-go-mod":          "go.mod",
+	"kernel-go-mod":        "kernel/go.mod",
+	"control-plane-go-mod": "control-plane/go.mod",
+	"gateway-go-mod":       "gateway/go.mod",
+	"rust-manifest":        "rust/Cargo.toml",
+	"rust-lockfile":        "rust/Cargo.lock",
+	"rust-toolchain":       "rust-toolchain.toml",
+	"ci-workflow":          ".github/workflows/ci.yml",
+	"eval-index":           "eval/index.json",
+	"corpus-manifest":      "testdata/manifest.json",
+	"skills-manifest":      "skills/aep/MANIFEST.json",
+	"readme":               "README.md",
+	"agents":               "AGENTS.md",
+}
+
+// bootSpec matches one blob:NAME=PATH spec in the boot-gate job body. The
+// path stops at whitespace or the shell line continuation.
+var bootSpec = regexp.MustCompile(`blob:([a-z0-9][a-z0-9._-]*)=([^\s\\]+)`)
+
+// checkBootFiles compares the boot specs in a job body with expectedBootFiles.
+func checkBootFiles(body string) []string {
+	var problems []string
+	got := map[string][]string{}
+	for _, m := range bootSpec.FindAllStringSubmatch(body, -1) {
+		got[m[1]] = append(got[m[1]], m[2])
+	}
+	for name, want := range expectedBootFiles {
+		paths := got[name]
+		switch {
+		case len(paths) == 0:
+			problems = append(problems, fmt.Sprintf("job boot-gate: required file %s (%s) is not required", name, want))
+		case len(paths) > 1:
+			problems = append(problems, fmt.Sprintf("job boot-gate: required file %s appears %d times", name, len(paths)))
+		case paths[0] != want:
+			problems = append(problems, fmt.Sprintf("job boot-gate: required file %s points at %q, want %q", name, paths[0], want))
+		}
+		delete(got, name)
+	}
+	var extra []string
+	for name := range got {
+		extra = append(extra, name)
+	}
+	sort.Strings(extra)
+	for _, name := range extra {
+		problems = append(problems, fmt.Sprintf("job boot-gate: %s is required but is not in the expected set", name))
+	}
+	return problems
+}
+
+// normalizeBlock returns s's lines without blank lines and full-line comments.
+// A line is a comment only when its first non-space character is '#'. Inline
+// comments are kept: after a value a '#' is data to this check, and the
+// expected block has none, so any inline comment fails the comparison. A real
+// line that is commented out is therefore removed, not matched, and its
+// absence fails the comparison.
+func normalizeBlock(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// compareBlock reports the first difference between got and want, or the
+// length difference when one is a prefix of the other.
+func compareBlock(name string, got, want []string) []string {
+	for i := 0; i < len(got) && i < len(want); i++ {
+		if got[i] != want[i] {
+			return []string{fmt.Sprintf("%s: block differs at line %d: got %q want %q (comments and blank lines are ignored; inline comments are not)",
+				name, i+1, got[i], want[i])}
+		}
+	}
+	if len(got) != len(want) {
+		side, lines := "unexpected", got
+		if len(got) < len(want) {
+			side, lines = "missing", want
+		}
+		return []string{fmt.Sprintf("%s: block has %d lines, want %d: %s line %q",
+			name, len(got), len(want), side, lines[len(got)])}
+	}
+	return nil
+}
+
+// checkTopLevel requires every non-indented, non-comment, non-blank line of
+// the workflow to be one of allowedTopLevel, each exactly once. It is what
+// rejects a workflow-level env: or defaults:, a quoted key, a flow mapping at
+// column 0 and a duplicate key: YAML would honour them even though the per-job
+// line checks never see them.
+func checkTopLevel(text string) []string {
+	var problems []string
+	count := map[string]int{}
+	for i, l := range strings.Split(text, "\n") {
+		if l == "" || l[0] == ' ' || l[0] == '\t' {
+			continue // blank, or indented content of a block
+		}
+		if t := strings.TrimSpace(l); t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		key, _, ok := strings.Cut(l, ":")
+		if !ok {
+			problems = append(problems, fmt.Sprintf("line %d: top-level line %q is not a key", i+1, l))
+			continue
+		}
+		allowed := false
+		for _, a := range allowedTopLevel {
+			if key == a {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			problems = append(problems, fmt.Sprintf("line %d: top-level key %q is not allowed (allowed: %s)",
+				i+1, key, strings.Join(allowedTopLevel, ", ")))
+		}
+		count[key]++
+	}
+	for _, k := range allowedTopLevel {
+		switch n := count[k]; {
+		case n == 0:
+			problems = append(problems, fmt.Sprintf("top-level key %q is missing", k))
+		case n > 1:
+			problems = append(problems, fmt.Sprintf("top-level key %q appears %d times (each allowed key exactly once)", k, n))
+		}
+	}
+	return problems
+}
 
 type job struct{ id, body string }
 
@@ -173,8 +353,50 @@ func splitCSV(s string) []string {
 	return r
 }
 
+// checkPlainScalars targets one error that reached GitHub: an unquoted value
+// holding ": " (or ending in ":") makes the whole workflow unparsable, so no job
+// runs at all. It is not a YAML parser. It reads only "key: value" lines whose
+// key is plain (letters, digits, "_", ".", "-"); quoted or templated keys, flow
+// collections and tab indentation are out of its scope. Block scalar bodies are
+// skipped.
+func checkPlainScalars(text string) []string {
+	var problems []string
+	block := -1 // key indent of the open block scalar, or -1
+	for i, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		indent := len(line) - len(trimmed)
+		if block >= 0 && (trimmed == "" || indent > block) {
+			continue
+		}
+		block = -1
+		m := plainPairRe.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		value := m[2]
+		if value[0] == '|' || value[0] == '>' {
+			block = len(m[1])
+			continue
+		}
+		if strings.ContainsRune("\"'[{&*#", rune(value[0])) {
+			continue
+		}
+		value, _, _ = strings.Cut(value, " #")
+		value = strings.TrimRight(value, " ")
+		if strings.Contains(value, ": ") || strings.HasSuffix(value, ":") {
+			problems = append(problems, fmt.Sprintf("line %d is not valid YAML: unquoted value %q holds a mapping colon", i+1, value))
+		}
+	}
+	return problems
+}
+
+// plainPairRe splits "  - key: value" into the key's indent and the value.
+var plainPairRe = regexp.MustCompile(`^( *(?:- )?)[A-Za-z0-9_.-]+: +(\S.*)$`)
+
 func checkWorkflow(text string) []string {
 	jobs, problems := parseJobs(text)
+	problems = append(problems, checkTopLevel(text)...)
+	problems = append(problems, checkPlainScalars(text)...)
 	add := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }
 
 	count := map[string]int{}
@@ -217,8 +439,25 @@ func checkWorkflow(text string) []string {
 	}
 
 	for _, j := range jobs {
-		if !strings.Contains(j.body, "runs-on: ubuntu-latest") {
-			add("job %s: runs-on must be ubuntu-latest", j.id)
+		body := "\n" + j.body
+		if j.id == matrixJob {
+			start := strings.Index(body, "\n    strategy:")
+			end := strings.Index(body, "\n    runs-on:")
+			if start < 0 || end < 0 || end < start {
+				add("job %s: needs a strategy block followed by runs-on", j.id)
+			} else if got := body[start+1 : end+1]; got != "    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n" {
+				add("job %s: strategy must be exactly matrix.os = [ubuntu-latest, macos-latest], got %q", j.id, got)
+			}
+			if !strings.Contains(body, "\n    runs-on: ${{ matrix.os }}\n") {
+				add("job %s: runs-on must be exactly ${{ matrix.os }}", j.id)
+			}
+		} else {
+			if !strings.Contains(body, "\n    runs-on: ubuntu-latest\n") {
+				add("job %s: runs-on must be ubuntu-latest", j.id)
+			}
+			if strings.Contains(j.body, "strategy:") || strings.Contains(j.body, "matrix.") {
+				add("job %s: only %s may use a matrix strategy", j.id, matrixJob)
+			}
 		}
 		if m := timeoutLine.FindStringSubmatch(j.body); m == nil {
 			add("job %s: timeout-minutes missing (need an integer 1-60)", j.id)
@@ -282,37 +521,18 @@ func checkWorkflow(text string) []string {
 	}
 
 	if sec, ok := byID["security"]; ok {
-		if !strings.Contains(sec.body, "gitleaks/releases/download/v"+gitleaksVersion+"/gitleaks_"+gitleaksVersion+"_linux_x64.tar.gz") {
-			add("job security: gitleaks release URL is not pinned to v%s", gitleaksVersion)
-		}
-		if !strings.Contains(sec.body, gitleaksSHA256+"  ") {
-			add("job security: pinned sha256 of the gitleaks archive missing or changed")
-		}
-		for _, h := range hex64.FindAllString(sec.body, -1) {
-			if h != gitleaksSHA256 {
-				add("job security: unexpected 64-hex value %s", h)
-			}
-		}
-		for _, l := range strings.Split(sec.body, "\n") {
-			if strings.Contains(l, "sha256sum") && strings.TrimSpace(l) != sumLine {
-				add("job security: the sha256sum line must be exactly the pinned check, got %q", strings.TrimSpace(l))
-			}
-		}
-		ck, tar := strings.Index(sec.body, "sha256sum -c"), strings.Index(sec.body, "tar ")
-		if ck < 0 || tar < 0 || ck > tar {
-			add("job security: the checksum must be verified before the archive is extracted")
-		}
-		if !strings.Contains(sec.body, "fetch-depth: 0") {
-			add("job security: needs full history for the git scan (fetch-depth: 0)")
-		}
-		for _, w := range []struct{ name, sub string }{
-			{"gitleaks tree", `scripts/ci/bootgate.sh scan -name gitleaks-tree -out "$RUNNER_TEMP/gitleaks-tree.json" -- "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-tree.json" .`},
-			{"gitleaks history", `scripts/ci/bootgate.sh scan -name gitleaks-history -out "$RUNNER_TEMP/gitleaks-history.json" -- "$RUNNER_TEMP/gitleaks" git --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-history.json" .`},
-		} {
-			if !strings.Contains(sec.body, w.sub) {
-				add("job security: %s scan must run through the scan gate exactly as pinned", w.name)
-			}
-		}
+		// The whole job is compared, not hunted line by line: job-level
+		// defaults: (a shell for every step), a step shell:, if: or
+		// continue-on-error:, a quoted key, a flow mapping, a block scalar or an
+		// inline comment all change what CI runs while the old pattern checks
+		// still passed. This is still a TEXT check: it cannot prove a step
+		// runs, that the binaries behave, or that GitHub honours the YAML.
+		got := normalizeBlock("  security:\n" + sec.body)
+		want := normalizeBlock(expectedSecurityJob)
+		problems = append(problems, compareBlock("job security", got, want)...)
+	}
+	if bg, ok := byID["boot-gate"]; ok {
+		problems = append(problems, checkBootFiles(bg.body)...)
 	}
 	if rc, ok := byID["rust-checks"]; ok {
 		for _, bad := range []string{"-A ", "--allow", "--cap-lints", "RUSTFLAGS"} {
@@ -408,6 +628,35 @@ func TestRealWorkflowShape(t *testing.T) {
 	}
 }
 
+// The boot gate must run in CI over the real required files (T10). The GREEN
+// commit wires it and moves the detail into checkWorkflow (mustContain and
+// expectedBootFiles), where mutants cover each required spec.
+func TestBootGateIsWired(t *testing.T) {
+	if wf := realWorkflow(t); !strings.Contains(wf, "scripts/ci/bootgate.sh boot") {
+		t.Fatalf("ci.yml does not run 'bootgate boot' over required files")
+	}
+}
+
+// SUB-0001.4 asks for identical kernel artifact hashes from two clean builds on
+// different runners. ci.yml must therefore run the per-runner build on ubuntu
+// and macos and compare the uploaded hashes. This says nothing about whether
+// they are identical: that has never run on GitHub, and reproducibility across
+// runners is not verified until it does.
+func TestCrossRunnerMatrixIsWired(t *testing.T) {
+	wf := realWorkflow(t)
+	for _, want := range []string{
+		"os: [ubuntu-latest, macos-latest]",
+		"runs-on: ${{ matrix.os }}",
+		"RUNNER_LABEL: ${{ matrix.os }}",
+		"scripts/eval/reproducible_build.sh build",
+		"scripts/eval/reproducible_build.sh compare",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Fatalf("ci.yml is missing %q", want)
+		}
+	}
+}
+
 func mutator(t *testing.T) func(old, new string) func(string) string {
 	return func(old, new string) func(string) string {
 		return func(s string) string {
@@ -432,7 +681,20 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		mutate func(string) string
 		want   string
 	}{
+		{"unquoted step name holding a second colon", rep("      - run: go run ./cmd/doclint", "      - name: docs: links\n        run: go run ./cmd/doclint"), "is not valid YAML"},
+		{"unquoted run command ending in a colon", rep("      - run: go run ./cmd/doclint", "      - run: go run ./cmd/doclint label:"), "is not valid YAML"},
 		{"required job renamed away", rep("\n  shell-lint:\n", "\n  shell-lintx:\n"), "missing job shell-lint"},
+		{"boot-gate: a required file dropped", rep(" blob:corpus-manifest=testdata/manifest.json", ""), "job boot-gate: required file corpus-manifest"},
+		{"boot-gate: a required path changed", rep("blob:ci-workflow=.github/workflows/ci.yml", "blob:ci-workflow=.github/workflows/other.yml"), `job boot-gate: required file ci-workflow points at ".github/workflows/other.yml"`},
+		{"boot-gate: an unexpected file added", rep("blob:agents=AGENTS.md", "blob:agents=AGENTS.md blob:extra=LICENSE"), "job boot-gate: extra is required but is not in the expected set"},
+		{"boot-gate: a file required twice", rep("blob:readme=README.md", "blob:readme=README.md blob:readme=AGENTS.md"), "job boot-gate: required file readme appears 2 times"},
+		{"boot-gate: boot invocation removed", rep("scripts/ci/bootgate.sh boot", "scripts/ci/bootgate.sh"), `job boot-gate: lacks "scripts/ci/bootgate.sh boot"`},
+		{"matrix: a leg dropped", rep("        os: [ubuntu-latest, macos-latest]", "        os: [ubuntu-latest]"), "strategy must be exactly matrix.os"},
+		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
+		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
+		{"matrix: upload step removed", rep("      - uses: actions/upload-artifact@v4\n", ""), `job reproducible-build: lacks "actions/upload-artifact@v4"`},
+		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
+		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
 		{"continue-on-error", rep(gofmtHdr, gofmtHdr+"    continue-on-error: true\n"), "continue-on-error is forbidden"},
 		{"or true", rep("go vet", "go vet || true #"), "|| true"},
@@ -443,16 +705,40 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"aggregate: bare always()", rep(aggIf, "if: always()"), "job ci-required: if: condition could skip"},
 		{"aggregate: success() condition", rep(aggIf, "if: success()"), "job ci-required: if: condition could skip"},
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
-		{"aggregate: a job missing from needs", rep(", policy-delta]", "]"), "job ci-required: needs"},
+		{"aggregate: a job missing from needs", rep(", policy-delta,", ","), "job ci-required: needs"},
 		{"aggregate: policy-delta required", rep("-reported policy-delta", "-reported none"), "job ci-required: -reported must be exactly"},
-		{"aggregate: a required job dropped", rep("-required bootstrap-eval,", "-required "), "job ci-required: -required must be every job"},
-		{"checksum check removed", rep("sha256sum -c", "sha256sum"), "lacks"},
-		{"checksum value changed", rep(gitleaksSHA256, strings.Repeat("0", 64)), "pinned sha256 of the gitleaks archive missing or changed"},
-		{"version unpinned", rep("download/v"+gitleaksVersion, "download/latest"), "not pinned to v"},
-		{"pipe to shell", rep("tar ", "echo x | sh; tar "), "pipes into a shell"},
-		{"after sha256sum: ;", rep("sha256sum -c -\n", "sha256sum -c -; echo continue\n"), "the sha256sum line must be exactly the pinned check"},
-		{"after sha256sum: ||", rep("sha256sum -c -\n", "sha256sum -c - || echo unverified\n"), "the sha256sum line must be exactly the pinned check"},
-		{"after sha256sum: &&", rep("sha256sum -c -\n", "sha256sum -c - && echo ok\n"), "the sha256sum line must be exactly the pinned check"},
+		{"aggregate: a required job dropped", rep("-required boot-gate,", "-required "), "job ci-required: -required must be every job"},
+		{"inline download reintroduced", rep("        run: bin/securityscan", "        run: curl -fsSL -o x https://example.invalid/a; bin/securityscan"), "job security: block differs"},
+		{"checksum pin moved back into the workflow", rep("        run: bin/securityscan", "        run: echo \""+gitleaksSHA256+"  x\" | sha256sum -c -; bin/securityscan"), "job security: block differs"},
+		{"driver build removed", rep("      - name: Build the security scanner driver\n        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan\n", ""), "job security: block differs"},
+		{"driver replaced by a raw scanner", rep("bin/securityscan -bootgate", "bin/gitleaks -bootgate"), "job security: block differs"},
+		{"bootgate flag dropped", rep("-bootgate bin/bootgate ", ""), "job security: block differs"},
+		{"driver gains a trailing override flag", rep(`run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, `run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP" -url https://example.invalid/a`), "job security: block differs"},
+		{"driver hidden behind a no-op prefix", rep("run: bin/securityscan", "run: : bin/securityscan"), "job security: block differs"},
+		{"gate build step removed", rep("      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate\n", ""), "job security: block differs"},
+		{"gate build replaced", rep("      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate", "      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/ciguard"), "job security: block differs"},
+		{"driver build gains a flag", rep("go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan", "go build -trimpath -race -o bin/securityscan ./control-plane/cmd/securityscan"), "job security: block differs"},
+		{"step-level env", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        env:\n          GOFLAGS: -mod=mod\n"), "job security: block differs"},
+		{"step-level shell", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        shell: bash -x {0}\n"), "job security: block differs"},
+		{"step-level if", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        if: always()\n"), "job security: block differs"},
+		{"driver run as a literal block", rep(`        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, "        run: |\n          bin/securityscan -bootgate bin/bootgate -workdir \"$RUNNER_TEMP\""), "job security: block differs"},
+		{"driver run as a folded block", rep(`        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, "        run: >\n          bin/securityscan -bootgate bin/bootgate -workdir \"$RUNNER_TEMP\""), "job security: block differs"},
+
+		// Fix round 3: real YAML that changes what CI runs while the line
+		// patterns above still pass. Each must be refused by the closed checks.
+		{"job-level defaults flow mapping", rep("  security:\n    runs-on: ubuntu-latest\n", "  security:\n    defaults: {run: {shell: bash -x {0}}}\n    runs-on: ubuntu-latest\n"), "job security: block differs"},
+		{"step-level continue-on-error", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        continue-on-error: true\n"), "continue-on-error is forbidden"},
+		{"quoted step continue-on-error", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        \"continue-on-error\": true\n"), "job security: block differs"},
+		{"step-level if false", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        if: false\n"), "job security: block differs"},
+		{"quoted step if false", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        \"if\": false\n"), "job security: block differs"},
+		{"flow-mapping step with", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        with: {fetch-depth: 0}\n"), "job security: block differs"},
+		{"quoted step key", rep("      - name: Build the scan gate\n", "      - \"name\": Build the scan gate\n"), "job security: block differs"},
+		{"inline comment in security", rep("  security:\n    runs-on: ubuntu-latest\n", "  security:\n    runs-on: ubuntu-latest # comment\n"), "job security: block differs"},
+		{"commented-out real line", rep("  security:\n    runs-on: ubuntu-latest\n", "  security:\n    # runs-on: ubuntu-latest\n"), "job security: block differs"},
+		{"workflow-level env", rep("permissions:\n  contents: read\n", "permissions:\n  contents: read\n\nenv:\n  GLOBAL: 1\n"), `top-level key "env" is not allowed`},
+		{"workflow-level defaults", rep("permissions:\n  contents: read\n", "permissions:\n  contents: read\n\ndefaults:\n  run:\n    shell: bash\n"), `top-level key "defaults" is not allowed`},
+		{"duplicate top-level key", rep("jobs:\n", "permissions:\n  contents: read\njobs:\n"), `top-level key "permissions" appears 2 times`},
+		{"quoted top-level key", rep("permissions:\n  contents: read\n", "\"permissions\":\n  contents: read\n"), "top-level key"},
 		{"unlisted action", rep("actions/setup-go@v5", "evil/setup@v1"), "not in the pinned allowlist"},
 		{"floating action ref", rep("actions/checkout@v4", "actions/checkout@main"), "not in the pinned allowlist"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
@@ -474,8 +760,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"swallow: || echo", rep("cargo test --locked", "cargo test --locked || echo ignored #"), "error swallowing in run: body"},
 		{"swallow: set +e", rep("      - name: go vet\n        run: go vet", "      - name: go vet\n        run: set +e; go vet"), "error swallowing in run: body"},
 		{"gofmt exit 1 removed", rep("; exit 1; }", "; }"), "job go-checks: lacks"},
-		{"gitleaks history replaced by a no-op", rep("scripts/ci/bootgate.sh scan -name gitleaks-history", "echo history-disabled #"), "gitleaks history scan must run through the scan gate"},
-		{"gitleaks tree bypasses the gate", rep("scripts/ci/bootgate.sh scan -name gitleaks-tree", "echo tree-disabled #"), "gitleaks tree scan must run through the scan gate"},
+
 		{"timeout removed", rep(gofmtHdr+"    timeout-minutes: 20\n", gofmtHdr), "job go-checks: timeout-minutes missing"},
 		{"timeout too long", rep(gofmtHdr+"    timeout-minutes: 20\n", gofmtHdr+"    timeout-minutes: 360\n"), "job go-checks: timeout-minutes 360 out of range"},
 	}
@@ -498,10 +783,11 @@ func TestCheckerAcceptsPermittedForms(t *testing.T) {
 	rep := mutator(t)
 	hdr := "  go-checks:\n    runs-on: ubuntu-latest\n"
 	for name, m := range map[string]func(string) string{
-		"unchanged":                     func(s string) string { return s },
-		"job permissions contents read": rep(hdr, hdr+"    permissions:\n      contents: read\n"),
-		"stricter shellcheck severity":  rep("shellcheck -S warning", "shellcheck -S style"),
-		"${{ in env: is fine":           rep(hdr, hdr+"    env:\n      X: ${{ github.sha }}\n"),
+		"unchanged":                                 func(s string) string { return s },
+		"job permissions contents read":             rep(hdr, hdr+"    permissions:\n      contents: read\n"),
+		"stricter shellcheck severity":              rep("shellcheck -S warning", "shellcheck -S style"),
+		"${{ in env: is fine":                       rep(hdr, hdr+"    env:\n      X: ${{ github.sha }}\n"),
+		"security full-line comment and blank line": rep("  security:\n    runs-on: ubuntu-latest\n", "  security:\n    # a comment is not a step\n\n    runs-on: ubuntu-latest\n"),
 	} {
 		if p := checkWorkflow(m(base)); len(p) != 0 {
 			t.Errorf("%s: wrongly rejected: %v", name, p)

@@ -1,0 +1,45 @@
+# Provenance of the eval registry entries for the tasks added after the execution
+# breakdown: plan v2 TASK-0079-0097, amendment A1 0098-0105, A2 0106-0111,
+# A3 0112-0114. Checked by internal/evalcorpus TestEvalRegistrationProvenance.
+# origin 'named': a document names this eval ID; source is file:line and the ID
+# must appear on that line verbatim. origin 'derived': no document names an ID,
+# so one was derived in the existing naming style from the cited prose, and the
+# entry's asserts text ends with the derived marker.
+# task	path	eval_id	origin	source	note
+TASK-0079	eval/model/glossary-map-coverage	glossary-map-coverage	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:193 (TASK-0079 card, prose only)
+TASK-0080	eval/model/glossary-completeness	glossary-completeness	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:198 (TASK-0080 card, prose only)
+TASK-0081	eval/model/component-domain-scenarios	component-domain-scenarios	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:203 (TASK-0081 card, prose only)
+TASK-0082	eval/model/application-domain-scenarios	application-domain-scenarios	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:207 (TASK-0082 card, prose only)
+TASK-0083	eval/model/exception-domain-scenarios	exception-domain-scenarios	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:211 (TASK-0083 card, prose only)
+TASK-0084	eval/model/evidence-domain-state-machine	evidence-domain-state-machine	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:215 (TASK-0084 card, prose only)
+TASK-0085	eval/model/policy-domain-outcomes	policy-domain-outcomes	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:219 (TASK-0085 card, prose only)
+TASK-0086	eval/model/identity-domain-alias-collision	identity-domain-alias-collision	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:223 (TASK-0086 card, prose only)
+TASK-0087	eval/model/governance-readonly-projection	governance-readonly-projection	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:227 (TASK-0087 card, prose only)
+TASK-0088	eval/model/acl-dependency-track-translation	acl-dependency-track-translation	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:231 (TASK-0088 card, prose only)
+TASK-0089	eval/model/acl-secobserve-translation	acl-secobserve-translation	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:235 (TASK-0089 card, prose only)
+TASK-0090	eval/domain/exception-invariants	exception-invariants	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:239 (TASK-0090 card, prose only)
+TASK-0091	eval/domain/evidence-invariants	evidence-invariants	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:243 (TASK-0091 card, prose only)
+TASK-0092	eval/domain/finding-disposition-invariants	finding-disposition-invariants	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:247 (TASK-0092 card, whose meta line reads R1-R2; R1 taken as the earlier bound because the fixtures must precede TASK-0036, prose only)
+TASK-0093	eval/domain/identity-invariants	identity-invariants	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:251 (TASK-0093 card, prose only)
+TASK-0094	eval/domain/policy-invariants	policy-invariants	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:255 (TASK-0094 card, prose only)
+TASK-0095	eval/model/event-schema-coverage	event-schema-coverage	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:259 (TASK-0095 card, prose only)
+TASK-0096	eval/model/terminology-lint	terminology-lint	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:263 (TASK-0096 card, prose only)
+TASK-0097	eval/model/pillar-template-conformance	pillar-template-conformance	derived	-	derived from docs/plans/2026-12-08-execution-plan-v2.html:267 (TASK-0097 card, prose only)
+TASK-0098	eval/memory/asp-namespace-discipline	asp-namespace-discipline	named	docs/plans/2026-12-08-runtime-amendment.html:171	named in the TASK-0098 card's eval-first line
+TASK-0099	eval/memory/receipt-pointer-not-content	receipt-pointer-not-content	named	docs/plans/2026-12-08-runtime-amendment.html:177	named in the TASK-0099 card's eval-first line, and tagged on the US-9.9 acceptance criterion at :223
+TASK-0099	eval/memory/neurostrata-unavailable-no-context-marker	neurostrata-unavailable-no-context-marker	named	docs/plans/2026-12-08-runtime-amendment.html:177	named in the TASK-0099 card's eval-first line, and tagged on the US-9.9 acceptance criterion at :224
+TASK-0100	eval/memory/dedupe-before-inscribe	dedupe-before-inscribe	named	docs/plans/2026-12-08-runtime-amendment.html:183	named in the TASK-0100 card's eval-first line, and tagged on the US-9.9 acceptance criterion at :225
+TASK-0101	eval/memory/pending-inscription-retry	pending-inscription-retry	named	docs/plans/2026-12-08-runtime-amendment.html:189	named in the TASK-0101 card's eval-first line, and tagged on the US-9.9 acceptance criterion at :226
+TASK-0102	eval/memory/gate-independent-of-memory	gate-independent-of-memory	named	docs/plans/2026-12-08-runtime-amendment.html:195	named in the TASK-0102 card's eval-first line, and cited by the R4 exit bullet at :152
+TASK-0103	eval/memory/manual-inscription-lane-checklist	manual-inscription-lane-checklist	named	docs/plans/2026-12-08-runtime-amendment.html:201	named in the TASK-0103 card's eval-first line; release R0 because the card tags it R0 / R4 and the discipline, hence this fixture, starts at R0
+TASK-0104	eval/memory/context-pack-bounds	context-pack-bounds	named	docs/plans/2026-12-08-runtime-amendment.html:207	named in the TASK-0104 card's eval-first line
+TASK-0105	eval/memory/memory-ledger-divergence-report	memory-ledger-divergence-report	named	docs/plans/2026-12-08-runtime-amendment.html:213	named in the TASK-0105 card's eval-first line
+TASK-0106	eval/memory/neurostrata-artifact-pin	neurostrata-artifact-pin	derived	-	derived from docs/plans/2026-12-12-runtime-amendment-a2.md:53 (TASK-0106 row, prose only); release R0 per A4-R2, A2 gives milestones not releases
+TASK-0107	eval/memory/neurostrata-supervisor-boundary	neurostrata-supervisor-boundary	derived	-	derived from docs/plans/2026-12-12-runtime-amendment-a2.md:54 (TASK-0107 row, prose only); release R0 per A4-R2, A2 gives milestones not releases; its daemon-down half is the A1-named eval neurostrata-unavailable-no-context-marker, registered under TASK-0099 and named as TASK-0107's US-9.9 criterion at A2 5.1
+TASK-0108	eval/memory/ledger-projection-replay	ledger-projection-replay	derived	-	derived from docs/plans/2026-12-12-runtime-amendment-a2.md:55 (TASK-0108 row, prose only); release R0 per A4-R2, A2 gives milestones not releases
+TASK-0109	eval/memory/ast-ingest-zone-isolation	ast-ingest-zone-isolation	derived	-	derived from docs/plans/2026-12-12-runtime-amendment-a2.md:56 (TASK-0109 row, prose only); release R0 per A4-R2, A2 gives milestones not releases
+TASK-0110	eval/memory/build-lane-store-isolation	build-lane-store-isolation	derived	-	derived from docs/plans/2026-12-12-runtime-amendment-a2.md:57 (TASK-0110 row, prose only); release R0 per A4-R2, A2 gives milestones not releases
+TASK-0111	eval/memory/licence-scan-reproducible	licence-scan-reproducible	derived	-	derived from docs/plans/2026-12-12-runtime-amendment-a2.md:58 (TASK-0111 row, prose only); release R0 per A4-R2, A2 gives milestones not releases
+TASK-0112	eval/skills/skillindex-verify	skillindex-verify	derived	-	derived from docs/plans/2026-12-12-skills-amendment-a3.md:83 (TASK-0112 row, prose only); the named checks exist and pass, run 2026-12-12
+TASK-0113	eval/skills/vendor-rebuild-deterministic	vendor-rebuild-deterministic	derived	-	derived from docs/plans/2026-12-12-skills-amendment-a3.md:84 (TASK-0113 row, prose only); the rebuild and verify checks exist and pass, run 2026-12-12
+TASK-0114	eval/skills/master-skill-budget	master-skill-budget	derived	-	derived from docs/plans/2026-12-12-skills-amendment-a3.md:85 (TASK-0114 row, prose only); the budget checks exist and pass, run 2026-12-12

@@ -583,6 +583,95 @@ func TestFreshnessWithNoManifestsFailsClosed(t *testing.T) {
 	}
 }
 
+// SUB-0007.3 / T10: the freshness lane records its run in the cron register.
+// The register is append-only JSONL: a second run adds a line and never
+// rewrites the first.
+func TestFreshnessRegisterRecordsRuns(t *testing.T) {
+	f := newFx(t)
+	clearEnv(t, "CI")
+	clearEnv(t, "GITHUB_ACTIONS")
+	reg := f.p("run/cron-register.jsonl")
+	run := func(at string) (int, string, string) {
+		var o, e bytes.Buffer
+		c := Run([]string{"freshness", "-root", f.root, "-at", at, "-register", reg}, &o, &e)
+		return c, o.String(), e.String()
+	}
+	if c, o, e := run("2026-12-12T00:00:00Z"); c != 0 {
+		t.Fatalf("first run: exit %d, want 0 (stdout %q stderr %q)", c, o, e)
+	}
+	first, err := os.ReadFile(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(first), "\n"), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("register has %d lines after one run, want 1: %q", len(lines), first)
+	}
+	var rec struct {
+		SchemaVersion   int    `json:"schema_version"`
+		Lane            string `json:"lane"`
+		Mode            string `json:"mode"`
+		At              string `json:"at"`
+		UpstreamChecked bool   `json:"upstream_checked"`
+		AutoUpdate      bool   `json:"auto_update"`
+		Trees           []struct {
+			Tree      string `json:"tree"`
+			Pinned    string `json:"pinned"`
+			Integrity string `json:"integrity"`
+		} `json:"trees"`
+	}
+	dec := json.NewDecoder(strings.NewReader(lines[0]))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rec); err != nil {
+		t.Fatalf("register line is not a record: %v (%q)", err, lines[0])
+	}
+	if rec.SchemaVersion != 1 || rec.Lane != "vendor-freshness" || rec.Mode != "record-only" ||
+		rec.At != "2026-12-12T00:00:00Z" || rec.UpstreamChecked || rec.AutoUpdate || len(rec.Trees) != 1 {
+		t.Fatalf("unexpected register record: %s", lines[0])
+	}
+	// a second run appends; the first line is untouched
+	if c, _, e := run("2026-12-13T00:00:00Z"); c != 0 {
+		t.Fatalf("second run: exit %d (%q)", c, e)
+	}
+	second, _ := os.ReadFile(reg)
+	if !strings.HasPrefix(string(second), string(first)) {
+		t.Fatalf("second run rewrote the register:\n%s", second)
+	}
+	if got := strings.Count(string(second), "\n"); got != 2 {
+		t.Fatalf("register has %d lines after two runs, want 2", got)
+	}
+}
+
+// The register is a log: a bad input or an unsafe path is refused and the
+// existing content is left byte-identical.
+func TestFreshnessRegisterFailsClosed(t *testing.T) {
+	f := newFx(t)
+	at := "2026-12-12T00:00:00Z"
+	if err := AppendRegister(f.root, "yesterday", f.p("r1.jsonl")); err == nil || !strings.Contains(err.Error(), "RFC 3339") {
+		t.Fatalf("want RFC 3339 error, got %v", err)
+	}
+	if err := AppendRegister(f.root, at, filepath.Join(t.TempDir(), "r.jsonl")); err == nil || !strings.Contains(err.Error(), "inside -root") {
+		t.Fatalf("want inside-root error, got %v", err)
+	}
+	write(t, f.root, "reg.jsonl", `{"partial":`)
+	if err := AppendRegister(f.root, at, f.p("reg.jsonl")); err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("want incomplete-line refusal, got %v", err)
+	}
+	if v, _ := os.ReadFile(f.p("reg.jsonl")); string(v) != `{"partial":` {
+		t.Fatalf("register was modified: %q", v)
+	}
+	os.Mkdir(f.p("dir.jsonl"), 0o755)
+	if err := AppendRegister(f.root, at, f.p("dir.jsonl")); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("want not-a-regular-file error, got %v", err)
+	}
+	if err := os.Symlink(f.p("reg.jsonl"), f.p("link.jsonl")); err != nil {
+		t.Skip(err)
+	}
+	if err := AppendRegister(f.root, at, f.p("link.jsonl")); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("want symlink refusal, got %v", err)
+	}
+}
+
 func TestRunExitCodes(t *testing.T) {
 	f := newFx(t)
 	clearEnv(t, "CI")
@@ -604,7 +693,10 @@ func TestRunExitCodes(t *testing.T) {
 		t.Fatalf("edited: %d %q", c, e)
 	}
 	for _, bad := range [][]string{{}, {"nope"}, {"verify"}, {"verify", "-root", f.root}, {"verify", "-root", f.root, "-all", "-tree", demoTree},
-		{"verify", "-root", f.root, "-tree", demoTree, "extra"}, {"generate", "-root", f.root}, {"freshness"}} {
+		{"verify", "-root", f.root, "-tree", demoTree, "extra"}, {"generate", "-root", f.root}, {"freshness"},
+		{"freshness", "-root", f.root, "-at", "2026-12-12T00:00:00Z"},
+		{"freshness", "-root", f.root, "-at", "2026-12-12T00:00:00Z", "-out", "x.json", "-register", "r.jsonl"},
+		{"freshness", "-root", f.root, "-register", "r.jsonl"}} {
 		if c, _, _ := run(bad...); c != 2 {
 			t.Errorf("args %q: want exit 2, got %d", bad, c)
 		}

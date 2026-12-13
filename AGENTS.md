@@ -7,13 +7,13 @@ Where this file and the full adopted architecture brief (v1.1) disagree, the bri
 ## 1. Project status — read first
 
 - **Design-stage, pilot-only; R0 / M0 skeleton only.** Beyond the documentation (`README.md`, `LICENSE`, `docs/`, plan documents under `docs/plans/`), the repo holds build and verification scaffolding for R0. It implements **no platform functionality**: no scanner, kernel logic, policy evaluation, signing, receipts or `asp` CLI exists. What is present:
-  - Go: a root module (`go.mod`: `cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex` and their `internal/` packages, including the fixture-corpus integrity check `internal/evalcorpus`, the golden harness `internal/goldentest` and the `ci.yml` shape test `internal/ciworkflow`) and three workspace modules in `go.work` (`kernel`, `control-plane`, `gateway`). Of those, `kernel/cmd/kernel` and `gateway/doc.go` are empty stubs; `control-plane/cmd/bootgate` and `control-plane/cmd/ciguard` are the CI gate helpers.
+  - Go: a root module (`go.mod`: `cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex` and their `internal/` packages, including the fixture-corpus integrity check `internal/evalcorpus`, the golden harness `internal/goldentest` and the `ci.yml` shape test `internal/ciworkflow`) and three workspace modules in `go.work` (`kernel`, `control-plane`, `gateway`). Of those, `kernel/cmd/kernel` and `gateway/doc.go` are empty stubs; `control-plane/cmd/bootgate` and `control-plane/cmd/ciguard` are the CI gate helpers, and `control-plane/cmd/securityscan` drives the gitleaks security job.
   - Rust: a separate workspace in `rust/` (`worker-runner`, `parsers`), empty stubs with zero tests.
-  - Evals: the eval registry `eval/index.json` (80 entries: 6 `passing`, 74 `planned`), the fixture corpus `testdata/` with its integrity manifest `testdata/manifest.json`, the golden harness, and the eval drivers `scripts/eval/*.sh`.
+  - Evals: the eval registry `eval/index.json` (117 entries: 9 `passing`, 108 `planned`, covering the breakdown's tasks and the post-breakdown evals registered under plan v2 and amendments A1–A3 — their provenance is `docs/sdd/eval-registration.tsv`), the fixture corpus `testdata/` with its integrity manifest `testdata/manifest.json`, the golden harness, and the eval drivers `scripts/eval/*.sh`.
   - Vendor pinning: `cmd/vendorpin` with the manifest registry in `.github/vendor/`; the one pinned tree is `skills/aep`.
   - Skills: the vendored AEP library `skills/aep` and the master skill `.claude/skills/autonomous-secure-SDLC/` (build-lane tooling only).
-  - CI: `.github/workflows/ci.yml` defines 12 jobs (`bootstrap-eval`, `commit-subjects`, `promotion-guard`, `skills-verify`, `go-checks`, `rust-checks`, `security`, `vendor-integrity`, `docs-lint`, `shell-lint`, `policy-delta`, `ci-required`). It first ran on GitHub in PR #9, where all 12 jobs passed. `policy-delta` is still a SKIP stub, and marking `ci-required` a required check is an owner action not yet taken (`docs/deps/REQUIRED-CHECKS.md`). `.github/CODEOWNERS` exists but routes nothing until branch protection requires code-owner review.
-  - Nothing is built beyond the R0 skeleton, and nothing is production-ready. Toolchains (Go, Rust) are not pinned, and reproducible builds are verified on one machine only.
+  - CI: `.github/workflows/ci.yml` defines 15 jobs (`boot-gate`, `bootstrap-eval`, `commit-subjects`, `promotion-guard`, `skills-verify`, `go-checks`, `rust-checks`, `security`, `vendor-integrity`, `docs-lint`, `shell-lint`, `policy-delta`, `reproducible-build`, `cross-runner-compare`, `ci-required`). It first ran on GitHub in PR #9, where the then-12 jobs passed; on 2026-12-13 all 15 jobs passed on PR #11, and the Ubuntu and macOS runners produced the same kernel hash. That is one run of an empty kernel stub, not a general reproducibility claim. `policy-delta` is still a SKIP stub, and marking `ci-required` a required check is an owner action not yet taken (`docs/deps/REQUIRED-CHECKS.md`). `.github/CODEOWNERS` exists but routes nothing until branch protection requires code-owner review.
+  - Nothing is built beyond the R0 skeleton, and nothing is production-ready. Both toolchains are pinned (`go.work` and every `go.mod` declare Go 1.27.5; the root `rust-toolchain.toml` pins Rust 1.100.1), but reproducible builds are verified on one machine only.
 - **Production deployment is not authorized.** Do not write docs or code that imply otherwise.
 - Never describe a planned feature as shipped. The README "Status & honesty" table is authoritative; if you change what is real, update it in the same PR.
 - Default branch: `develop`. Plan PRs #1 (execution breakdown), #3 (Amendment A1 + fixes) and #8 (skills library, A3) are merged; their documents are on `develop` (see §6).
@@ -104,18 +104,19 @@ Never skip, disable, or quarantine a test to get green.
 - Do not edit existing plan documents in place to resolve conflicts — conflicts are ruled on in the SDD ledger; amend via a new amendment doc.
 - Doc style: keep claims honest (real / in progress / planned); preserve Mermaid diagrams and badges unless the change is the point of the PR; quotes attributed to the architecture brief must be verbatim.
 - Layout that now exists: Go root module plus `go.work` with `kernel`, `control-plane`, `gateway`; Rust workspace in `rust/`; `/bin` and `/dist` git-ignored; fixtures under `testdata/` with `testdata/manifest.json`; eval registry `eval/index.json`. Still planned and **not present**: per-context `GLOSSARY.md` files and the root `GLOSSARY-MAP.md` (TASK-0079/0080).
+- **Toolchain pins.** Builds, CI and tests use the pinned stable toolchains only. A nightly toolchain is allowed solely for fuzz runs (`cargo +nightly fuzz …`, TASK-0005) and never replaces the pin for builds, CI or tests; do not add a nightly channel to `rust-toolchain.toml`.
 
 ## 9. Commands
 
-All commands below were run once on 2026-12-12 at the time of writing and passed (Go 1.24.7, Rust/cargo 1.97.0). Run from the repo root unless noted. Go and Rust toolchains are not pinned.
+On 2026-12-13, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 73 passed and 0 failed. That launcher rejects `--manifest-path`, so Cargo is run from `rust/`. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Cross-runner reproducibility has been observed once, for the empty kernel stub (PR #11); it is not established in general.
 
 ```bash
 bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
 go vet ./... && go test ./...                        # root module only (cmd/, internal/)
 (cd kernel && go vet ./... && go test ./...)         # likewise in control-plane and gateway; the workspace modules are separate, root ./... does not cover them
 go build ./kernel/... ./control-plane/... ./gateway/...
-cargo build --locked --offline --manifest-path rust/Cargo.toml
-cargo test --locked --offline --manifest-path rust/Cargo.toml   # passes with 0 tests; none exist yet
+(cd rust && cargo build --locked --offline)
+(cd rust && cargo test --locked --offline)          # passes with 0 tests; none exist yet
 go run ./cmd/doclint                                 # relative links and anchors in README.md, AGENTS.md, docs/**/*.md
 go run ./cmd/vendorpin verify -all                   # vendored-tree hash manifests (.github/vendor/)
 go run ./cmd/skillindex verify                       # skills/aep index

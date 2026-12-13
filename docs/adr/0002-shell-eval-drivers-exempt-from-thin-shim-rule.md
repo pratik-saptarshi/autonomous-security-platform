@@ -24,5 +24,5 @@ AGENTS.md §4 says shell is "thin fail-closed shims only; no logic". Three eval 
 - Risk accepted: shell assertions are harder to unit-test than Go. Mitigation: the drivers are themselves mutation-tested by independent reviewers, and the Go tools they exercise have their own `go test` suites.
 
 ## Not covered / open
-- The inline `security` job shell (see item 3).
+- The inline `security` job shell (see item 3). **Resolved:** it now lives in `control-plane/cmd/securityscan` (Go), and the workflow step is a thin call.
 - A line-count or complexity cap for the drivers is not set. Revisit at the M1 milestone if the drivers keep growing.

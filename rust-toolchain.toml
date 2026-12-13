@@ -1,0 +1,10 @@
+# Rust toolchain pin (T7). This file sits at the repository root on purpose:
+# rustup resolves the toolchain from the working directory and searches upward,
+# so both documented Cargo invocations (from the root and from rust/) find it,
+# and one pin cannot disagree with a second pin under rust/.
+# The components are here because the rust-checks CI job runs cargo fmt and
+# cargo clippy; profile = "minimal" keeps the rest out.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

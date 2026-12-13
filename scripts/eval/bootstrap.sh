@@ -10,8 +10,8 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "FAIL: not inside a 
 GO_BUILD_CMD='go build ./kernel/... ./control-plane/... ./gateway/...'
 GO_VET_CMD='go vet ./kernel/... ./control-plane/... ./gateway/...'
 GO_TEST_CMD='go test ./kernel/... ./control-plane/... ./gateway/...'
-CARGO_BUILD_CMD='cargo build --locked --offline --manifest-path rust/Cargo.toml'
-CARGO_TEST_CMD='cargo test --locked --offline --manifest-path rust/Cargo.toml'
+CARGO_BUILD_CMD='(cd rust && cargo build --locked --offline)'
+CARGO_TEST_CMD='(cd rust && cargo test --locked --offline)'
 
 export GOFLAGS=-mod=readonly GOPROXY=off GOTOOLCHAIN=local CARGO_NET_OFFLINE=true
 
@@ -138,8 +138,30 @@ else
   tail -n 4 "$TMP/k1.log" | sed 's/^/    | /'
 fi
 
-echo "-- README honesty"
-if grep -qF "pinned toolchains" "$A/README.md"; then fail "README claims 'pinned toolchains' (nothing is pinned)"; else pass "README does not claim pinned toolchains"; fi
+echo "-- SUB-0001.4 cross-runner artifact record (compare rejects every defect)"
+check_in "$A" "reproducible build compare eval (scripts/eval/reproducible_build_test.sh)" 'bash scripts/eval/reproducible_build_test.sh'
+
+echo "-- T7 toolchain pins"
+check_in "$A" "go.work and every go.mod declare go 1.27.5 and toolchain go1.27.5" '
+  for f in go.work go.mod kernel/go.mod control-plane/go.mod gateway/go.mod; do
+    grep -qx "go 1.27.5" "$f" || { echo "$f does not declare go 1.27.5"; exit 1; }
+    grep -qx "toolchain go1.27.5" "$f" || { echo "$f does not pin toolchain go1.27.5"; exit 1; }
+  done'
+check_in "$A" "the running Go is exactly go1.27.5 (GOTOOLCHAIN=local turns a mismatch into a failure)" '
+  go version | grep -Eq "^go version go1\.27\.5 "'
+check_in "$A" "rust-toolchain.toml at the repo root pins channel 1.100.1" '
+  grep -qx "channel = \"1.100.1\"" rust-toolchain.toml'
+check_in "$A" "no rust/rust-toolchain.toml (one pin at the root, found from rust/ by upward search)" '
+  test ! -e rust/rust-toolchain.toml'
+check_in "$A" "the running cargo is exactly 1.100.1" '
+  cargo --version | grep -Eq "^cargo 1\.100\.1 "'
+
+echo "-- README honesty: the pins are stated, the cross-runner limit is kept"
+for v in "Go 1.27.5" "Rust 1.100.1"; do
+  if grep -qF "$v" "$A/README.md"; then pass "README states the pinned toolchain: $v"; else fail "README does not state the pinned toolchain: $v"; fi
+done
+if grep -qiF "toolchains are not pinned" "$A/README.md"; then fail "README still says toolchains are not pinned"; else pass "README does not say toolchains are not pinned"; fi
+if grep -qF "different runners" "$A/README.md"; then pass "README keeps the cross-runner limitation"; else fail "README dropped the cross-runner reproducibility limitation"; fi
 
 echo "-- CI workflow wiring"
 check_in "$A" "ci.yml runs the bootstrap eval" 'grep -q "scripts/eval/bootstrap.sh" .github/workflows/ci.yml'

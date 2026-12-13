@@ -17,8 +17,46 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: scripts/eval/bootstrap.sh
+
+  # SUB-0001.4: two clean kernel builds per runner on one fixed target, then a
+  # comparison across runners. It passed once (PR #11, 2026-12-13) for the empty
+  # kernel stub; reproducibility across runners is not established beyond that.
+  reproducible-build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+      - name: two clean builds of the kernel, same commit, this runner
+        run: scripts/eval/reproducible_build.sh build "$RUNNER_TEMP/repro"
+        env:
+          RUNNER_LABEL: ${{ matrix.os }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-sha-${{ matrix.os }}
+          path: ${{ runner.temp }}/repro/kernel.sha256
+          if-no-files-found: error
+
+  # Compares the per-runner hashes. A failed matrix leg skips this job, and
+  # ci-required counts skipped as failed.
+  cross-runner-compare:
+    needs: reproducible-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/artifacts
+      - name: compare the kernel hashes from both runners
+        run: scripts/eval/reproducible_build.sh compare "$RUNNER_TEMP/artifacts"
 
   commit-subjects:
     if: github.event_name == 'pull_request'
@@ -30,7 +68,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go build -trimpath -o bin/ciguard ./control-plane/cmd/ciguard
       - run: scripts/ci/commit-subjects.sh "$BASE_SHA" "$HEAD_SHA"
         env:
@@ -45,7 +83,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go build -trimpath -o bin/ciguard ./control-plane/cmd/ciguard
       - run: bin/ciguard promotion "$BASE_REF" "$HEAD_REF" "$BASE_REPO" "$HEAD_REPO"
         env:
@@ -54,6 +92,37 @@ jobs:
           BASE_REPO: ${{ github.repository }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
 
+  # `bootgate boot` over the files the repository cannot work without (T10).
+  # Every spec is a real file an existing job reads; there is no policy bundle,
+  # so no policy blob is pretended to exist. A missing, empty or symlinked file
+  # blocks here. The expected set is pinned in internal/ciworkflow.
+  boot-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+      - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
+      - name: boot gate, required repository files
+        run: |
+          scripts/ci/bootgate.sh boot \
+            blob:go-work=go.work \
+            blob:root-go-mod=go.mod \
+            blob:kernel-go-mod=kernel/go.mod \
+            blob:control-plane-go-mod=control-plane/go.mod \
+            blob:gateway-go-mod=gateway/go.mod \
+            blob:rust-manifest=rust/Cargo.toml \
+            blob:rust-lockfile=rust/Cargo.lock \
+            blob:rust-toolchain=rust-toolchain.toml \
+            blob:ci-workflow=.github/workflows/ci.yml \
+            blob:eval-index=eval/index.json \
+            blob:corpus-manifest=testdata/manifest.json \
+            blob:skills-manifest=skills/aep/MANIFEST.json \
+            blob:readme=README.md \
+            blob:agents=AGENTS.md
+
   skills-verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,7 +130,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go run ./cmd/skillindex verify
 
   # Job families (TASK-0006). Each job runs one toolchain, so a failure is
@@ -75,7 +144,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - name: gofmt
         run: |
           out=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
@@ -90,6 +159,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # rust-toolchain.toml at the repo root pins the toolchain (rustup reads it
+      # from the working directory, which is the root for every step here). This
+      # step makes the pin evidence rather than an assumption: if rustup ignores
+      # the file or the channel is unavailable, the job fails instead of using
+      # whatever toolchain the runner ships.
+      - name: rust toolchain pin
+        run: rustc --version | grep -F 'rustc 1.100.1 '
       - name: cargo fmt
         run: cargo fmt --all --manifest-path rust/Cargo.toml -- --check
       - name: cargo clippy
@@ -106,24 +182,18 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       # The Go step only builds the scan gate that runs and judges the scanner.
       - name: Build the scan gate
         run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
-      # Integrity only: the expected sha256 is pinned in this file, but it was
-      # taken from the same release channel as the archive, so it does not
-      # prove authenticity (same limitation as NeuroStrata issue #750).
-      - name: Install gitleaks (version and sha256 pinned)
-        run: |
-          curl -fsSL --connect-timeout 15 --max-time 180 --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
-          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-      - name: gitleaks working tree (through the scan gate)
-        run: |
-          scripts/ci/bootgate.sh scan -name gitleaks-tree -out "$RUNNER_TEMP/gitleaks-tree.json" -- "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-tree.json" .
-      - name: gitleaks full history (through the scan gate)
-        run: |
-          scripts/ci/bootgate.sh scan -name gitleaks-history -out "$RUNNER_TEMP/gitleaks-history.json" -- "$RUNNER_TEMP/gitleaks" git --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-history.json" .
+      # The download, pinned version/URL/sha256, extraction and both scans live
+      # in the Go command; this step is the thin call. Integrity only: the
+      # expected sha256 was taken from the same release channel as the archive,
+      # so it does not prove authenticity (same limitation as NeuroStrata #750).
+      - name: Build the security scanner driver
+        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan
+      - name: gitleaks tree and history (through the scan gate)
+        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"
 
   vendor-integrity:
     runs-on: ubuntu-latest
@@ -132,7 +202,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go run ./cmd/vendorpin verify -all
 
   docs-lint:
@@ -142,7 +212,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go run ./cmd/doclint
 
   shell-lint:
@@ -163,7 +233,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
       - run: scripts/ci/bootgate.sh notrun policy-delta policy
 
@@ -173,15 +243,15 @@ jobs:
   # is reported, never counted as a pass, and blocks if it fails.
   ci-required:
     if: always() && github.event_name == 'pull_request'
-    needs: [bootstrap-eval, commit-subjects, promotion-guard, skills-verify, go-checks, rust-checks, security, vendor-integrity, docs-lint, shell-lint, policy-delta]
+    needs: [boot-gate, bootstrap-eval, commit-subjects, promotion-guard, skills-verify, go-checks, rust-checks, security, vendor-integrity, docs-lint, shell-lint, policy-delta, reproducible-build, cross-runner-compare]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
       - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
-      - run: scripts/ci/bootgate.sh needs -required bootstrap-eval,commit-subjects,promotion-guard,skills-verify,go-checks,rust-checks,security,vendor-integrity,docs-lint,shell-lint -reported policy-delta
+      - run: scripts/ci/bootgate.sh needs -required boot-gate,bootstrap-eval,commit-subjects,promotion-guard,skills-verify,go-checks,rust-checks,security,vendor-integrity,docs-lint,shell-lint,reproducible-build,cross-runner-compare -reported policy-delta
         env:
           NEEDS: ${{ toJSON(needs) }}

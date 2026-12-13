@@ -3,7 +3,9 @@
 Status: **owner action pending.** Marking a status check as required is a repository
 setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
 it. Until the owner does, nothing here blocks a merge; the jobs only report.
-The workflow itself has run on GitHub: all 12 jobs passed on PR #9 (2026-12-12).
+The workflow itself has run on GitHub: all 12 jobs of that run passed on PR #9 (2026-12-12).
+On 2026-12-13 all 15 jobs passed on PR #11, including the three jobs added later
+(`boot-gate`, `reproducible-build`, `cross-runner-compare`).
 
 ## The one context to mark required: `ci-required`
 
@@ -19,6 +21,8 @@ How it works:
   `toJSON(needs)` from the `NEEDS` environment variable (never interpolated into the script body).
 - Every job in `-required` must have result `success`. `skipped`, `cancelled`, `failure`,
   an empty result and a missing result all block. A job in `needs` that is in neither list also blocks.
+- A matrix job appears in `needs` once, with the result of the whole job: one failed
+  `reproducible-build` leg makes the result `failure`, so the aggregate blocks.
 - `policy-delta` is `-reported`: it must be `success` (it fails if `policy/` appears) but it is
   printed as `SKIP: policy-delta: reported only ...`, never `PASS`. The list is explicit in the workflow and
   covered by `internal/ciworkflow`. When a real policy-delta check exists, move it to `-required`.
@@ -42,10 +46,11 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 
 | Job | Family | Notes |
 |---|---|---|
+| `boot-gate` | preflight: `bootgate boot` over the required repository files | the exact `name=path` set is pinned by `internal/ciworkflow`; there is no policy bundle, so none is required |
 | `bootstrap-eval` | all-family clean-clone eval (TASK-0001) | see overlap below |
 | `go-checks` | Go: gofmt, vet, test over all workspaces | |
 | `rust-checks` | Rust: fmt, clippy, test over `rust/` | no Rust tests exist yet |
-| `security` | gitleaks tree and history, run through the scan gate | checksum-verified install |
+| `security` | gitleaks tree and history, run through the scan gate | install and scans driven by `control-plane/cmd/securityscan` |
 | `vendor-integrity` | `vendorpin verify -all` | also fails a PROVENANCE.md outside a registered tree |
 | `docs-lint` | relative links and anchors in README, AGENTS, docs | README.md and AGENTS.md must exist |
 | `shell-lint` | shellcheck (warning and above) on tracked `*.sh` | |
@@ -53,6 +58,8 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 | `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
 | `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
+| `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one record per runner (`runner`, `commit`, `target`, `sha256`), written only after the two local builds agree; first passed on PR #11 (2026-12-13), for the empty kernel stub only |
+| `cross-runner-compare` | compares the per-runner kernel records | requires exactly one `ubuntu-latest` and one `macos-latest` record, all at the expected commit (`GITHUB_SHA`) and `linux/amd64` target, with equal hashes; a duplicate or missing runner, wrong commit/target, different hash, or empty/malformed record fails; first passed on PR #11 (2026-12-13), for the empty kernel stub only |
 
 ## Known limits
 
@@ -62,14 +69,36 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   gate eval and the ci.yml shape test (new here), the skill-index tests and the commit-subject checks. A deliberate Go
   vet failure therefore fails `go-checks` and `bootstrap-eval`, and a broken doc link fails `docs-lint` and `bootstrap-eval`.
   Slimming `bootstrap-eval` to remove the overlap needs an owner ruling and is not done.
-- `security` installs gitleaks v8.28.0 and verifies the pinned sha256 of the archive before extracting it. The pinned
-  checksum came from the same release channel, so this gives integrity, not authenticity (same limitation as NeuroStrata
-  issue #750). The scan gate blocks on a non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
+- `security` is driven by `control-plane/cmd/securityscan` (Go), and the workflow step is a thin call. The command
+  downloads gitleaks v8.28.0, and refuses a non-200 response, a truncated or oversized body, a checksum mismatch, and an
+  unsafe or missing archive member before anything is extracted or executed; it then runs both scans through the scan
+  gate. The pinned version, URL and sha256 live in that command. The pinned checksum came from the same release channel,
+  so this gives integrity, not authenticity (same limitation as NeuroStrata issue #750). The scan gate blocks on a
+  non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
+- **Gate self-probe.** Before installing anything, `securityscan` probes the gate twice and requires its exact contract
+  on stdout: an empty gate must print `FAIL: boot gate: no checks given (an empty gate proves nothing)` and exit 1, and
+  a present blob must print `PASS: <name>` and `OK: boot gate (1 checks)` and exit 0. A gate that is silent, inert
+  (always exit 0) or imitates only one line is refused, and nothing is downloaded. This is a liveness check, not an
+  honesty proof: a hostile gate binary that prints exactly those lines and then ignores the scans would still pass it.
+  The probe's expected strings are pinned by a test that compiles the real `bootgate` and probes it through
+  `checkGate` with the gate path resolved the same way `run()` does, so a wording or path-resolution change fails the
+  build instead of weakening the probe.
 - Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
   `persist-credentials: false` are a later hardening decision.
-- The Rust toolchain is not pinned: a new clippy lint on a newer runner toolchain can fail `rust-checks` without a code change.
+- The Rust toolchain is pinned by the root `rust-toolchain.toml` (1.100.1); moving the pin can surface new clippy lints in `rust-checks`.
 - `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
-- `internal/ciworkflow` checks the text shape of `ci.yml` only. The workflow has since run on GitHub: PR #9 passed all
-  12 jobs, including the `ci-required` aggregate (its log shows PASS for the ten required jobs and
-  `SKIP: policy-delta: reported only`). Still unproven on GitHub: a failing job feeding the aggregate, a required context
+- `internal/ciworkflow` checks the text shape of `ci.yml` only, with no YAML parser. The `security` job is compared as
+  a whole block against an expected block held in the checker: blank lines and full-line comments are ignored, inline
+  comments are not, so an added step, key, flag, quoted key, flow mapping or inline comment fails. Every non-indented,
+  non-comment line of the workflow must be one of the top-level keys `ci.yml` uses (`name`, `on`, `permissions`,
+  `jobs`), each exactly once, so a workflow-level `env:` or `defaults:`, a quoted key, a flow mapping at column 0 or a
+  duplicate key is rejected. The other jobs keep their per-line checks (pinned actions, timeouts, conditions,
+  toolchain purity, error swallowing, and so on). Only `reproducible-build` may carry a matrix: its strategy block
+  (exactly `os: [ubuntu-latest, macos-latest]`) and `runs-on: ${{ matrix.os }}` are compared exactly, and every other
+  job must be `runs-on: ubuntu-latest` with no strategy.
+  A text check does not prove what GitHub executes: it cannot prove that a step runs, that the binaries behave, or
+  that GitHub honours the YAML.
+  The workflow has run on GitHub: PR #9 passed all 12 jobs, including the `ci-required` aggregate (its log shows PASS
+  for the ten required jobs and `SKIP: policy-delta: reported only`), and on 2026-12-13 all 15 jobs passed on PR #11,
+  including `ci-required`. Still unproven on GitHub: a failing job feeding the aggregate, a required context
   that never reports, and branch-protection behaviour.

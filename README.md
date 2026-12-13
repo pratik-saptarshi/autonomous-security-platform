@@ -230,8 +230,8 @@ The surviving design is the one above. The rejected ideas — consensus tiering 
 
 | | |
 |---|---|
-| **Real today** | The adopted architecture brief (v1.1), the product and architecture roadmaps, the decision record, and this repository's design documentation. Also real, but scaffolding only: a Go workspace (mostly empty stubs; `control-plane` holds only the CI gate helpers) and a Rust workspace of empty stubs, both of which build, a fixture corpus and eval registry (6 of 80 entries `passing`, the rest `planned`), a golden-file harness, a vendor-pinning verifier, a vendored skills library for the build lane, a doc-link linter, and a CI workflow definition. None of this is platform functionality. |
-| **In progress** | R0 / M0 — repository, toolchain, and gate skeleton. M0 is not complete: toolchains are not pinned, cross-runner reproducibility is unverified, and several M0 tasks are not started. The CI workflow (`.github/workflows/ci.yml`, 12 jobs) first ran on GitHub in PR #9, where all 12 jobs passed; `ci-required` is not yet a required check, and `.github/CODEOWNERS` routes nothing until branch protection requires code-owner review (see [`docs/deps/REQUIRED-CHECKS.md`](docs/deps/REQUIRED-CHECKS.md)). |
+| **Real today** | The adopted architecture brief (v1.1), the product and architecture roadmaps, the decision record, and this repository's design documentation. Also real, but scaffolding only: a Go workspace (mostly empty stubs; `control-plane` holds only the CI gate helpers) and a Rust workspace of empty stubs, both of which build, a fixture corpus and eval registry (9 of 117 entries `passing`, the rest `planned`), a golden-file harness, a vendor-pinning verifier, a vendored skills library for the build lane, a doc-link linter, and a CI workflow definition. None of this is platform functionality. |
+| **In progress** | R0 / M0 — repository, toolchain, and gate skeleton. M0 is not complete: the Go and Rust toolchains are pinned in-repo, but cross-runner reproducibility has been observed only once and several M0 tasks are not started. The CI workflow (`.github/workflows/ci.yml`, 15 jobs) first ran on GitHub in PR #9, where its then-12 jobs passed; on 2026-12-13 all 15 jobs passed on PR #11, and the Ubuntu and macOS runners produced the same kernel hash. That is one run of an empty kernel stub, not a general reproducibility claim. `ci-required` is not yet a required check, and `.github/CODEOWNERS` routes nothing until branch protection requires code-owner review (see [`docs/deps/REQUIRED-CHECKS.md`](docs/deps/REQUIRED-CHECKS.md)). |
 | **Planned (design targets)** | The CLI, kernel, control plane, signing service, adapters, and every capability described above. None of it is shipped yet, and nothing in this repository is production-ready. |
 | **Not authorized** | Production deployment. This is a pilot, for one operator's own repositories. Graduating, staying a pilot, shrinking, or retiring is a separate decision, made on pilot evidence. |
 | **Not claimed** | No compliance certification, no CNAPP/SIEM/GRC replacement, no enterprise/multi-tenant readiness. |
@@ -240,25 +240,27 @@ If a feature isn't listed as real today, assume it doesn't exist yet — and if 
 
 ## Building (R0 skeleton)
 
-The repository contains a Go workspace (`kernel`, `control-plane`, `gateway`; the first and last are empty stubs, and `control-plane` holds only the CI gate helpers `bootgate` and `ciguard`), a root Go module with the verification tools (`cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex`), and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`, empty stubs with no tests). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the installed toolchains (Go 1.24+ minimum, current stable Rust).
+The repository contains a Go workspace (`kernel`, `control-plane`, `gateway`; the first and last are empty stubs, and `control-plane` holds only the CI gate helpers `bootgate`, `ciguard` and `securityscan`), a root Go module with the verification tools (`cmd/doclint`, `cmd/vendorpin`, `cmd/skillindex`), and a separate Rust workspace (`rust/`: `worker-runner`, `parsers`, empty stubs with no tests). They build but implement no platform functionality, and nothing here changes the status table above. Both have zero third-party dependencies, so no network is needed beyond the pinned toolchains.
+
+Both toolchains are pinned in-repo: `go.work` and every `go.mod` declare Go 1.27.5 (in the `go` and `toolchain` directives), every Go CI step installs 1.27.5, and the root [`rust-toolchain.toml`](rust-toolchain.toml) pins Rust 1.100.1. The Rust pin sits at the repository root because rustup resolves the toolchain from the working directory and searches upward, so every Cargo invocation (from the root or from `rust/`) finds it; a second pin under `rust/` could disagree with it.
 
 ```bash
 go build ./kernel/... ./control-plane/... ./gateway/...
-cargo build --locked --offline --manifest-path rust/Cargo.toml
+(cd rust && cargo build --locked --offline)
 ```
 
 Verification (each was run once and passed locally on 2026-12-12; each also runs in CI, green on PR #9):
 
 ```bash
 go vet ./... && go test ./...                 # root module; repeat inside kernel/, control-plane/, gateway/ (separate modules)
-cargo test --locked --offline --manifest-path rust/Cargo.toml   # 0 tests exist yet
+(cd rust && cargo test --locked --offline)    # 0 tests exist yet
 go run ./cmd/doclint                          # links and anchors in README, AGENTS, docs
 go run ./cmd/vendorpin verify -all            # vendored-tree hash manifests
 go run ./cmd/skillindex verify                # skills library index
 bash scripts/eval/bootstrap.sh                # full clean-clone eval; must end "0 failed"
 ```
 
-The last is the full check (clean clone, both builds, commit-subject rejection, same-machine reproducible-build check). Branch and commit rules are in [`docs/BRANCHING.md`](docs/BRANCHING.md). Reproducibility across different runners is **not** yet verified.
+The last is the full check (clean clone, both builds, commit-subject rejection, same-machine reproducible-build check). The CI jobs `reproducible-build` (ubuntu + macos matrix) and `cross-runner-compare` are the cross-runner form of SUB-0001.4: two clean kernel builds per runner on one fixed target, then the per-runner hashes are compared. On 2026-12-13 (PR #11) they passed once, for the empty kernel stub; reproducibility across different runners is **not** established beyond that. Branch and commit rules are in [`docs/BRANCHING.md`](docs/BRANCHING.md).
 
 ## Getting started
 

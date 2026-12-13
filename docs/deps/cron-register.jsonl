@@ -1,0 +1,1 @@
+{"schema_version":1,"lane":"vendor-freshness","mode":"record-only","at":"2026-12-13T06:13:58Z","upstream_checked":false,"auto_update":false,"trees":[{"tree":"skills/aep","pinned":"d7ee79f2b696fb1880ecf71e8887e7c3479734ff","integrity":"ok"}]}
