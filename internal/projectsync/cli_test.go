@@ -137,7 +137,7 @@ func fakeBoard(t *testing.T) func(r gqlRequest, n int) (gqlReply, bool) {
 		case strings.Contains(r.Query, "fields("):
 			projectDone = true
 			return gqlReply{Data: projectPayload("Autonomous Security Platform — Planning", []any{
-				singleSelect("F_status", "Status", "Todo", "o_todo", "In progress", "o_prog", "Done", "o_done"),
+				singleSelect("F_status", "Status", "Todo", "o_todo", "In Progress", "o_prog", "Done", "o_done"),
 				singleSelect("F_release", "Release", "R0", "r0", "R1", "r1"),
 			})}, true
 		case strings.Contains(r.Query, "items("):
@@ -154,9 +154,10 @@ func fakeBoard(t *testing.T) func(r gqlRequest, n int) (gqlReply, bool) {
 			}
 			return gqlReply{Data: itemsPage(nodes, false, nil)}, true
 		case strings.Contains(r.Query, "mutation"):
+			// Echo the item the mutation targeted, as GitHub does.
 			return gqlReply{Data: map[string]any{
 				"addProjectV2DraftIssue":        map[string]any{"projectItem": map[string]any{"id": "I_new"}},
-				"updateProjectV2ItemFieldValue": map[string]any{"projectV2Item": map[string]any{"id": "I_2"}},
+				"updateProjectV2ItemFieldValue": map[string]any{"projectV2Item": map[string]any{"id": r.Variables["itemId"]}},
 			}}, true
 		}
 		return gqlReply{}, false
@@ -225,14 +226,26 @@ func TestRunApplyWithFlagApplies(t *testing.T) {
 	if !strings.Contains(out, "applied") {
 		t.Errorf("apply printed no summary:\n%s", out)
 	}
-	var mutations int
+	// The fixture plans exactly two Status updates: TASK-0002 Todo->Done on I_2
+	// and TASK-0003 In Progress->Todo on I_3. Each mutation must target its own
+	// item with the option the plan chose.
+	type target struct{ item, option string }
+	var got []target
 	for _, r := range f.Requests() {
-		if strings.Contains(r.Query, "mutation") {
-			mutations++
+		if strings.Contains(r.Query, "updateProjectV2ItemFieldValue") {
+			item, _ := r.Variables["itemId"].(string)
+			option, _ := r.Variables["optionId"].(string)
+			got = append(got, target{item, option})
 		}
 	}
-	if mutations == 0 {
-		t.Error("apply -apply sent no mutation")
+	want := []target{{"I_2", "o_done"}, {"I_3", "o_todo"}}
+	if len(got) != len(want) {
+		t.Fatalf("mutations = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("mutation %d = %v, want %v", i, got[i], want[i])
+		}
 	}
 }
 
@@ -245,7 +258,7 @@ func TestRunApplyReportsChanges(t *testing.T) {
 		switch {
 		case strings.Contains(r.Query, "fields("):
 			return gqlReply{Data: projectPayload("Planning", []any{
-				singleSelect("F_status", "Status", "Todo", "o_todo", "In progress", "o_prog", "Done", "o_done"),
+				singleSelect("F_status", "Status", "Todo", "o_todo", "In Progress", "o_prog", "Done", "o_done"),
 				singleSelect("F_release", "Release", "R0", "r0", "R1", "r1"),
 			})}, true
 		case strings.Contains(r.Query, "items("):
@@ -306,7 +319,7 @@ func TestRunVerifyCleanBoard(t *testing.T) {
 		switch {
 		case strings.Contains(r.Query, "fields("):
 			return gqlReply{Data: projectPayload("P", []any{
-				singleSelect("F_status", "Status", "Todo", "o_todo", "In progress", "o_prog", "Done", "o_done"),
+				singleSelect("F_status", "Status", "Todo", "o_todo", "In Progress", "o_prog", "Done", "o_done"),
 				singleSelect("F_release", "Release", "R0", "r0", "R1", "r1"),
 			})}, true
 		case strings.Contains(r.Query, "items("):

@@ -25,13 +25,14 @@ brief) is not created and does not stop the plan: it is listed as
 it counts as drift, so `verify` exits 1 while it exists. `apply` repeats the line in its report.
 No title is ever invented. The line depends on the board: a card under the bare ID matches by identity, is updated like any
 other, and is not listed, so `0 untitled` does not mean every task has a title.
-Ruling R2: the ledger's status vocabulary is closed. `Status` is `Done` only for `complete`, and
-`Todo` only for an explicit not-started word (`open`, `todo`, `not started`, case-insensitive).
-Every other cell — `in progress`, `blocked`, `fix round 1`, an empty cell — states no status at
-all, so the item carries no `Status` and the live value is left alone, never downgraded. A task
-with no ledger row is treated the same way. A `Done -> Todo` change is only planned from an
-explicit open row and is printed as `DOWNGRADE`, distinctly from `UPDATE`. A live value outside
-the tool's vocabulary (for example a human's `In progress`) is never overwritten.
+Ruling R2: the ledger's status vocabulary is closed. `Status` is `Done` for `complete`, `In Progress`
+for `in progress` or `blocked`, and `Todo` for an explicit not-started word (`open`, `todo`,
+`not started`, case-insensitive, bold markers ignored). Every other cell — `fix round 1`, an empty
+cell — states no status at all, so the item carries no `Status` and the live value is left alone. A
+task with no ledger row is treated the same way. A `Done -> Todo` change is printed as `DOWNGRADE`,
+distinctly from `UPDATE`; a `Done -> In Progress` change is an ordinary `UPDATE`. A live value
+outside the tool's vocabulary is never overwritten. The option strings are the board's exact
+spellings (`Todo`, `In Progress`, `Done`).
 
 ## Identity, and what counts as an item
 

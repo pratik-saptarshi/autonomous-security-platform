@@ -187,23 +187,24 @@ func titles(p Projection) []string {
 
 // viewFixture is a live board matching repoFixture partially. Titles carry the
 // real board shape ("ID — text"): TASK-0001 is Done, TASK-0002 is Todo (drift),
-// TASK-0003 carries a human value the tool must never overwrite, SUB-0001.1 is a
-// subtask the tool owns but does not manage, and two foreign items exist.
+// TASK-0003 is In Progress against an explicit open ledger row (so it is
+// updated to Todo), SUB-0001.1 is a subtask the tool owns but does not manage,
+// and two foreign items exist.
 func viewFixture() *ProjectView {
 	return &ProjectView{
 		ID:    "PVT_kw",
 		Title: "Autonomous Security Platform — Planning",
 		Fields: map[string]Field{
-			"Status":  {ID: "F_status", Options: map[string]string{"Todo": "o_todo", "In progress": "o_prog", "Done": "o_done"}},
+			"Status":  {ID: "F_status", Options: map[string]string{"Todo": "o_todo", "In Progress": "o_prog", "Done": "o_done"}},
 			"Release": {ID: "F_release", Options: map[string]string{"R0": "r0", "R1": "r1"}},
 		},
 		Items: []Node{
 			{ID: "I_1", Title: "TASK-0001 — Repository skeleton: Go + Rust workspaces", Values: map[string]string{"Status": "Done"}},
 			{ID: "I_2", Title: "TASK-0002 — Fixture corpus layout", Values: map[string]string{"Status": "Todo"}},
-			{ID: "I_3", Title: "TASK-0003 — Golden-file harness", Values: map[string]string{"Status": "In progress"}},
+			{ID: "I_3", Title: "TASK-0003 — Golden-file harness", Values: map[string]string{"Status": "In Progress"}},
 			{ID: "I_s1", Title: "SUB-0001.1 — Go workspace layout", Values: map[string]string{"Status": "Done"}},
 			{ID: "I_f1", Title: "Foreign item alpha", Values: map[string]string{"Status": "Todo"}},
-			{ID: "I_f2", Title: "[P1] Foreign bracket item", Values: map[string]string{"Status": "In progress"}},
+			{ID: "I_f2", Title: "[P1] Foreign bracket item", Values: map[string]string{"Status": "In Progress"}},
 		},
 	}
 }

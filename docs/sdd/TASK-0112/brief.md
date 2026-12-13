@@ -1,5 +1,7 @@
 # Implementer brief — TASK-0112 (`skillindex` tool; run 1 of ≤4)
 
+TASK-0112 skillindex tool: build and verify, deterministic, stdlib only
+
 Process: follow `docs/sdd/TEMPLATE-implementer.md` exactly, with ONE override: work in the git worktree named in your prompt (not the main tree), on the branch already checked out there; do not push or open a PR. Anchor: CAP-9 → FEAT-9.9 → TASK-0112 (INTERNAL, F4; the task fixtures stand in for story criteria; registration pending owner confirmation, see `docs/plans/2026-12-12-skills-amendment-a3.md` §6, which is your spec: read it fully first). Report: `docs/sdd/TASK-0112/report.md`.
 
 ## Language and dependency rules (hard)

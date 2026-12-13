@@ -206,7 +206,7 @@ func TestFetchItemsPaginates(t *testing.T) {
 				t.Errorf("page 2 after = %v, want c1", r.Variables["after"])
 			}
 			return gqlReply{Data: itemsPage([]any{
-				itemNode("I_3", "TASK-0003", singleValue("Status", "In progress")),
+				itemNode("I_3", "TASK-0003", singleValue("Status", "In Progress")),
 			}, false, nil)}, true
 		}
 		return gqlReply{}, false
@@ -219,7 +219,7 @@ func TestFetchItemsPaginates(t *testing.T) {
 	if len(v.Items) != 3 {
 		t.Fatalf("items = %d, want 3", len(v.Items))
 	}
-	if v.Items[0].Values["Status"] != "Done" || v.Items[2].Values["Status"] != "In progress" {
+	if v.Items[0].Values["Status"] != "Done" || v.Items[2].Values["Status"] != "In Progress" {
 		t.Errorf("values = %+v", v.Items)
 	}
 }
