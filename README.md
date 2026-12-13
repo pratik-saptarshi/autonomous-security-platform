@@ -299,7 +299,7 @@ This is a single-operator pilot, built in the open. The working conventions are 
 
 ## Security
 
-This platform handles security evidence and signing keys, so its own security posture is part of the design: signing keys never co-locate with untrusted workers, evidence access is audit-logged, and secrets are redacted before reports are shared. Please **do not** file suspected vulnerabilities in this project's own code as public issues — open a private report to the maintainer instead. (There is no `SECURITY.md` yet; it needs the maintainer's private contact route and has not been written.)
+This platform handles security evidence and signing keys, so its own security posture is part of the design: signing keys never co-locate with untrusted workers, evidence access is audit-logged, and secrets are redacted before reports are shared. Please **do not** file suspected vulnerabilities in this project's own code as public issues — report them privately through GitHub Private Vulnerability Reporting, as described in [`SECURITY.md`](SECURITY.md).
 
 ## License
 
