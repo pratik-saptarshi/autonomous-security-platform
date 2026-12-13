@@ -41,5 +41,9 @@ The verifier checks presence only; it does not interpret the values.
 
 `vendorpin freshness -at <RFC 3339> -out <file inside the repo>` re-verifies every registered tree and writes one
 JSON run record (`lane`, `mode: "record-only"`, `upstream_checked: false`, `auto_update: false`, per-tree pinned
-value and integrity result). It uses no network, compares nothing with upstream and updates nothing. No cron
-register or scheduled workflow exists yet; scheduling is future work.
+value and integrity result). `-register <file inside the repo>` appends the same record as one line to the cron
+register (`docs/deps/cron-register.jsonl`, append-only JSONL) instead of writing a single file; existing lines are
+never rewritten and a register with an incomplete last line is refused. It uses no network, compares nothing with
+upstream and updates nothing. **Nothing is scheduled**: no workflow runs the lane on a schedule, so the register
+holds only records a manual run appended (one at 2026-12-13T06:13:58Z). Scheduling and any auto-update are future
+work.

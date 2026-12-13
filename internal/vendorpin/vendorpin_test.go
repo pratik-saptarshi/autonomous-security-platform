@@ -615,7 +615,9 @@ func TestFreshnessRegisterRecordsRuns(t *testing.T) {
 		UpstreamChecked bool   `json:"upstream_checked"`
 		AutoUpdate      bool   `json:"auto_update"`
 		Trees           []struct {
-			Tree string `json:"tree"`
+			Tree      string `json:"tree"`
+			Pinned    string `json:"pinned"`
+			Integrity string `json:"integrity"`
 		} `json:"trees"`
 	}
 	dec := json.NewDecoder(strings.NewReader(lines[0]))
@@ -640,6 +642,36 @@ func TestFreshnessRegisterRecordsRuns(t *testing.T) {
 	}
 }
 
+// The register is a log: a bad input or an unsafe path is refused and the
+// existing content is left byte-identical.
+func TestFreshnessRegisterFailsClosed(t *testing.T) {
+	f := newFx(t)
+	at := "2026-12-12T00:00:00Z"
+	if err := AppendRegister(f.root, "yesterday", f.p("r1.jsonl")); err == nil || !strings.Contains(err.Error(), "RFC 3339") {
+		t.Fatalf("want RFC 3339 error, got %v", err)
+	}
+	if err := AppendRegister(f.root, at, filepath.Join(t.TempDir(), "r.jsonl")); err == nil || !strings.Contains(err.Error(), "inside -root") {
+		t.Fatalf("want inside-root error, got %v", err)
+	}
+	write(t, f.root, "reg.jsonl", `{"partial":`)
+	if err := AppendRegister(f.root, at, f.p("reg.jsonl")); err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("want incomplete-line refusal, got %v", err)
+	}
+	if v, _ := os.ReadFile(f.p("reg.jsonl")); string(v) != `{"partial":` {
+		t.Fatalf("register was modified: %q", v)
+	}
+	os.Mkdir(f.p("dir.jsonl"), 0o755)
+	if err := AppendRegister(f.root, at, f.p("dir.jsonl")); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("want not-a-regular-file error, got %v", err)
+	}
+	if err := os.Symlink(f.p("reg.jsonl"), f.p("link.jsonl")); err != nil {
+		t.Skip(err)
+	}
+	if err := AppendRegister(f.root, at, f.p("link.jsonl")); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("want symlink refusal, got %v", err)
+	}
+}
+
 func TestRunExitCodes(t *testing.T) {
 	f := newFx(t)
 	clearEnv(t, "CI")
@@ -661,7 +693,10 @@ func TestRunExitCodes(t *testing.T) {
 		t.Fatalf("edited: %d %q", c, e)
 	}
 	for _, bad := range [][]string{{}, {"nope"}, {"verify"}, {"verify", "-root", f.root}, {"verify", "-root", f.root, "-all", "-tree", demoTree},
-		{"verify", "-root", f.root, "-tree", demoTree, "extra"}, {"generate", "-root", f.root}, {"freshness"}} {
+		{"verify", "-root", f.root, "-tree", demoTree, "extra"}, {"generate", "-root", f.root}, {"freshness"},
+		{"freshness", "-root", f.root, "-at", "2026-12-12T00:00:00Z"},
+		{"freshness", "-root", f.root, "-at", "2026-12-12T00:00:00Z", "-out", "x.json", "-register", "r.jsonl"},
+		{"freshness", "-root", f.root, "-register", "r.jsonl"}} {
 		if c, _, _ := run(bad...); c != 2 {
 			t.Errorf("args %q: want exit 2, got %d", bad, c)
 		}

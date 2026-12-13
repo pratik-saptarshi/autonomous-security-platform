@@ -233,21 +233,45 @@ type freshRecord struct {
 	Trees           []freshTree `json:"trees"`
 }
 
+// runRecord re-verifies every registered tree and builds one record-only run
+// record. "at" is supplied by the caller (never the wall clock), RFC 3339.
+func runRecord(root, at string) (freshRecord, error) {
+	if root == "" {
+		return freshRecord{}, errors.New("empty root (refusing to read it as the current directory)")
+	}
+	if _, err := time.Parse(time.RFC3339, at); err != nil {
+		return freshRecord{}, fmt.Errorf("-at must be an RFC 3339 timestamp: %v", err)
+	}
+	names, fails := registry(root)
+	if len(fails) > 0 {
+		return freshRecord{}, fmt.Errorf("registry problem: %s", strings.Join(fails, "; "))
+	}
+	rec := freshRecord{SchemaVersion: 1, Lane: "vendor-freshness", Mode: "record-only", At: at}
+	sort.Strings(names)
+	for _, n := range names {
+		tree, _ := TreeForManifest(n)
+		f := Verify(root, tree, RegistryDir+"/"+n)
+		t := freshTree{Tree: tree, Integrity: "ok"}
+		if len(f) > 0 {
+			t.Integrity = "fail"
+		}
+		if b, err := readRegular(root, tree+"/"+provenanceName, MaxProvenanceBytes); err == nil {
+			t.Pinned = pinnedOf(b)
+		}
+		rec.Trees = append(rec.Trees, t)
+	}
+	return rec, nil
+}
+
 // WriteFreshness is the R0 freshness-lane stub (SUB-0007.3). It re-verifies
 // every registered tree and writes one JSON run record to out, which must be
 // inside root and must not exist. It contacts no network, compares nothing
 // with upstream and updates nothing; "at" is supplied by the caller (never the
 // wall clock) as an RFC 3339 timestamp.
 func WriteFreshness(root, at, out string) error {
-	if root == "" {
-		return errors.New("empty root (refusing to read it as the current directory)")
-	}
-	if _, err := time.Parse(time.RFC3339, at); err != nil {
-		return fmt.Errorf("-at must be an RFC 3339 timestamp: %v", err)
-	}
-	names, fails := registry(root)
-	if len(fails) > 0 {
-		return fmt.Errorf("registry problem: %s", strings.Join(fails, "; "))
+	rec, err := runRecord(root, at)
+	if err != nil {
+		return err
 	}
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -265,20 +289,6 @@ func WriteFreshness(root, at, out string) error {
 	if !validPath(rel) {
 		return fmt.Errorf("invalid output path %q", rel)
 	}
-	rec := freshRecord{SchemaVersion: 1, Lane: "vendor-freshness", Mode: "record-only", At: at}
-	sort.Strings(names)
-	for _, n := range names {
-		tree, _ := TreeForManifest(n)
-		f := Verify(root, tree, RegistryDir+"/"+n)
-		t := freshTree{Tree: tree, Integrity: "ok"}
-		if len(f) > 0 {
-			t.Integrity = "fail"
-		}
-		if b, err := readRegular(root, tree+"/"+provenanceName, MaxProvenanceBytes); err == nil {
-			t.Pinned = pinnedOf(b)
-		}
-		rec.Trees = append(rec.Trees, t)
-	}
 	data, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
@@ -294,6 +304,88 @@ func WriteFreshness(root, at, out string) error {
 		return err
 	}
 	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// RegisterFile is the cron register: an append-only JSONL log of freshness-lane
+// run records, one compact record per line. Nothing is scheduled in R0; a run
+// appends a line and updates nothing.
+const RegisterFile = "docs/deps/cron-register.jsonl"
+
+// AppendRegister is the register sink of the R0 freshness-lane stub
+// (SUB-0007.3). It re-verifies every registered tree exactly like
+// WriteFreshness and appends the resulting record as one JSON line to register,
+// which must be inside root. The register is created when absent and only ever
+// appended to: existing lines are never rewritten, and a register whose last
+// line is incomplete (no trailing newline) is refused rather than repaired. It
+// contacts no network and updates no tree.
+func AppendRegister(root, at, register string) error {
+	rec, err := runRecord(root, at)
+	if err != nil {
+		return err
+	}
+	line, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	line = append(line, '\n')
+
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	absReg, err := filepath.Abs(register)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(absRoot, absReg)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return errors.New("register path must be inside -root")
+	}
+	rel = filepath.ToSlash(rel)
+	if !validPath(rel) {
+		return fmt.Errorf("invalid register path %q", rel)
+	}
+	fi, err := lstatChain(root, rel)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if d := path0(rel); d != "" {
+			if err := ensureDir(root, d); err != nil {
+				return err
+			}
+		}
+	case err != nil:
+		return err
+	case fi.Mode()&os.ModeSymlink != 0:
+		return errors.New("register: symlink not allowed")
+	case !fi.Mode().IsRegular():
+		return errors.New("register: not a regular file")
+	case fi.Size() > 0:
+		f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		last := make([]byte, 1)
+		_, rerr := f.ReadAt(last, fi.Size()-1)
+		cerr := f.Close()
+		if rerr != nil {
+			return rerr
+		}
+		if cerr != nil {
+			return cerr
+		}
+		if last[0] != '\n' {
+			return errors.New("register: last line is incomplete (no trailing newline); refusing to append")
+		}
+	}
+	f, err := os.OpenFile(filepath.Join(root, filepath.FromSlash(rel)), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(line); err != nil {
 		f.Close()
 		return err
 	}

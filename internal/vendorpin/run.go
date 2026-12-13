@@ -10,7 +10,7 @@ import (
 const usage = `usage:
   vendorpin verify    [-root DIR] (-all | -tree PATH [-manifest PATH])   read-only
   vendorpin generate  [-root DIR] -tree PATH [-manifest PATH]           deliberate, refused when CI or GITHUB_ACTIONS is set (even to empty)
-  vendorpin freshness [-root DIR] -at RFC3339 -out FILE                 record-only run record, no network
+  vendorpin freshness [-root DIR] -at RFC3339 (-out FILE | -register FILE)  record-only run record, no network
 `
 
 // Run is the CLI entry point. Exit codes: 0 ok, 1 verification or runtime
@@ -28,6 +28,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	all := fs.Bool("all", false, "verify every registered tree")
 	at := fs.String("at", "", "freshness: run timestamp, RFC 3339")
 	out := fs.String("out", "", "freshness: record file (must not exist)")
+	register := fs.String("register", "", "freshness: append the run record to this register file (JSONL, inside -root)")
 	switch args[0] {
 	case "verify", "generate", "freshness":
 	default:
@@ -106,8 +107,16 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "vendorpin generate: wrote %s\n", m)
 		return 0
 	default: // freshness
-		if *at == "" || *out == "" || *tree != "" || *all || *manifest != "" {
+		if *at == "" || (*out == "") == (*register == "") || *tree != "" || *all || *manifest != "" {
 			return usageErr()
+		}
+		if *register != "" {
+			if err := AppendRegister(*root, *at, *register); err != nil {
+				fmt.Fprintf(stderr, "vendorpin freshness: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "vendorpin freshness: appended to %s\n", *register)
+			return 0
 		}
 		if err := WriteFreshness(*root, *at, *out); err != nil {
 			fmt.Fprintf(stderr, "vendorpin freshness: %v\n", err)
