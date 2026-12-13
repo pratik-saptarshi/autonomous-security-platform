@@ -134,12 +134,15 @@ func planTitles(root string) ([]string, error) {
 	return out, nil
 }
 
-// ParseLedger reads the Tasks table of docs/sdd/progress.md.
-func ParseLedger(data []byte) (map[string]bool, error) {
+// ParseLedger reads the Tasks table of docs/sdd/progress.md into one Status
+// value per task: StatusDone for "complete", StatusTodo for an explicit
+// not-started word, and "" for anything else (an unknown word or an empty cell
+// states no status, so the live field is left untouched).
+func ParseLedger(data []byte) (map[string]string, error) {
 	lines := strings.Split(string(data), "\n")
 	inTasks := false
 	seenHeader := false
-	out := map[string]bool{}
+	out := map[string]string{}
 	for i, ln := range lines {
 		n := i + 1
 		trimmed := strings.TrimSpace(ln)
@@ -173,14 +176,27 @@ func ParseLedger(data []byte) (map[string]bool, error) {
 		if _, dup := out[id]; dup {
 			return nil, fmt.Errorf("progress.md line %d: duplicate task row %s", n, id)
 		}
-		// Bold markers are presentation; "complete" is the only done word.
-		status := strings.ToLower(strings.Trim(cells[1], "* "))
-		out[id] = status == "complete"
+		out[id] = ledgerStatus(cells[1])
 	}
 	if !seenHeader {
 		return nil, fmt.Errorf("progress.md: no ## Tasks section")
 	}
 	return out, nil
+}
+
+// ledgerStatus maps one ledger cell to a Status ("" = no statement). Bold
+// markers and case are presentation. The vocabulary is closed: only "complete"
+// means done, and only an explicit not-started word means Todo. Anything else
+// ("in progress", "blocked", "fix round 1", an empty cell) is not a status this
+// tool understands, so it never downgrades a live item.
+func ledgerStatus(cell string) string {
+	switch strings.ToLower(strings.Trim(cell, "* ")) {
+	case "complete":
+		return StatusDone
+	case "open", "todo", "not started":
+		return StatusTodo
+	}
+	return ""
 }
 
 // briefTitleRe matches the task card line of a brief ("TASK-0001 <title>"),
@@ -349,13 +365,10 @@ func LoadProjection(root string) (Projection, error) {
 			it.CreateTitle = id + " \u2014 " + title
 		}
 		// R2: only an explicit ledger row states a status. A task registered
-		// by its directory alone is left to the board's current value.
-		if done, ok := ledger[id]; ok {
-			if done {
-				it.Fields[StatusField] = StatusDone
-			} else {
-				it.Fields[StatusField] = StatusTodo
-			}
+		// by its directory alone, or with a word the tool does not understand,
+		// is left to the board's current value.
+		if status := ledger[id]; status != "" {
+			it.Fields[StatusField] = status
 		}
 		p.Items = append(p.Items, it)
 	}

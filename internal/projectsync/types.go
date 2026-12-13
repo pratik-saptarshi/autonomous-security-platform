@@ -5,7 +5,9 @@ package projectsync
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 )
 
 // Kind says what produced a planned item.
@@ -80,6 +82,47 @@ type SyncPlan struct {
 	Changes   []Change
 	Foreign   []string // live titles this tool does not own
 	Unmanaged []string // live items it owns the identity of but never writes
+}
+
+// AppliedChange is one mutation that succeeded, as reported to the operator:
+// kind, ID, field, old and new value. It never carries an item body.
+type AppliedChange struct {
+	Kind   ChangeKind
+	ID     string
+	Field  string
+	From   string
+	To     string
+	ItemID string // the board item the mutation targeted
+}
+
+// ApplyResult is what Apply did: the mutations that succeeded in order, how
+// many were sent, and the created items whose fields were not all set.
+type ApplyResult struct {
+	Mutations  int
+	Applied    []AppliedChange
+	Incomplete []string // create IDs that exist on the board with missing fields
+}
+
+// FormatApplyResult renders the report: one line per applied change (kind, ID,
+// field, old and new value), then a note per item created with missing fields,
+// then a count. It never prints an item body.
+func FormatApplyResult(r ApplyResult) string {
+	var b strings.Builder
+	for _, a := range r.Applied {
+		switch {
+		case a.Kind == ChangeCreate:
+			fmt.Fprintf(&b, "CREATED   %s (item %s)\n", a.ID, a.ItemID)
+		case a.Field != "":
+			fmt.Fprintf(&b, "APPLIED   %s %s: %q -> %q\n", a.ID, a.Field, a.From, a.To)
+		default:
+			fmt.Fprintf(&b, "APPLIED   %s\n", a.ID)
+		}
+	}
+	for _, id := range r.Incomplete {
+		fmt.Fprintf(&b, "INCOMPLETE %s: the item was created but not all its fields were set\n", id)
+	}
+	fmt.Fprintf(&b, "%d mutation(s) applied\n", r.Mutations)
+	return b.String()
 }
 
 // Deps injects the process environment for tests.

@@ -283,7 +283,7 @@ func TestRunApplyReportsChanges(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit = %d, want 1 after a mid-apply failure (stderr %s)", code, errOut)
 	}
-	for _, want := range []string{"TASK-0002", "Status", `"Todo" -> "Done"`, "TASK-0003", "incomplete"} {
+	for _, want := range []string{"TASK-0002", "Status", `"Todo" -> "Done"`, "TASK-0003", "INCOMPLETE"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("apply report lacks %q:\n%s", want, out)
 		}

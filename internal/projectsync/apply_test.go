@@ -66,12 +66,12 @@ func TestApplyRefusesOverBudgetBeforeMutation(t *testing.T) {
 	v := &ProjectView{ID: "PVT_x", Fields: map[string]Field{
 		"Status": {ID: "F_status", Options: map[string]string{"Todo": "o_todo", "Done": "o_done"}},
 	}}
-	n, err := Apply(context.Background(), c, v, sp)
+	res, err := Apply(context.Background(), c, v, sp)
 	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "ceiling") {
 		t.Fatalf("error = %v, want a ceiling refusal before any mutation", err)
 	}
-	if n != 0 {
-		t.Errorf("applied %d mutations, want 0", n)
+	if res.Mutations != 0 {
+		t.Errorf("applied %d mutations, want 0", res.Mutations)
 	}
 	if got := len(f.Requests()); got != 1 {
 		t.Fatalf("server saw %d requests, want 1 (the earlier read) and no mutation", got)
@@ -81,9 +81,9 @@ func TestApplyRefusesOverBudgetBeforeMutation(t *testing.T) {
 func TestApplyEmptyPlanMakesNoRequest(t *testing.T) {
 	c, f, v, sp := planForApply(t)
 	empty := &SyncPlan{Foreign: sp.Foreign}
-	n, err := Apply(context.Background(), c, v, empty)
-	if err != nil || n != 0 {
-		t.Fatalf("Apply = %d, %v", n, err)
+	res, err := Apply(context.Background(), c, v, empty)
+	if err != nil || res.Mutations != 0 {
+		t.Fatalf("Apply = %+v, %v", res, err)
 	}
 	if len(f.Requests()) != 0 {
 		t.Fatalf("server saw %d requests for an empty plan", len(f.Requests()))
@@ -92,7 +92,7 @@ func TestApplyEmptyPlanMakesNoRequest(t *testing.T) {
 
 func TestApplyUpdatesThenCreates(t *testing.T) {
 	c, f, v, sp := planForApply(t)
-	n, err := Apply(context.Background(), c, v, sp)
+	res, err := Apply(context.Background(), c, v, sp)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -100,8 +100,14 @@ func TestApplyUpdatesThenCreates(t *testing.T) {
 	for i := 0; i < len(sp.Creates()); i++ {
 		wantN += len(sp.Creates()[i].Fields) // each new item's fields are set one by one
 	}
-	if n != wantN {
-		t.Errorf("applied %d mutations, want %d", n, wantN)
+	if res.Mutations != wantN {
+		t.Errorf("applied %d mutations, want %d", res.Mutations, wantN)
+	}
+	if len(res.Applied) != wantN {
+		t.Errorf("the report lists %d change(s), want %d (one per mutation)", len(res.Applied), wantN)
+	}
+	if len(res.Incomplete) != 0 {
+		t.Errorf("incomplete = %v, want none", res.Incomplete)
 	}
 	var updates, creates int
 	for _, r := range f.Requests() {
@@ -148,19 +154,22 @@ func TestApplyStopsOnFirstError(t *testing.T) {
 	})
 	c := clientFor(t, f.URL())
 	sp := &SyncPlan{Changes: []Change{
-		{Kind: ChangeUpdate, Title: "TASK-0002", Field: "Status", From: "Todo", To: "Done", ItemID: "I_2"},
-		{Kind: ChangeUpdate, Title: "TASK-0004", Field: "Status", From: "Todo", To: "Done", ItemID: "I_4"},
-		{Kind: ChangeUpdate, Title: "TASK-0005", Field: "Status", From: "Todo", To: "Done", ItemID: "I_5"},
+		{Kind: ChangeUpdate, ID: "TASK-0002", Title: "TASK-0002", Field: "Status", From: "Todo", To: "Done", ItemID: "I_2"},
+		{Kind: ChangeUpdate, ID: "TASK-0004", Title: "TASK-0004", Field: "Status", From: "Todo", To: "Done", ItemID: "I_4"},
+		{Kind: ChangeUpdate, ID: "TASK-0005", Title: "TASK-0005", Field: "Status", From: "Todo", To: "Done", ItemID: "I_5"},
 	}}
 	v := &ProjectView{ID: "PVT_x", Fields: map[string]Field{
 		"Status": {ID: "F_status", Options: map[string]string{"Todo": "o_todo", "Done": "o_done"}},
 	}}
-	n, err := Apply(context.Background(), c, v, sp)
+	res, err := Apply(context.Background(), c, v, sp)
 	if err == nil || !strings.Contains(err.Error(), "server said no") {
 		t.Fatalf("error = %v, want the server error", err)
 	}
-	if n != 1 {
-		t.Errorf("applied %d, want 1 (the change before the failure)", n)
+	if res.Mutations != 1 {
+		t.Errorf("applied %d, want 1 (the change before the failure)", res.Mutations)
+	}
+	if len(res.Applied) != 1 || res.Applied[0].ID != "TASK-0002" || res.Applied[0].Field != "Status" || res.Applied[0].From != "Todo" || res.Applied[0].To != "Done" {
+		t.Errorf("report = %+v, want the one applied change TASK-0002 Status Todo->Done", res.Applied)
 	}
 	if len(f.Requests()) != 2 {
 		t.Errorf("server saw %d requests, want 2 (nothing after the failure)", len(f.Requests()))
@@ -243,7 +252,7 @@ func TestApplyReportsEachChange(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	want := []AppliedChange{
-		{Kind: ChangeUpdate, ID: "TASK-0002", Field: "Status", From: "Todo", To: "Done"},
+		{Kind: ChangeUpdate, ID: "TASK-0002", Field: "Status", From: "Todo", To: "Done", ItemID: "I_2"},
 		{Kind: ChangeCreate, ID: "TASK-0003", ItemID: "I_new_TASK-0003 — Golden-file harness"},
 		{Kind: ChangeUpdate, ID: "TASK-0003", Field: "Release", From: "", To: "R0", ItemID: "I_new_TASK-0003 — Golden-file harness"},
 		{Kind: ChangeUpdate, ID: "TASK-0003", Field: "Status", From: "", To: "Todo", ItemID: "I_new_TASK-0003 — Golden-file harness"},
@@ -295,7 +304,7 @@ func TestApplyReportsPartialStop(t *testing.T) {
 		t.Errorf("incomplete = %v, want [TASK-0003]", res.Incomplete)
 	}
 	out := FormatApplyResult(res)
-	if !strings.Contains(out, "incomplete") || !strings.Contains(out, "TASK-0003") {
+	if !strings.Contains(out, "INCOMPLETE") || !strings.Contains(out, "TASK-0003") {
 		t.Errorf("report does not say TASK-0003 was created incompletely:\n%s", out)
 	}
 }
@@ -318,6 +327,7 @@ func TestApplyRerunDoesNotRecreate(t *testing.T) {
 	}
 	// The board now holds the created item, exactly as apply left it.
 	view := applyView()
+	view.Title = "Planning"
 	view.Items = []Node{{ID: "I_new_TASK-0003 — Golden-file harness", Title: "TASK-0003 — Golden-file harness",
 		Values: map[string]string{"Status": "Todo"}}}
 	p := Projection{Items: []Item{{Title: "TASK-0003", CreateTitle: "TASK-0003 — Golden-file harness",

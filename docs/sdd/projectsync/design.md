@@ -17,12 +17,16 @@ repository (P1). The tool is build-lane tooling: it is not gate evidence, and no
 
 Ruling R1: no PLAN or EVAL item is ever created or updated. The only create is a TASK item that
 the repository plans define (a ledger row or a `docs/sdd/TASK-*` directory) and the board lacks.
-Ruling R2: a task's `Status` is `Done` or `Todo` only when the ledger has an explicit row for it.
-A task with no ledger row carries no `Status`; the live value is left alone, never downgraded on
-silence. A `Done -> Todo` change is only planned from an explicit open row and is printed as
-`DOWNGRADE`, distinctly from `UPDATE`. A live value outside the tool's vocabulary (for example a
-human's `In progress`) is never overwritten. A task that must be created but has no title in its
-brief is refused rather than invented.
+`Apply` enforces this itself: a create whose ID is not a `TASK-####` is refused before any
+mutation is sent, whatever the plan says.
+Ruling R2: the ledger's status vocabulary is closed. `Status` is `Done` only for `complete`, and
+`Todo` only for an explicit not-started word (`open`, `todo`, `not started`, case-insensitive).
+Every other cell — `in progress`, `blocked`, `fix round 1`, an empty cell — states no status at
+all, so the item carries no `Status` and the live value is left alone, never downgraded. A task
+with no ledger row is treated the same way. A `Done -> Todo` change is only planned from an
+explicit open row and is printed as `DOWNGRADE`, distinctly from `UPDATE`. A live value outside
+the tool's vocabulary (for example a human's `In progress`) is never overwritten. A task that
+must be created but has no title in its brief is refused rather than invented.
 
 ## Identity, and what counts as an item
 
@@ -74,10 +78,15 @@ title, the call ceiling, or a missing token. Exit codes: 0 ok, 1 failure or drif
 - Token from `ASP_PROJECTSYNC_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`. It is never
   printed, and error text is scrubbed of it. HTTP requests and the `gh` fallback are bounded by
   timeouts.
-- The endpoint must be HTTPS; plain HTTP is accepted only for a loopback test server, because
-  the token travels in the Authorization header.
-- `apply` prints the plan first, then applies only with `-apply` (default dry run).
-  A failure mid-apply stops; already-applied changes stay applied and are reported.
+- A non-loopback endpoint must use HTTPS (an explicit scheme check, not only "refuse http");
+  plain HTTP is accepted only for a loopback test server, because the token travels in the
+  Authorization header.
+- `apply` prints the plan first, then applies only with `-apply` (default dry run). The apply
+  report lists every applied change (kind, ID, field, old and new value; never an item body) and
+  names any item that was created without all its fields set. A failure mid-apply stops;
+  already-applied changes stay applied and are in that report. Re-running is safe by identity:
+  an item the earlier run created is now live, so the next plan does not create it again.
+- `-out` belongs to `export`; `plan`, `diff`, `verify` and `apply` reject it (exit 2).
 - `export` is offline and writes `plan.json` only outside the repository, directory 0700, file
   0600 (atomic write, no symlinks).
 

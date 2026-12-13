@@ -13,7 +13,7 @@ Build-lane tooling (SDLC planning store: Project #6 is a read model the reposito
 - CLI: `cmd/projectsync/main.go`
 - Tests: `internal/projectsync/{helpers,projection,plan,client,fetch,apply,export,token,cli}_test.go`
 
-## RED record (commit 07089db)
+## RED record (commit f474c4c)
 
 `go vet ./internal/projectsync ./cmd/projectsync` was clean; the stub compiled with
 the final signatures and returned "not implemented" (CLI: exit 99).
@@ -36,11 +36,11 @@ that expect a refusal the stub happens to give for the wrong reason
 (`TestApplyMutationSetIsClosed`, `TestClientRejectsBadOptions`,
 `TestExportRefusesInsideRepository`, `TestExportRefusesSymlinkedTarget`,
 `TestResolveTokenFailsClosed`, `TestResolveTokenErrorNeverEchoesToken`).
-The count was re-measured from the RED commit (`git archive 07089db` into a
+The count was re-measured from the RED commit (`git archive f474c4c` into a
 scratch directory, `go test -v`): 50 top-level tests, 44 FAIL, 6 PASS. Each was
 re-verified against the real implementation.
 
-## GREEN (commit 83bc576)
+## GREEN (commit e8235b1)
 
 ```
 $ go vet ./... && go test -count=1 ./...
@@ -88,7 +88,11 @@ The RED commit's tests were not all literally correct. In the GREEN commit:
 - Pagination across many pages, the call ceiling under real latency, and the
   `gh auth token` path (the binary is never invoked in tests) are unverified.
 - DraftIssue and Issue content types are both assumed to expose `title`; a
-  PullRequest item and other content types are not covered.
+  PullRequest item and other content types are not covered. Items with other
+  content types are expected to fail closed: the query asks `title` only for
+  DraftIssue, Issue and PullRequest, so a node of another type reads as having
+  no title and the run stops with "unknown item" instead of planning on it.
+  That expectation is by construction, not exercised by a test.
 - The owner is passed to both `organization` and `user`; real GitHub returns one
   null. A live reply shape that differs (for example a 404-style GraphQL error
   instead of nulls) is unverified, though any error fails closed.
@@ -124,9 +128,34 @@ Still unverified: every live-board assumption (the queries are exercised only
 against the fake server), the user- and organization-owner shapes against real
 GitHub, the `gh` timeout, and real-board pagination.
 
+## Fix round 2
+
+RED first: commit `8b783a7` changes/adds tests only and fails to build against
+the round-1 API (`ApplyResult`, `AppliedChange`, `FormatApplyResult`). GREEN
+follows.
+
+| Finding | Disposition |
+|---|---|
+| 1 status vocabulary | Fixed: `ParseLedger` returns a Status per task instead of a bool. `complete` -> Done; `open`, `todo`, `not started` (case-insensitive, bold markers ignored) -> Todo; every other cell, including `in progress`, `blocked`, `fix round 1` and an empty cell, maps to "" so the item carries no Status and the live field is untouched. `TestLedgerStatusVocabulary` pins all eleven words end to end; the fixture's open row is now an explicit `open`. The real `docs/sdd/progress.md` was re-checked: its six rows all say `complete` (Done) and the three directory-only tasks carry no Status. design.md updated. |
+| 2 apply reporting | Fixed: `Apply` returns an `ApplyResult` (mutation count, each applied change as kind/ID/field/old/new, and the created IDs left incomplete); `FormatApplyResult` prints it on success and on a partial stop, and the CLI prints it in both cases. No item body is ever printed. Tests: the exact per-change list, a mid-apply failure that names the half-set create, and a re-run whose plan no longer creates the item. |
+| 3 non-TASK create | Fixed: `Apply` refuses a create whose ID is not `TASK-####` before the first mutation, whatever the plan says; `TestApplyRefusesNonTaskCreate` checks an EVAL, a SUB and a PLAN create and that the server saw no request. |
+| 4 https | Fixed: the scheme is checked explicitly for every non-loopback host (`!isLoopback && scheme != https` -> refuse); earlier this was "refuse http", which let any other scheme through the first check's allowlist only by accident. `TestClientRequiresHTTPSForNonLoopback` pins both directions. |
+| 5 `-out` | Fixed: `-out` is accepted only by `export`; `plan`, `diff`, `verify` and `apply` exit 2 before any read or call. |
+| 6 report SHAs | Fixed: the RED/GREEN/records SHAs now cite the commits reachable from this branch (`f474c4c`, `e8235b1`, `2cf024a`), and "not verified" now states that items with other content types are expected to fail closed. |
+
+Non-vacuous RED was checked for the behavioural findings: old-API probes of the
+same claims (unknown ledger word, empty cell, non-TASK create, https message,
+`-out` on diff) were run against `d252ac7` in a scratch copy and every one
+failed there, then passed on the fix. The near-miss rule was not changed: a live
+title that starts with a projected TASK ID but is not followed by `" — "` still
+blocks the whole plan.
+
+Not verified in this round: the apply report against a real board (the fake
+server only), and the exact live `Status` option names of Project #6.
+
 ## Commits
 
-- `07089db` test(projectsync): RED for the repository-to-Project projection tool (T11)
-- `83bc576` feat(projectsync): implement the one-way repository-to-Project projection (T11)
-- `57fd6a4` docs(projectsync): record the RED/GREEN evidence and the test edits made during GREEN (T11)
+- `f474c4c` test(projectsync): RED for the repository-to-Project projection tool (T11)
+- `e8235b1` feat(projectsync): implement the one-way repository-to-Project projection (T11)
+- `2cf024a` docs(projectsync): record the RED/GREEN evidence and the test edits made during GREEN (T11)
 - `218cb50` test(projectsync): RED for round-1 review findings (owner union, plan-ID identity, rulings R1/R2, call budget)

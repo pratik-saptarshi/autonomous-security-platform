@@ -24,15 +24,22 @@ const updateFieldMutation = `mutation($project: ID!, $itemId: ID!, $fieldId: ID!
 }`
 
 // Apply performs the plan's updates and then its creates, stopping at the
-// first error. It returns how many mutations succeeded; on error the ones
-// already applied stay applied (reported by the caller).
-func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, error) {
-	applied := 0
+// first error. It returns what succeeded; on error the ones already applied
+// stay applied (reported in the result).
+func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (ApplyResult, error) {
+	var res ApplyResult
 	if c == nil || v == nil || sp == nil {
-		return 0, errors.New("Apply needs a client, a project view and a plan")
+		return res, errors.New("Apply needs a client, a project view and a plan")
 	}
 	if v.ID == "" {
-		return 0, errors.New("Apply: the project view has no id")
+		return res, errors.New("Apply: the project view has no id")
+	}
+	// A create is a draft issue whose identity is a TASK ID. Refuse anything
+	// else here too, before the first mutation, whatever the plan says.
+	for _, ch := range sp.Creates() {
+		if ch.ID == "" || !taskIDRe.MatchString(ch.ID) {
+			return res, fmt.Errorf("refusing to create %q: a create must be a TASK-#### item", ch.Title)
+		}
 	}
 	// Every mutation is one GraphQL call. Refuse a plan the remaining ceiling
 	// cannot finish before the first write, never half-way through it.
@@ -41,7 +48,7 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, e
 		required += len(ch.Fields)
 	}
 	if required > c.Remaining() {
-		return 0, fmt.Errorf("apply needs %d GraphQL call(s) but only %d remain under the ceiling of %d; refusing before the first mutation (raise -max-calls deliberately)",
+		return res, fmt.Errorf("apply needs %d GraphQL call(s) but only %d remain under the ceiling of %d; refusing before the first mutation (raise -max-calls deliberately)",
 			required, c.Remaining(), c.max)
 	}
 	option := func(field, value string) (string, string, error) {
@@ -57,11 +64,11 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, e
 	}
 	for _, ch := range sp.Updates() {
 		if ch.ItemID == "" {
-			return applied, fmt.Errorf("%s: update without an item id", ch.Title)
+			return res, fmt.Errorf("%s: update without an item id", ch.Title)
 		}
 		fieldID, optionID, err := option(ch.Field, ch.To)
 		if err != nil {
-			return applied, fmt.Errorf("%s: %w", ch.Title, err)
+			return res, fmt.Errorf("%s: %w", ch.Title, err)
 		}
 		var out struct {
 			Update struct {
@@ -72,12 +79,13 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, e
 		}
 		vars := map[string]any{"project": v.ID, "itemId": ch.ItemID, "fieldId": fieldID, "optionId": optionID}
 		if err := c.Do(ctx, updateFieldMutation, vars, &out); err != nil {
-			return applied, fmt.Errorf("%s %s: %w", ch.Title, ch.Field, err)
+			return res, fmt.Errorf("%s %s: %w", ch.Title, ch.Field, err)
 		}
 		if out.Update.Item.ID != ch.ItemID {
-			return applied, fmt.Errorf("%s: the mutation returned item %q, expected %q", ch.Title, out.Update.Item.ID, ch.ItemID)
+			return res, fmt.Errorf("%s: the mutation returned item %q, expected %q", ch.Title, out.Update.Item.ID, ch.ItemID)
 		}
-		applied++
+		res.Mutations++
+		res.Applied = append(res.Applied, AppliedChange{Kind: ChangeUpdate, ID: ch.ID, Field: ch.Field, From: ch.From, To: ch.To, ItemID: ch.ItemID})
 	}
 	for _, ch := range sp.Creates() {
 		var out struct {
@@ -88,25 +96,28 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, e
 			} `json:"addProjectV2DraftIssue"`
 		}
 		if err := c.Do(ctx, addDraftIssueMutation, map[string]any{"project": v.ID, "title": ch.Title}, &out); err != nil {
-			return applied, fmt.Errorf("create %q: %w", ch.Title, err)
+			return res, fmt.Errorf("create %q: %w", ch.Title, err)
 		}
 		newID := out.Add.Item.ID
 		if newID == "" {
-			return applied, fmt.Errorf("create %q: no item id returned", ch.Title)
+			return res, fmt.Errorf("create %q: no item id returned", ch.Title)
 		}
-		applied++
+		res.Mutations++
+		res.Applied = append(res.Applied, AppliedChange{Kind: ChangeCreate, ID: ch.ID, ItemID: newID})
 		// Fields of a new draft item are set one by one, in sorted order.
 		var names []string
 		for f := range ch.Fields {
 			names = append(names, f)
 		}
 		sort.Strings(names)
+		set := 0
 		for _, f := range names {
 			fieldID, optionID, err := option(f, ch.Fields[f])
 			if err != nil {
-				return applied, fmt.Errorf("%s: %w", ch.Title, err)
+				res.Incomplete = append(res.Incomplete, ch.ID)
+				return res, fmt.Errorf("%s: %w", ch.Title, err)
 			}
-			var set struct {
+			var got struct {
 				Update struct {
 					Item struct {
 						ID string `json:"id"`
@@ -114,11 +125,17 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (int, e
 				} `json:"updateProjectV2ItemFieldValue"`
 			}
 			vars := map[string]any{"project": v.ID, "itemId": newID, "fieldId": fieldID, "optionId": optionID}
-			if err := c.Do(ctx, updateFieldMutation, vars, &set); err != nil {
-				return applied, fmt.Errorf("%s %s: %w", ch.Title, f, err)
+			if err := c.Do(ctx, updateFieldMutation, vars, &got); err != nil {
+				res.Incomplete = append(res.Incomplete, ch.ID)
+				return res, fmt.Errorf("%s %s: %w", ch.Title, f, err)
 			}
-			applied++
+			res.Mutations++
+			set++
+			res.Applied = append(res.Applied, AppliedChange{Kind: ChangeUpdate, ID: ch.ID, Field: f, From: "", To: ch.Fields[f], ItemID: newID})
+		}
+		if set != len(names) {
+			res.Incomplete = append(res.Incomplete, ch.ID)
 		}
 	}
-	return applied, nil
+	return res, nil
 }

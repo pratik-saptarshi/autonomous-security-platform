@@ -66,10 +66,10 @@ func NewClient(o ClientOptions) (*Client, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("invalid GraphQL endpoint %q", o.Endpoint)
 	}
-	// The token travels in the Authorization header: plain HTTP is only
-	// acceptable to a loopback test server, never to a remote host.
-	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
-		return nil, fmt.Errorf("refusing plain HTTP to non-loopback host %q (the token would travel in clear text)", u.Host)
+	// The token travels in the Authorization header: a remote endpoint must be
+	// https. Plain http is acceptable only to a loopback test server.
+	if !isLoopback(u.Hostname()) && u.Scheme != "https" {
+		return nil, fmt.Errorf("refusing endpoint %q: a non-loopback host requires https (the token would travel in clear text)", u.Host)
 	}
 	if strings.TrimSpace(o.Token) == "" {
 		return nil, errors.New("empty token")

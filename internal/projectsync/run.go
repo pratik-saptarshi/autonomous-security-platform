@@ -77,6 +77,11 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, d Dep
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
+	if cmd != "export" && *out != "" {
+		// -out writes a directory; only export has an output to write.
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
 	if cmd != "diff" && cmd != "verify" && cmd != "apply" && (*owner != "" || *project != 0 || *endpoint != DefaultEndpoint || *maxCalls != DefaultMaxCalls || *doApply) {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -94,10 +99,6 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, d Dep
 
 	switch cmd {
 	case "plan":
-		if *out != "" {
-			fmt.Fprintln(stderr, usage)
-			return 2
-		}
 		p, err := LoadProjection(*root)
 		if err != nil {
 			return fail("%v", err)
@@ -166,12 +167,14 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, d Dep
 			fmt.Fprintf(stdout, "projectsync apply: dry run (%d to create, %d to update); pass -apply to perform them\n", len(sp.Creates()), len(sp.Updates()))
 			return 0
 		}
-		n, err := Apply(ctx, client, view, sp)
+		res, err := Apply(ctx, client, view, sp)
 		if err != nil {
-			fmt.Fprintf(stderr, "projectsync apply: %d mutation(s) applied, then stopped: %v\n", n, err)
+			fmt.Fprintf(stdout, "%s", FormatApplyResult(res))
+			fmt.Fprintf(stderr, "projectsync apply: %d mutation(s) applied, then stopped: %v\n", res.Mutations, err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "projectsync apply: applied %d mutation(s) in %d GraphQL call(s)\n", n, client.Calls())
+		fmt.Fprintf(stdout, "%s", FormatApplyResult(res))
+		fmt.Fprintf(stdout, "projectsync apply: %d mutation(s) in %d GraphQL call(s)\n", res.Mutations, client.Calls())
 		return 0
 	}
 }
