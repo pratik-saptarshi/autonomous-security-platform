@@ -286,13 +286,37 @@ func TestRunScansStopsAtFirstFailure(t *testing.T) {
 	}
 }
 
+// reportAfter is the -out value the gate was given.
+func reportAfter(t *testing.T, args []string) string {
+	t.Helper()
+	for i, a := range args {
+		if a == "-out" && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	t.Fatalf("no -out in %q", args)
+	return ""
+}
+
+// TestRunScansRefusesFindings: the gate checks that the report parses, not that
+// it is empty, so a gitleaks JSON report that contains findings must still fail.
+func TestRunScansRefusesFindings(t *testing.T) {
+	run := func(_ context.Context, name string, args ...string) error {
+		return os.WriteFile(reportAfter(t, args), []byte(`[{"RuleID":"generic-api-key","File":"a"}]`), 0o644)
+	}
+	err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "finding") {
+		t.Fatalf("error = %v, want a findings refusal", err)
+	}
+}
+
 func TestRunScansRunsBothThroughBootgate(t *testing.T) {
 	var calls [][]string
 	run := func(_ context.Context, name string, args ...string) error {
 		calls = append(calls, append([]string{name}, args...))
-		return nil
+		return os.WriteFile(reportAfter(t, args), []byte(`[]`), 0o644)
 	}
-	if err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", "work"); err != nil {
+	if err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if len(calls) != 2 {
