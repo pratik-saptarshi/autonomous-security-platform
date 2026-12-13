@@ -204,7 +204,8 @@ func TestParseLedger(t *testing.T) {
 // TestLedgerStatusVocabulary pins the closed status vocabulary end to end: a
 // ledger word the tool does not understand (including an empty cell) states no
 // status at all, so the live field is left untouched. Only "complete" is done,
-// and only an explicit not-started word is Todo.
+// "in progress" and "blocked" are In Progress, and only an explicit not-started
+// word is Todo.
 func TestLedgerStatusVocabulary(t *testing.T) {
 	cases := []struct {
 		name string
@@ -217,8 +218,10 @@ func TestLedgerStatusVocabulary(t *testing.T) {
 		{"todo", "Todo", "Todo"},
 		{"not started", "not started", "Todo"},
 		{"not started mixed case", "Not Started", "Todo"},
-		{"in progress", "in progress", ""},
-		{"blocked", "blocked", ""},
+		{"in progress", "in progress", "In Progress"},
+		{"in progress bold", "**in progress**", "In Progress"},
+		{"in progress mixed case", "In Progress", "In Progress"},
+		{"blocked", "blocked", "In Progress"},
 		{"fix round", "fix round 1", ""},
 		{"empty", "", ""},
 		{"done is outside the vocabulary", "done", ""},
