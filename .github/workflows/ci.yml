@@ -122,20 +122,14 @@ jobs:
       # The Go step only builds the scan gate that runs and judges the scanner.
       - name: Build the scan gate
         run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
-      # Integrity only: the expected sha256 is pinned in this file, but it was
-      # taken from the same release channel as the archive, so it does not
-      # prove authenticity (same limitation as NeuroStrata issue #750).
-      - name: Install gitleaks (version and sha256 pinned)
-        run: |
-          curl -fsSL --connect-timeout 15 --max-time 180 --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
-          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-      - name: gitleaks working tree (through the scan gate)
-        run: |
-          scripts/ci/bootgate.sh scan -name gitleaks-tree -out "$RUNNER_TEMP/gitleaks-tree.json" -- "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-tree.json" .
-      - name: gitleaks full history (through the scan gate)
-        run: |
-          scripts/ci/bootgate.sh scan -name gitleaks-history -out "$RUNNER_TEMP/gitleaks-history.json" -- "$RUNNER_TEMP/gitleaks" git --no-banner --redact --report-format json --report-path "$RUNNER_TEMP/gitleaks-history.json" .
+      # The download, pinned version/URL/sha256, extraction and both scans live
+      # in the Go command; this step is the thin call. Integrity only: the
+      # expected sha256 was taken from the same release channel as the archive,
+      # so it does not prove authenticity (same limitation as NeuroStrata #750).
+      - name: Build the security scanner driver
+        run: go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan
+      - name: gitleaks tree and history (through the scan gate)
+        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"
 
   vendor-integrity:
     runs-on: ubuntu-latest

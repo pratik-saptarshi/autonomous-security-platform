@@ -45,7 +45,7 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 | `bootstrap-eval` | all-family clean-clone eval (TASK-0001) | see overlap below |
 | `go-checks` | Go: gofmt, vet, test over all workspaces | |
 | `rust-checks` | Rust: fmt, clippy, test over `rust/` | no Rust tests exist yet |
-| `security` | gitleaks tree and history, run through the scan gate | checksum-verified install |
+| `security` | gitleaks tree and history, run through the scan gate | install and scans driven by `control-plane/cmd/securityscan` |
 | `vendor-integrity` | `vendorpin verify -all` | also fails a PROVENANCE.md outside a registered tree |
 | `docs-lint` | relative links and anchors in README, AGENTS, docs | README.md and AGENTS.md must exist |
 | `shell-lint` | shellcheck (warning and above) on tracked `*.sh` | |
@@ -62,9 +62,12 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   gate eval and the ci.yml shape test (new here), the skill-index tests and the commit-subject checks. A deliberate Go
   vet failure therefore fails `go-checks` and `bootstrap-eval`, and a broken doc link fails `docs-lint` and `bootstrap-eval`.
   Slimming `bootstrap-eval` to remove the overlap needs an owner ruling and is not done.
-- `security` installs gitleaks v8.28.0 and verifies the pinned sha256 of the archive before extracting it. The pinned
-  checksum came from the same release channel, so this gives integrity, not authenticity (same limitation as NeuroStrata
-  issue #750). The scan gate blocks on a non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
+- `security` is driven by `control-plane/cmd/securityscan` (Go), and the workflow step is a thin call. The command
+  downloads gitleaks v8.28.0, and refuses a non-200 response, a truncated or oversized body, a checksum mismatch, and an
+  unsafe or missing archive member before anything is extracted or executed; it then runs both scans through the scan
+  gate. The pinned version, URL and sha256 live in that command. The pinned checksum came from the same release channel,
+  so this gives integrity, not authenticity (same limitation as NeuroStrata issue #750). The scan gate blocks on a
+  non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
 - Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
   `persist-credentials: false` are a later hardening decision.
 - The Rust toolchain is not pinned: a new clippy lint on a newer runner toolchain can fail `rust-checks` without a code change.
