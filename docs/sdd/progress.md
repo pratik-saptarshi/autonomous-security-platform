@@ -114,3 +114,6 @@ Open-risk register for the first PR run, ranked: (1) `ci-required` aggregate (to
 
 ### Ruling I5 resolved (owner, 2026-12-12)
 The owner agreed to the recommended option: test-only shell eval drivers under `scripts/eval/` are exempt from the thin-shim rule, recorded in ADR-0002 with five conditions (test-only, decides nothing the platform relies on, fails closed, no network or secrets, shellcheck clean). Not covered and still open: shell in `scripts/ci/` stays thin, and the inline shell of the CI `security` job holds logic and needs its own ruling or a move into Go. AGENTS.md section 4 got a one-line pointer only.
+
+### Ruling D3 closed (T9, 2026-12-12)
+The evals for plan v2 (`TASK-0079`–`0097`) and amendments A1–A3 (`TASK-0098`–`0114`) are now registered in `eval/index.json` (117 entries: 9 `passing`, 108 `planned`), with provenance per entry in `docs/sdd/eval-registration.tsv`; `internal/evalcorpus` checks both and rejects entries for tasks outside the breakdown and those ranges. This closes the D3 OPEN GAP above and supersedes the statements in Amendment A4 (A4-R6 and the closing list) that the A3 eval IDs are not registered. Not covered: a `passing` entry is still not mechanically tied to a runner.
