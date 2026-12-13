@@ -151,7 +151,7 @@ func loadRegistration(root string) ([]registrationRow, error) {
 // provenanceProblems checks the provenance rows against the index and the
 // documents they cite: every entry in the ranges has exactly one row, a named
 // row's source exists and the cited line carries the eval ID verbatim, and a
-// derived row says so in the entry's asserts text.
+// derived row says so by ending the entry's asserts text with the marker.
 func provenanceProblems(root string, idx *Index, rows []registrationRow) []error {
 	var problems []error
 	byPath := map[string]registrationRow{}
@@ -175,7 +175,7 @@ func provenanceProblems(root string, idx *Index, rows []registrationRow) []error
 		if want := e.Path[strings.LastIndex(e.Path, "/")+1:]; row.EvalID != want {
 			problems = append(problems, fmt.Errorf("%s: provenance eval_id %q != path name %q", e.Path, row.EvalID, want))
 		}
-		derived := strings.Contains(e.Asserts, RegistrationMarker)
+		derived := strings.HasSuffix(e.Asserts, RegistrationMarker)
 		switch row.Origin {
 		case "named":
 			if derived {
@@ -355,6 +355,13 @@ func TestEvalRegistrationNamedSource(t *testing.T) {
 		EvalID: "derived-ok", Origin: "derived", Source: "-", Note: "n"}}
 	if s := joinErrs(provenanceProblems(root, idx, derived)); !strings.Contains(s, "does not end with") {
 		t.Errorf("derived row without marker passed: %q", s)
+	}
+	// The marker is a suffix, so a reader can rely on it being the last thing in
+	// the field: the same marker mid-text does not count.
+	mid := mustIndex(t, []byte(`{"schema_version":1,"entries":[
+		{"task":"TASK-0079","path":"eval/model/derived-ok","runner":"r","asserts":"x `+RegistrationMarker+` more","release":"R0","status":"planned"}]}`))
+	if s := joinErrs(provenanceProblems(root, mid, derived)); !strings.Contains(s, "does not end with") {
+		t.Errorf("marker that does not end the asserts text passed: %q", s)
 	}
 	orphan := append(row("docs/x.md:2"), registrationRow{Task: "TASK-0079", Path: "eval/model/other",
 		EvalID: "other", Origin: "derived", Source: "-", Note: "n"})
