@@ -4,8 +4,8 @@ Status: **owner action pending.** Marking a status check as required is a reposi
 setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
 it. Until the owner does, nothing here blocks a merge; the jobs only report.
 The workflow itself has run on GitHub: all 12 jobs of that run passed on PR #9 (2026-12-12).
-The three jobs added later (`boot-gate`, `reproducible-build`, `cross-runner-compare`) have
-not run yet.
+On 2026-12-13 all 15 jobs passed on PR #11, including the three jobs added later
+(`boot-gate`, `reproducible-build`, `cross-runner-compare`).
 
 ## The one context to mark required: `ci-required`
 
@@ -98,5 +98,7 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   job must be `runs-on: ubuntu-latest` with no strategy.
   A text check does not prove what GitHub executes: it cannot prove that a step runs, that the binaries behave, or
   that GitHub honours the YAML.
-  The workflow has run on GitHub: all 15 jobs passed on PR #11 (2026-12-13), including `ci-required`. Still unproven on GitHub: a failing job feeding the aggregate, a required context
+  The workflow has run on GitHub: PR #9 passed all 12 jobs, including the `ci-required` aggregate (its log shows PASS
+  for the ten required jobs and `SKIP: policy-delta: reported only`), and on 2026-12-13 all 15 jobs passed on PR #11,
+  including `ci-required`. Still unproven on GitHub: a failing job feeding the aggregate, a required context
   that never reports, and branch-protection behaviour.
