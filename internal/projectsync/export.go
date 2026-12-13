@@ -134,8 +134,9 @@ func Export(root, out string) error {
 	return os.Chmod(target, 0o600)
 }
 
-// checkPreviousExport accepts only a file in the exact shape Export writes, so
-// that a re-run can replace it and any other plan.json is left alone.
+// checkPreviousExport accepts only a file with an export's envelope (schema 1, an
+// items list, no unknown keys, at most 16 MiB), so that a re-run can replace it
+// and any other plan.json is left alone. Item values are not validated.
 func checkPreviousExport(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -151,5 +152,5 @@ func checkPreviousExport(path string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s: exists and is not a previous export; move it or choose another -out", path)
+	return fmt.Errorf("%s: exists and is not a previous export of at most 16 MiB; move it or choose another -out", path)
 }
