@@ -77,7 +77,9 @@ Three zones: untrusted repo code → isolated ephemeral workers (no keys/credent
 | Research & related work | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Related OSS projects and papers mapped to roadmap items |
 | Spike findings (entry-gate notes) | [`docs/spikes/FINDINGS-REGISTER.md`](docs/spikes/FINDINGS-REGISTER.md) | Verified/sourced/unverified findings keyed to the tasks that consume them — read when briefing a task |
 | SDD ledger & plan evaluation | [`docs/sdd/`](docs/sdd/) | `progress.md` ledger, plan evaluation, per-task briefs/reports |
-| Skills amendment A3 (draft; merged in PR #8, file still marked DRAFT) | [`docs/plans/2026-12-12-skills-amendment-a3.md`](docs/plans/2026-12-12-skills-amendment-a3.md) | Vendored AEP skill library (`skills/aep`) and the `autonomous-secure-SDLC` master skill; build-lane tooling only |
+| Skills amendment A3 (adopted by A4-R6; merged in PR #8, file header still says DRAFT) | [`docs/plans/2026-12-12-skills-amendment-a3.md`](docs/plans/2026-12-12-skills-amendment-a3.md) | Vendored AEP skill library (`skills/aep`) and the `autonomous-secure-SDLC` master skill; build-lane tooling only |
+| Amendment A4 (owner rulings) | [`docs/plans/2026-12-12-plan-amendment-a4.md`](docs/plans/2026-12-12-plan-amendment-a4.md) | Rulings on decisions 1a–10a: R0 count, authority per domain, identity and context boundaries, toolchain versions |
+| M0 close-out execution plan | [`docs/plans/2026-12-12-m0-closeout-execution-plan.md`](docs/plans/2026-12-12-m0-closeout-execution-plan.md) | Tasks T1–T14, owner-only actions, defaults taken |
 
 Spec anchor chain: **CAP → FEAT → US (acceptance criteria) → TASK**. A task with no story anchor is not executable.
 Three stores, three jobs (Amendment A1): the SDLC planning store (GitHub Project #6 + `docs/plans/`) is never a runtime dependency; the Canonical Event Ledger + evidence store is the runtime execution record; NeuroStrata (`asp` namespace) is runtime memory and is **never** gate evidence (the build lane uses a separate `asp-build` instance; see A2).
