@@ -220,10 +220,18 @@ func checkRustChecksPin(workflow string) []string {
 		if j.id != "rust-checks" {
 			continue
 		}
-		if !strings.Contains(j.body, "rustc --version") {
+		// A commented-out line runs nothing, so it cannot satisfy the check.
+		var live []string
+		for _, line := range strings.Split(j.body, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+				live = append(live, line)
+			}
+		}
+		body := strings.Join(live, "\n")
+		if !strings.Contains(body, "rustc --version") {
 			problems = append(problems, "job rust-checks: must run rustc --version so the pin is checked at run time")
 		}
-		if !strings.Contains(j.body, "rustc "+pinnedRustChannel+" ") {
+		if !strings.Contains(body, "rustc "+pinnedRustChannel+" ") {
 			problems = append(problems, fmt.Sprintf("job rust-checks: must reject any rustc other than %s", pinnedRustChannel))
 		}
 	}
