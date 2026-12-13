@@ -208,10 +208,11 @@ type projectField struct {
 }
 
 type projectNode struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Fields struct {
-		PageInfo pageInfo       `json:"pageInfo"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// A pointer: an omitted connection must not decode as an empty one.
+	Fields *struct {
+		PageInfo *pageInfo      `json:"pageInfo"`
 		Nodes    []projectField `json:"nodes"`
 	} `json:"fields"`
 }
@@ -259,6 +260,12 @@ func (c *Client) FetchProject(ctx context.Context, owner string, number int) (*P
 		if proj.Title == "" {
 			return nil, errors.New("project node has no title")
 		}
+		if proj.Fields == nil {
+			return nil, errors.New("project node has no fields connection (partial data); refusing to plan on it")
+		}
+		if proj.Fields.PageInfo == nil {
+			return nil, errors.New("project fields have no pageInfo (partial data); refusing to plan on it")
+		}
 		if v.ID != "" && (v.ID != proj.ID || v.Title != proj.Title) {
 			return nil, errors.New("project changed between pages")
 		}
@@ -287,7 +294,7 @@ func (c *Client) FetchProject(ctx context.Context, owner string, number int) (*P
 			}
 			v.Fields[f.Name] = Field{ID: f.ID, Options: opts}
 		}
-		next, err := nextPage(proj.Fields.PageInfo, len(proj.Fields.Nodes))
+		next, err := nextPage(*proj.Fields.PageInfo, len(proj.Fields.Nodes))
 		if err != nil {
 			return nil, err
 		}
@@ -313,11 +320,10 @@ type rawItem struct {
 		Typename string `json:"__typename"`
 		Title    string `json:"title"`
 	} `json:"content"`
-	FieldValues struct {
-		PageInfo struct {
-			HasNextPage bool `json:"hasNextPage"`
-		} `json:"pageInfo"`
-		Nodes []itemFieldValue `json:"nodes"`
+	// Pointers: an omitted connection must not decode as an empty one.
+	FieldValues *struct {
+		PageInfo *pageInfo        `json:"pageInfo"`
+		Nodes    []itemFieldValue `json:"nodes"`
 	} `json:"fieldValues"`
 }
 
@@ -347,8 +353,8 @@ func (c *Client) FetchItems(ctx context.Context, v *ProjectView) error {
 	for {
 		var data struct {
 			Node *struct {
-				Items struct {
-					ItemsPageInfo pageInfo  `json:"pageInfo"`
+				Items *struct {
+					ItemsPageInfo *pageInfo `json:"pageInfo"`
 					Nodes         []rawItem `json:"nodes"`
 				} `json:"items"`
 			} `json:"node"`
@@ -359,9 +365,21 @@ func (c *Client) FetchItems(ctx context.Context, v *ProjectView) error {
 		if data.Node == nil {
 			return fmt.Errorf("project %s vanished while listing its items", v.ID)
 		}
+		if data.Node.Items == nil {
+			return fmt.Errorf("project %s: the items connection is missing from the reply (partial data); refusing to plan on it", v.ID)
+		}
+		if data.Node.Items.ItemsPageInfo == nil {
+			return fmt.Errorf("project %s: items have no pageInfo (partial data); refusing to plan on it", v.ID)
+		}
 		for _, it := range data.Node.Items.Nodes {
 			if it.ID == "" || it.Content == nil || it.Content.Title == "" {
 				return fmt.Errorf("unknown item: a node with no id, content or title (%+v)", it.ID)
+			}
+			if it.FieldValues == nil {
+				return fmt.Errorf("item %q: fieldValues is missing from the reply (partial data); refusing to plan on it", it.Content.Title)
+			}
+			if it.FieldValues.PageInfo == nil {
+				return fmt.Errorf("item %q: fieldValues have no pageInfo (partial data); refusing to plan on it", it.Content.Title)
 			}
 			if it.FieldValues.PageInfo.HasNextPage {
 				return fmt.Errorf("item %q: field values were truncated (more than one page); refusing to plan on partial data", it.Content.Title)
@@ -381,7 +399,7 @@ func (c *Client) FetchItems(ctx context.Context, v *ProjectView) error {
 			}
 			v.Items = append(v.Items, n)
 		}
-		next, err := nextPage(data.Node.Items.ItemsPageInfo, len(data.Node.Items.Nodes))
+		next, err := nextPage(*data.Node.Items.ItemsPageInfo, len(data.Node.Items.Nodes))
 		if err != nil {
 			return err
 		}

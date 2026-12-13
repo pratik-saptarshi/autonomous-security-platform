@@ -302,10 +302,13 @@ func ParseEvalIndex(data []byte) ([]Item, error) {
 		switch e.Status {
 		case "passing":
 			status = StatusDone
-		case "planned":
+		case "planned", "implemented":
+			// implemented: the eval exists but does not pass yet, so it is
+			// not done. EVAL items are never written (ruling R1); this keeps
+			// the registry's valid intermediate state from aborting the run.
 			status = StatusTodo
 		default:
-			return nil, fmt.Errorf("%s: unknown status %q (want passing or planned)", where, e.Status)
+			return nil, fmt.Errorf("%s: unknown status %q (want passing, implemented or planned)", where, e.Status)
 		}
 		out = append(out, Item{
 			Title: "EVAL " + e.Task + " " + e.Path,

@@ -100,11 +100,11 @@ type AppliedChange struct {
 // many were sent, the created items whose fields were not all set, and the
 // creates that failed and were therefore not made.
 type ApplyResult struct {
-	Mutations  int
-	Applied    []AppliedChange
-	Incomplete []string // create IDs that exist on the board with missing fields
-	NotCreated []string // create IDs whose create itself failed
-	Untitled   []string // TASK IDs missing on the board that were not created
+	Mutations   int
+	Applied     []AppliedChange
+	Incomplete  []string // create IDs that exist on the board with missing fields
+	Unconfirmed []string // create IDs whose create request failed: they may or may not exist
+	Untitled    []string // TASK IDs missing on the board that were not created
 }
 
 // FormatApplyResult renders the report: one line per applied change (kind, ID,
@@ -125,8 +125,8 @@ func FormatApplyResult(r ApplyResult) string {
 	for _, id := range r.Incomplete {
 		fmt.Fprintf(&b, "INCOMPLETE %s: the item was created but not all its fields were set\n", id)
 	}
-	for _, id := range r.NotCreated {
-		fmt.Fprintf(&b, "NOT CREATED %s: the create failed; the item does not exist on the board\n", id)
+	for _, id := range r.Unconfirmed {
+		fmt.Fprintf(&b, "UNCONFIRMED %s: the create request failed; the item may or may not exist on the board (re-run diff to check)\n", id)
 	}
 	for _, id := range r.Untitled {
 		fmt.Fprintf(&b, "UNTITLED %s: missing on the board, not created\n", id)

@@ -103,13 +103,26 @@ GUARD="$TMP/ciguard"
 if (cd "$A" && go build -trimpath -o "$GUARD" ./control-plane/cmd/ciguard) >"$TMP/guard-build.log" 2>&1; then
   pass "ciguard builds"
   check "valid subjects accepted" bash -c "'$GUARD' subjects < '$A/testdata/commit-subjects/valid.txt'"
+  NEG=0
   while IFS= read -r line; do
-    if printf '%s\n' "$line" | "$GUARD" subjects >/dev/null 2>&1; then
+    [ -n "$line" ] || continue
+    NEG=$((NEG + 1))
+    printf '%s\n' "$line" | "$GUARD" subjects >/dev/null 2>&1
+    code=$?
+    if [ "$code" -eq 0 ]; then
       fail "non-conventional subject ACCEPTED: '$line'"
+    elif [ "$code" -ne 1 ]; then
+      # 1 is a rejection; 2 is a usage/input error, so a crash is not a control.
+      fail "invalid subject exited $code (want 1, a rejection): '$line'"
     else
       pass "rejected: '$line'"
     fi
   done < "$A/testdata/commit-subjects/invalid.txt"
+  if [ "$NEG" -eq 0 ]; then
+    fail "negative controls: the invalid-subject corpus is empty, so nothing was tested"
+  else
+    pass "negative controls: $NEG invalid subjects, each rejected with exit 1"
+  fi
   check "empty input rejected (fail closed)" bash -c "! '$GUARD' subjects < /dev/null"
   R=owner/repo
   check "promotion develop->main same repo allowed" "$GUARD" promotion main develop $R $R
@@ -119,7 +132,9 @@ if (cd "$A" && go build -trimpath -o "$GUARD" ./control-plane/cmd/ciguard) >"$TM
   check "promotion without head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop"
   check "promotion with empty head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop $R ''"
   check "promotion with empty base repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop '' $R"
-  check "shim fails closed without binary" bash -c "cd '$A' && ASP_CIGUARD=/nonexistent bash scripts/ci/commit-subjects.sh HEAD HEAD; test \$? -ne 0"
+  # A non-empty range, so the test cannot pass on an empty commit range alone;
+  # the shim must exit 2 (binary not found), not merely non-zero.
+  check "shim fails closed without binary" bash -c "cd '$A' && ASP_CIGUARD=/nonexistent bash scripts/ci/commit-subjects.sh HEAD~1 HEAD; test \$? -eq 2"
 else
   fail "ciguard builds (no Go workspace / control-plane/cmd/ciguard yet)"
   sed 's/^/    | /' "$TMP/guard-build.log" | tail -n 8
