@@ -58,3 +58,13 @@ desktop.ini
 
 # golden-harness temp files from an interrupted update
 .golden-*.tmp
+
+# Agent tooling state — local only. The tracked build-lane master skill
+# .claude/skills/autonomous-secure-SDLC/ is deliberately not covered here.
+.NeuroStrata/
+.claude/settings.local.json
+.claude/agents/
+.claude/skills/neurostrata/
+.codex/
+.agents/
+.github/hooks/
