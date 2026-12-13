@@ -84,10 +84,15 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 			func(t *testing.T, root string) {
 				writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  go-checks:\n    steps:\n      - run: go test ./...\n")
 			},
-			"ci.yml does not run scripts/eval/bootstrap.sh"},
+			"ci.yml does not invoke scripts/eval/bootstrap.sh"},
 		{"bootstrap stops running an eval", "scripts/eval/bootgate_test.sh",
 			func(t *testing.T, root string) { writeFile(t, root, "scripts/eval/bootstrap.sh", "echo nothing\n") },
-			"bootstrap.sh does not run scripts/eval/bootgate_test.sh"},
+			"bootstrap.sh does not invoke scripts/eval/bootgate_test.sh"},
+		{"bootstrap only mentions an eval", "scripts/eval/bootgate_test.sh",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "scripts/eval/bootstrap.sh", "# runs scripts/eval/bootgate_test.sh\n")
+			},
+			"bootstrap.sh does not invoke scripts/eval/bootgate_test.sh"},
 		{"go test package outside every CI pattern", "go test ./internal/evalcorpus -run TestX",
 			func(t *testing.T, root string) {
 				writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n      - run: go test ./control-plane/...\n")

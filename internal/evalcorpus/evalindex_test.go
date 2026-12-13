@@ -50,7 +50,9 @@ func mustIndex(t *testing.T, doc []byte) *Index {
 func emptyManifest() *Manifest { return &Manifest{SchemaVersion: SchemaVersion} }
 
 // eval/registry/index-consistency (TASK-0008): the real repository's index,
-// filesystem and corpus manifest agree.
+// filesystem and corpus manifest agree, and every 'passing' eval's runner is a
+// command CI executes (CheckRunnerTies; the tie is part of registry
+// consistency, so the registered runner covers it).
 func TestEvalIndex(t *testing.T) {
 	idx, err := LoadIndex(filepath.Join(repoRoot, filepath.FromSlash(IndexFile)))
 	if err != nil {
@@ -59,6 +61,9 @@ func TestEvalIndex(t *testing.T) {
 	m := mustLoad(t, corpusRoot)
 	if problems := CheckIndex(repoRoot, idx, m); len(problems) != 0 {
 		t.Fatalf("index consistency failed: %v", problems)
+	}
+	if problems := CheckRunnerTies(repoRoot, idx); len(problems) != 0 {
+		t.Fatalf("passing runners not tied to CI: %v", problems)
 	}
 }
 
