@@ -301,6 +301,16 @@ func TestEvalRegistrationProblems(t *testing.T) {
 	}
 }
 
+// An entry for a task that neither the breakdown nor a registration range
+// covers has no source of truth, so it is reported.
+func TestEvalRegistrationUnknownTaskFails(t *testing.T) {
+	idx := mustIndex(t, []byte(`{"schema_version":1,"entries":[
+		{"task":"TASK-0200","path":"eval/model/a","runner":"r","asserts":"x","release":"R0","status":"planned"}]}`))
+	if s := joinErrs(registrationProblems(idx, map[string]string{})); !strings.Contains(s, "eval/model/a: TASK-0200 is outside") {
+		t.Errorf("unknown task passed: %q", s)
+	}
+}
+
 func TestEvalRegistrationParseRejects(t *testing.T) {
 	head := "# task\tpath\teval_id\torigin\tsource\tnote\n"
 	row := "TASK-0079\teval/model/a\ta\tnamed\tdocs/x.md:1\t-\n"
