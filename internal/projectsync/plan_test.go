@@ -92,17 +92,73 @@ func TestMakePlanCreatesMissingTaskWithDashTitle(t *testing.T) {
 	}
 }
 
-func TestMakePlanRefusesCreateWithoutTitle(t *testing.T) {
+// TestMakePlanReportsUntitledTaskAndKeepsPlanning: a TASK the board lacks and
+// the repository gives no title must not abort the plan. Nothing is created for
+// it, it is reported on its own line, every other change is still planned, and
+// the plan still counts as drift so verify exits non-zero.
+func TestMakePlanReportsUntitledTaskAndKeepsPlanning(t *testing.T) {
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{
-		"docs/sdd/progress.md":         "## Tasks\n| Task | Status |\n|---|---|\n| TASK-0009 | in progress |\n",
-		"docs/sdd/TASK-0009/report.md": "x\n",
+		"docs/sdd/progress.md":         "## Tasks\n| Task | Status |\n|---|---|\n| TASK-0002 | complete |\n| TASK-0009 | open |\n",
+		"docs/sdd/TASK-0002/brief.md":  " TASK-0002 Fixture corpus layout\n",
+		"docs/sdd/TASK-0009/report.md": "x\n", // registered by its directory only, no brief
+		"docs/sdd/TASK-0010/report.md": "x\n", // likewise: more than one must behave the same
+		"docs/sdd/TASK-0011/brief.md":  " TASK-0011 Titled task\n",
 		"eval/index.json":              `{"schema_version":1,"entries":[]}`,
 	})
 	p := mustProjection(t, dir)
-	v := viewFixture()
-	if _, err := MakePlan(p, v); err == nil || !strings.Contains(strings.ToLower(err.Error()), "title") {
-		t.Fatalf("error = %v, want a refusal to create a task with no known title", err)
+
+	sp, err := MakePlan(p, viewFixture()) // TASK-0002 is live; 0009, 0010 and 0011 are not
+	if err != nil {
+		t.Fatalf("MakePlan: %v (an untitled task missing on the board must not abort the plan)", err)
+	}
+	for _, c := range sp.Creates() {
+		if c.ID == "TASK-0009" || c.ID == "TASK-0010" {
+			t.Errorf("planned a create for %s although the repository defines no title for it: %+v", c.ID, c)
+		}
+	}
+	var titled bool
+	for _, c := range sp.Creates() {
+		if c.ID == "TASK-0011" {
+			titled = true
+			if c.Title != "TASK-0011 — Titled task" {
+				t.Errorf("TASK-0011 create title = %q", c.Title)
+			}
+		}
+	}
+	if !titled {
+		t.Errorf("the titled missing task TASK-0011 was not planned: %+v", sp.Creates())
+	}
+	out := FormatPlan(sp)
+	for _, want := range []string{
+		"UNTITLED TASK-0009: missing on the board, not created",
+		"UNTITLED TASK-0010: missing on the board, not created",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("plan output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "UNTITLED TASK-0011") {
+		t.Errorf("TASK-0011 has a repository title and must not be reported untitled:\n%s", out)
+	}
+
+	// With everything else in order, the untitled task alone is still drift.
+	clean := &ProjectView{
+		ID: "PVT_x", Title: "Planning", Fields: viewFixture().Fields,
+		Items: []Node{
+			{ID: "I_2", Title: "TASK-0002 — Fixture corpus layout", Values: map[string]string{"Status": "Done"}},
+			{ID: "I_11", Title: "TASK-0011 — Titled task", Values: map[string]string{}},
+		},
+	}
+	sp, err = MakePlan(p, clean)
+	if err != nil {
+		t.Fatalf("MakePlan: %v", err)
+	}
+	if len(sp.Creates()) != 0 || len(sp.Updates()) != 0 {
+		t.Fatalf("plan = %+v, want no creates or updates for this board", sp)
+	}
+	if !sp.Drift() {
+		t.Error("Drift() = false while an untitled task is missing on the board; verify would exit 0")
 	}
 }
 

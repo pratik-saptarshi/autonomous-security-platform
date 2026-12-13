@@ -312,8 +312,12 @@ func TestApplyReportsPartialStop(t *testing.T) {
 // TestApplyRerunDoesNotRecreate proves the report is enough to see the state and
 // that a re-run planned from the board no longer creates the item: the created
 // item is now live, so the second plan is empty for it.
-func TestApplyRerunDoesNotRecreate(t *testing.T) {
-	f := mutationServer(t, -1)
+// TestApplyReportsFailedCreate: a create that fails after an earlier one
+// succeeded is named as not created, and the earlier one is reported truthfully
+// (created, with the fields it really got) instead of as incomplete.
+func TestApplyReportsFailedCreate(t *testing.T) {
+	// Requests: 0 create TASK-0003, 1 its Status, 2 create TASK-0004 (fails).
+	f := mutationServer(t, 2)
 	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
 	if err != nil {
 		t.Fatal(err)
@@ -321,23 +325,131 @@ func TestApplyRerunDoesNotRecreate(t *testing.T) {
 	sp := &SyncPlan{Changes: []Change{
 		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — Golden-file harness",
 			Fields: map[string]string{"Status": "Todo"}},
+		{Kind: ChangeCreate, ID: "TASK-0004", Title: "TASK-0004 — Second",
+			Fields: map[string]string{"Status": "Todo"}},
 	}}
-	if _, err := Apply(context.Background(), c, applyView(), sp); err != nil {
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err == nil || !strings.Contains(err.Error(), "server said no") {
+		t.Fatalf("error = %v, want the server error", err)
+	}
+	if len(res.Incomplete) != 0 {
+		t.Errorf("incomplete = %v, want none: TASK-0003 was fully created", res.Incomplete)
+	}
+	var created []string
+	for _, a := range res.Applied {
+		if a.Kind == ChangeCreate {
+			created = append(created, a.ID)
+		}
+	}
+	if len(created) != 1 || created[0] != "TASK-0003" {
+		t.Errorf("created = %v, want exactly TASK-0003", created)
+	}
+	out := FormatApplyResult(res)
+	if !strings.Contains(out, "NOT CREATED TASK-0004") {
+		t.Errorf("report does not name the failed create TASK-0004:\n%s", out)
+	}
+	if !strings.Contains(out, "CREATED   TASK-0003") {
+		t.Errorf("report does not name the earlier create TASK-0003 truthfully:\n%s", out)
+	}
+	if strings.Contains(out, "INCOMPLETE TASK-0003") {
+		t.Errorf("report marks the fully created TASK-0003 incomplete:\n%s", out)
+	}
+}
+
+// TestApplyRerunDoesNotRecreate: after Apply, the view rebuilt from what the
+// server actually received yields a second plan that creates nothing.
+func TestApplyRerunDoesNotRecreate(t *testing.T) {
+	f := mutationServer(t, -1)
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]string{"Status": "Todo", "Release": "R0"}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — Golden-file harness", Fields: fields},
+	}}
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	// The board now holds the created item, exactly as apply left it.
+	if len(res.Incomplete) != 0 {
+		t.Fatalf("incomplete = %v, want none", res.Incomplete)
+	}
+	// Rebuild the view from what the fake server received: each added draft
+	// issue, titled as sent, with the field values its updates set on it.
 	view := applyView()
 	view.Title = "Planning"
-	view.Items = []Node{{ID: "I_new_TASK-0003 — Golden-file harness", Title: "TASK-0003 — Golden-file harness",
-		Values: map[string]string{"Status": "Todo"}}}
+	byItem := map[string]*Node{}
+	for _, r := range f.Requests() {
+		switch {
+		case strings.Contains(r.Query, "addProjectV2DraftIssue"):
+			title, _ := r.Variables["title"].(string)
+			node := &Node{ID: "I_new_" + title, Title: title, Values: map[string]string{}}
+			byItem[node.ID] = node
+			view.Items = append(view.Items, *node)
+		case strings.Contains(r.Query, "updateProjectV2ItemFieldValue"):
+			itemID, _ := r.Variables["itemId"].(string)
+			node, ok := byItem[itemID]
+			if !ok {
+				t.Fatalf("field update targeted %q, which no create of this run returned", itemID)
+			}
+			fieldID, _ := r.Variables["fieldId"].(string)
+			optionID, _ := r.Variables["optionId"].(string)
+			var field, value string
+			for name, fl := range applyView().Fields {
+				if fl.ID == fieldID {
+					field = name
+					for o, oid := range fl.Options {
+						if oid == optionID {
+							value = o
+						}
+					}
+				}
+			}
+			if field == "" || value == "" {
+				t.Fatalf("update set unknown field %q to unknown option %q", fieldID, optionID)
+			}
+			node.Values[field] = value
+		}
+	}
+	if len(view.Items) != 1 || !strings.HasPrefix(view.Items[0].Title, "TASK-0003 — ") {
+		t.Fatalf("the server received creates %+v, want the one TASK-0003 item", view.Items)
+	}
+	if got := view.Items[0].Values; got["Status"] != "Todo" || got["Release"] != "R0" {
+		t.Fatalf("rebuilt item values = %v, want Status=Todo Release=R0", got)
+	}
 	p := Projection{Items: []Item{{Title: "TASK-0003", CreateTitle: "TASK-0003 — Golden-file harness",
-		Kind: KindTask, Fields: map[string]string{"Status": "Todo"}}}}
+		Kind: KindTask, Fields: fields}}}
 	again, err := MakePlan(p, view)
 	if err != nil {
 		t.Fatalf("MakePlan: %v", err)
 	}
 	if creates := again.Creates(); len(creates) != 0 {
 		t.Fatalf("a re-run plans %+v, want no create for an item that already exists", creates)
+	}
+}
+
+// TestApplyRefusesDuplicateCreates: two creates for the same ID are refused
+// before the first mutation.
+func TestApplyRefusesDuplicateCreates(t *testing.T) {
+	f := mutationServer(t, -1)
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — Golden-file harness", Fields: map[string]string{}},
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — a second item for the same id", Fields: map[string]string{}},
+	}}
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "duplicate") {
+		t.Fatalf("error = %v, want a duplicate-create refusal", err)
+	}
+	if res.Mutations != 0 {
+		t.Errorf("%d mutation(s) sent, want 0", res.Mutations)
+	}
+	if n := len(f.Requests()); n != 0 {
+		t.Errorf("server saw %d requests, want none before the refusal", n)
 	}
 }
 

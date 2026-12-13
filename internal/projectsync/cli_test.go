@@ -330,6 +330,92 @@ func TestRunVerifyCleanBoard(t *testing.T) {
 	}
 }
 
+// untitledRoot is a repository with one live-able task and two tasks the board
+// lacks, registered by their directories alone, so they have no title.
+func untitledRoot(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"docs/sdd/progress.md":         "## Tasks\n| Task | Status |\n|---|---|\n| TASK-0002 | complete |\n| TASK-0113 | open |\n",
+		"docs/sdd/TASK-0002/brief.md":  " TASK-0002 Fixture corpus layout\n",
+		"docs/sdd/TASK-0113/report.md": "x\n",
+		"docs/sdd/TASK-0114/report.md": "x\n",
+		"eval/index.json":              `{"schema_version":1,"entries":[]}`,
+	})
+	return dir
+}
+
+// TestRunVerifyFailsOnUntitledTask: verify keeps planning, prints the untitled
+// line, and still exits non-zero while such a task is missing on the board.
+func TestRunVerifyFailsOnUntitledTask(t *testing.T) {
+	root := untitledRoot(t)
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		switch {
+		case strings.Contains(r.Query, "fields("):
+			return gqlReply{Data: projectPayload("P", []any{
+				singleSelect("F_status", "Status", "Todo", "o_todo", "Done", "o_done"),
+			})}, true
+		case strings.Contains(r.Query, "items("):
+			nodes := []any{itemNode("I_2", "TASK-0002 — Fixture corpus layout", singleValue("Status", "Done"))}
+			return gqlReply{Data: itemsPage(nodes, false, nil)}, true
+		}
+		return gqlReply{}, false
+	})
+	code, out, _ := runCLI(t, []string{"verify", "-root", root, "-owner", "o", "-project", "6", "-endpoint", f.URL()}, boardDeps(f.URL()))
+	if code != 1 {
+		t.Fatalf("verify exit = %d, want 1 while an untitled task is missing on the board", code)
+	}
+	for _, want := range []string{
+		"UNTITLED TASK-0113: missing on the board, not created",
+		"UNTITLED TASK-0114: missing on the board, not created",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("verify output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// TestRunApplyRepeatsUntitledLine: apply applies the other changes and repeats
+// the untitled line, without creating anything for the untitled tasks.
+func TestRunApplyRepeatsUntitledLine(t *testing.T) {
+	root := untitledRoot(t)
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		switch {
+		case strings.Contains(r.Query, "fields("):
+			return gqlReply{Data: projectPayload("P", []any{
+				singleSelect("F_status", "Status", "Todo", "o_todo", "Done", "o_done"),
+			})}, true
+		case strings.Contains(r.Query, "items("):
+			nodes := []any{itemNode("I_2", "TASK-0002 — Fixture corpus layout", singleValue("Status", "Todo"))}
+			return gqlReply{Data: itemsPage(nodes, false, nil)}, true
+		case strings.Contains(r.Query, "updateProjectV2ItemFieldValue"):
+			return gqlReply{Data: map[string]any{"updateProjectV2ItemFieldValue": map[string]any{
+				"projectV2Item": map[string]any{"id": r.Variables["itemId"]},
+			}}}, true
+		}
+		return gqlReply{}, false
+	})
+	args := []string{"apply", "-root", root, "-owner", "o", "-project", "6", "-endpoint", f.URL(), "-apply"}
+	code, out, errOut := runCLI(t, args, boardDeps(f.URL()))
+	if code != 0 {
+		t.Fatalf("apply exit = %d, stderr = %s", code, errOut)
+	}
+	for _, want := range []string{
+		"UNTITLED TASK-0113: missing on the board, not created",
+		"UNTITLED TASK-0114: missing on the board, not created",
+		"APPLIED   TASK-0002",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("apply output lacks %q:\n%s", want, out)
+		}
+	}
+	for _, r := range f.Requests() {
+		if strings.Contains(r.Query, "addProjectV2DraftIssue") {
+			t.Errorf("apply created an item: %v", r.Variables)
+		}
+	}
+}
+
 func TestRunNeverPrintsToken(t *testing.T) {
 	root := repoFixture(t)
 	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
