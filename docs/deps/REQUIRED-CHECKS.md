@@ -73,13 +73,23 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   a present blob must print `PASS: <name>` and `OK: boot gate (1 checks)` and exit 0. A gate that is silent, inert
   (always exit 0) or imitates only one line is refused, and nothing is downloaded. This is a liveness check, not an
   honesty proof: a hostile gate binary that prints exactly those lines and then ignores the scans would still pass it.
-  The probe's expected strings are pinned by a test that compiles the real `bootgate`, so a wording change fails the
+  The probe's expected strings are pinned by a test that compiles the real `bootgate` and probes it through
+  `checkGate` with the gate path resolved the same way `run()` does, so a wording or path-resolution change fails the
   build instead of weakening the probe.
 - Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
   `persist-credentials: false` are a later hardening decision.
 - The Rust toolchain is pinned by the root `rust-toolchain.toml` (1.100.1); moving the pin can surface new clippy lints in `rust-checks`.
 - `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
-- `internal/ciworkflow` checks the text shape of `ci.yml` only. It requires the security job's gate and driver build lines exactly, forbids step-level `env:`, `shell:` and `if:` there, and requires the driver `run:` to be a single-line scalar. A text check cannot prove that a step runs, that the binaries behave, or that GitHub honours the YAML. The workflow has since run on GitHub: PR #9 passed all
+- `internal/ciworkflow` checks the text shape of `ci.yml` only, with no YAML parser. The `security` job is compared as
+  a whole block against an expected block held in the checker: blank lines and full-line comments are ignored, inline
+  comments are not, so an added step, key, flag, quoted key, flow mapping or inline comment fails. Every non-indented,
+  non-comment line of the workflow must be one of the top-level keys `ci.yml` uses (`name`, `on`, `permissions`,
+  `jobs`), each exactly once, so a workflow-level `env:` or `defaults:`, a quoted key, a flow mapping at column 0 or a
+  duplicate key is rejected. The other jobs keep their per-line checks (pinned actions, timeouts, conditions,
+  toolchain purity, error swallowing, and so on).
+  A text check does not prove what GitHub executes: it cannot prove that a step runs, that the binaries behave, or
+  that GitHub honours the YAML.
+  An earlier version of the workflow ran on GitHub (the current `security` job has not): PR #9 passed all
   12 jobs, including the `ci-required` aggregate (its log shows PASS for the ten required jobs and
   `SKIP: policy-delta: reported only`). Still unproven on GitHub: a failing job feeding the aggregate, a required context
   that never reports, and branch-protection behaviour.
