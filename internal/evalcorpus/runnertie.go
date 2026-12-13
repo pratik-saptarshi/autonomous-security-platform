@@ -7,20 +7,27 @@ package evalcorpus
 // nothing mechanically tied it to a runner. This guard is that tie in its
 // closest static form: a 'passing' entry's runner must be a command CI
 // executes - directly in .github/workflows/ci.yml, or in scripts/eval/
-// bootstrap.sh, which ci.yml runs.
+// bootstrap.sh, which ci.yml runs - and a `go test -run` pattern must match a
+// real top-level Test function in the named package's _test.go files.
 //
-// It is a text check, not a proof of execution: it does not run the eval and
-// cannot show that a `go test -run` pattern matches a real test. Fail closed:
-// an unreadable input, an empty command set, an unsupported go test flag or an
-// unrecognised runner form is a problem, never a pass.
+// It is a static check, not a proof of execution: it never runs the eval or the
+// test, so it cannot show that the test passes. Fail closed: an unreadable
+// input, an empty command set, an unsupported go test flag, an unrecognised
+// runner form, a pattern that matches nothing, or a test file whose build
+// constraints may exclude it from CI's build is a problem, never a pass.
 
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -89,12 +96,12 @@ func CheckRunnerTies(root string, idx *Index) []error {
 
 	var patterns []string
 	for _, m := range ciGoTest.FindAllStringSubmatch(wf, -1) {
-		pkgs, err := goTestPackages(m[1])
+		inv, err := parseGoTest(m[1])
 		if err != nil {
 			addf("runner ties: ci.yml: go test %s: %v", strings.TrimSpace(m[1]), err)
 			continue
 		}
-		patterns = append(patterns, pkgs...)
+		patterns = append(patterns, inv.packages...)
 	}
 	if len(patterns) == 0 {
 		addf("runner ties: ci.yml: no go test invocation found (cannot tie go test runners)")
@@ -106,24 +113,24 @@ func CheckRunnerTies(root string, idx *Index) []error {
 		if e.Status != StatusPassing {
 			continue
 		}
-		problems = append(problems, entryTieProblems(e, wf, bs, patterns)...)
+		problems = append(problems, entryTieProblems(root, e, wf, bs, patterns)...)
 	}
 	return problems
 }
 
 // entryTieProblems reports why one passing entry's runner is not tied to CI.
-func entryTieProblems(e IndexEntry, wf, bs string, patterns []string) []error {
+func entryTieProblems(root string, e IndexEntry, wf, bs string, patterns []string) []error {
 	addf := func(f string, a ...any) []error {
 		return []error{fmt.Errorf("%s: "+f, append([]any{e.Path}, a...)...)}
 	}
 	switch {
 	case strings.HasPrefix(e.Runner, "go test "):
-		pkgs, err := goTestPackages(strings.TrimPrefix(e.Runner, "go test "))
+		inv, err := parseGoTest(strings.TrimPrefix(e.Runner, "go test "))
 		if err != nil {
 			return addf("%v", err)
 		}
 		var problems []error
-		for _, pkg := range pkgs {
+		for _, pkg := range inv.packages {
 			covered := false
 			for _, p := range patterns {
 				if patternCovers(p, pkg) {
@@ -137,7 +144,7 @@ func entryTieProblems(e IndexEntry, wf, bs string, patterns []string) []error {
 					e.Path, pkg, strings.Join(patterns, " ")))
 			}
 		}
-		return problems
+		return append(problems, runPatternProblems(root, e.Path, inv)...)
 	case strings.HasPrefix(e.Runner, "scripts/eval/"):
 		fields := strings.Fields(e.Runner)
 		script := fields[0]
@@ -173,35 +180,364 @@ var (
 	booleanGoTestFlags = map[string]bool{"-v": true, "-short": true, "-race": true}
 )
 
-// goTestPackages returns the package patterns of one go test argument list.
-func goTestPackages(args string) ([]string, error) {
-	fields := strings.Fields(args)
-	var pkgs []string
+// goTestInvocation is one parsed go test argument list: the packages it names
+// and the -run pattern, if any.
+type goTestInvocation struct {
+	packages []string
+	run      string
+	hasRun   bool
+}
+
+// splitArgs splits a command line into arguments with shell quoting rules and
+// no expansions. A runner written as -run 'TestA|TestB' must yield the pattern,
+// not the quotes; an expansion ($ or a backtick) is refused rather than guessed.
+func splitArgs(s string) ([]string, error) {
+	var out []string
+	var cur strings.Builder
+	inField := false
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			} else {
+				cur.WriteByte(c)
+			}
+		case quote == '"':
+			switch {
+			case c == '"':
+				quote = 0
+			case c == '\\' && i+1 < len(s) && strings.ContainsRune("$`\"\\", rune(s[i+1])):
+				i++
+				cur.WriteByte(s[i])
+			case c == '$' || c == '`':
+				return nil, fmt.Errorf("unsupported shell expansion in %q", s)
+			default:
+				cur.WriteByte(c)
+			}
+		case c == '\'' || c == '"':
+			quote = c
+			inField = true
+		case c == '\\':
+			if i+1 >= len(s) {
+				return nil, fmt.Errorf("trailing backslash in %q", s)
+			}
+			i++
+			cur.WriteByte(s[i])
+			inField = true
+		case c == ' ' || c == '\t' || c == '\n':
+			if inField {
+				out = append(out, cur.String())
+				cur.Reset()
+				inField = false
+			}
+		default:
+			cur.WriteByte(c)
+			inField = true
+		}
+	}
+	if quote != 0 {
+		return nil, fmt.Errorf("unterminated quote in %q", s)
+	}
+	if inField {
+		out = append(out, cur.String())
+	}
+	return out, nil
+}
+
+// parseGoTest parses one go test argument list. Every package must be
+// repo-relative; the -run pattern is kept for the static test-name check.
+func parseGoTest(args string) (goTestInvocation, error) {
+	var inv goTestInvocation
+	fields, err := splitArgs(args)
+	if err != nil {
+		return inv, err
+	}
 	for i := 0; i < len(fields); i++ {
 		f := fields[i]
 		if !strings.HasPrefix(f, "-") {
-			pkgs = append(pkgs, f)
+			inv.packages = append(inv.packages, f)
 			continue
 		}
 		switch {
+		case f == "-run":
+			if i+1 >= len(fields) {
+				return inv, errors.New("-run needs a pattern")
+			}
+			i++
+			inv.run, inv.hasRun = fields[i], true
+		case strings.HasPrefix(f, "-run="):
+			inv.run, inv.hasRun = strings.TrimPrefix(f, "-run="), true
 		case strings.Contains(f, "="):
 			// -count=1 and friends carry their value inline.
 		case valueGoTestFlags[f]:
+			if i+1 >= len(fields) {
+				return inv, fmt.Errorf("go test flag %s needs a value", f)
+			}
 			i++
 		case booleanGoTestFlags[f]:
 		default:
-			return nil, fmt.Errorf("unsupported go test flag %q (extend the guard deliberately)", f)
+			return inv, fmt.Errorf("unsupported go test flag %q (extend the guard deliberately)", f)
 		}
 	}
-	if len(pkgs) == 0 {
-		return nil, errors.New("go test names no package")
+	if len(inv.packages) == 0 {
+		return inv, errors.New("go test names no package")
 	}
-	for _, p := range pkgs {
+	for _, p := range inv.packages {
 		if !strings.HasPrefix(p, "./") {
-			return nil, fmt.Errorf("go test package %q is not repo-relative (./...)", p)
+			return inv, fmt.Errorf("go test package %q is not repo-relative (./...)", p)
 		}
 	}
-	return pkgs, nil
+	return inv, nil
+}
+
+// runPatternProblems requires a -run pattern to match at least one real
+// top-level Test function in every package the invocation names. It parses the
+// _test.go files and never runs them. A file whose build constraints may
+// exclude it from CI's build is not counted: a match that exists only there
+// proves nothing.
+func runPatternProblems(root, path string, inv goTestInvocation) []error {
+	if !inv.hasRun {
+		return nil
+	}
+	res, err := topLevelRunRegexps(inv.run)
+	if err != nil {
+		return []error{fmt.Errorf("%s: invalid -run pattern %q: %v", path, inv.run, err)}
+	}
+	var problems []error
+	for _, pkg := range inv.packages {
+		dir, err := packageDir(root, pkg)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: go test package %s: %v", path, pkg, err))
+			continue
+		}
+		names, constrained, err := topLevelTests(dir)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: go test package %s: %v", path, pkg, err))
+			continue
+		}
+		matched := false
+		for _, name := range names {
+			for _, re := range res {
+				if re.MatchString(name) {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		msg := fmt.Sprintf("%s: go test package %s: -run %q matches no top-level test function in its _test.go files", path, pkg, inv.run)
+		if len(constrained) > 0 {
+			msg += fmt.Sprintf(" (not counted because of build constraints: %s)", strings.Join(constrained, ", "))
+		}
+		problems = append(problems, errors.New(msg))
+	}
+	return problems
+}
+
+// splitRunPattern splits a -run pattern the way Go's testing matcher does:
+// on unescaped '/' and '|' outside character classes and parentheses, keeping
+// empty elements. Each returned slice is one alternation branch, in order.
+func splitRunPattern(s string) [][]string {
+	var branches [][]string
+	var a []string
+	cs, cp := 0, 0
+	for i := 0; i < len(s); {
+		switch s[i] {
+		case '[':
+			cs++
+		case ']':
+			if cs--; cs < 0 { // An unmatched ']' is legal.
+				cs = 0
+			}
+		case '(':
+			if cs == 0 {
+				cp++
+			}
+		case ')':
+			if cs == 0 {
+				cp--
+			}
+		case '\\':
+			i++
+		case '/':
+			if cs == 0 && cp == 0 {
+				a = append(a, s[:i])
+				s = s[i+1:]
+				i = 0
+				continue
+			}
+		case '|':
+			if cs == 0 && cp == 0 {
+				a = append(a, s[:i])
+				s = s[i+1:]
+				i = 0
+				branches = append(branches, a)
+				a = nil
+				continue
+			}
+		}
+		i++
+	}
+	return append(branches, append(a, s))
+}
+
+// topLevelRunRegexps returns the regexps that decide whether a top-level test
+// runs under a -run pattern: the first element of every alternation branch.
+// Every element is compiled first, so an invalid pattern anywhere fails closed.
+func topLevelRunRegexps(pattern string) ([]*regexp.Regexp, error) {
+	var res []*regexp.Regexp
+	for _, branch := range splitRunPattern(pattern) {
+		for _, elem := range branch {
+			if _, err := regexp.Compile(elem); err != nil {
+				return nil, fmt.Errorf("element %q is not a valid regexp: %v", elem, err)
+			}
+		}
+		re, err := regexp.Compile(branch[0])
+		if err != nil {
+			return nil, err // unreachable: validated above
+		}
+		res = append(res, re)
+	}
+	return res, nil
+}
+
+// packageDir resolves one go test package argument to a directory under root.
+// A recursive pattern is refused: which packages it expands to depends on the
+// build, so a static tie cannot say.
+func packageDir(root, pkg string) (string, error) {
+	if strings.HasSuffix(pkg, "/...") {
+		return "", fmt.Errorf("cannot statically tie -run to the recursive package pattern %s; name exact packages", pkg)
+	}
+	rel := strings.TrimPrefix(pkg, "./")
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	fi, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "", fmt.Errorf("package directory %s does not exist", rel)
+	case err != nil:
+		return "", err
+	case fi.Mode()&os.ModeSymlink != 0:
+		return "", fmt.Errorf("package directory %s is a symlink", rel)
+	case !fi.IsDir():
+		return "", fmt.Errorf("package path %s is not a directory", rel)
+	}
+	return dir, nil
+}
+
+// topLevelTests lists the top-level Test functions in dir's _test.go files and
+// the files it refused to count because a build constraint may exclude them
+// from CI's build.
+func topLevelTests(dir string) (names, constrained []string, err error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	fset := token.NewFileSet()
+	for _, ent := range entries {
+		name := ent.Name()
+		if !strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		info, err := ent.Info()
+		if err != nil {
+			return nil, nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, nil, fmt.Errorf("%s is not a regular file", name)
+		}
+		if filenameConstrained(name) {
+			constrained = append(constrained, name)
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ParseComments)
+		if err != nil {
+			return nil, nil, fmt.Errorf("parse %s: %v", name, err)
+		}
+		if hasBuildConstraint(f) {
+			constrained = append(constrained, name)
+			continue
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil {
+				continue
+			}
+			if isTopLevelTestName(fd.Name.Name) {
+				names = append(names, fd.Name.Name)
+			}
+		}
+	}
+	return names, constrained, nil
+}
+
+// hasBuildConstraint reports whether f carries a //go:build or // +build line
+// before its package clause.
+func hasBuildConstraint(f *ast.File) bool {
+	for _, g := range f.Comments {
+		if g.Pos() >= f.Package {
+			continue
+		}
+		for _, c := range g.List {
+			t := strings.TrimSpace(c.Text)
+			if strings.HasPrefix(t, "//go:build") || strings.HasPrefix(t, "// +build") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isTopLevelTestName mirrors testing.isTest for the "Test" prefix: "Test", or
+// "Test" followed by a rune that is not lowercase.
+func isTopLevelTestName(name string) bool {
+	if !strings.HasPrefix(name, "Test") {
+		return false
+	}
+	rest := name[len("Test"):]
+	if rest == "" {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(rest)
+	return !unicode.IsLower(r)
+}
+
+// knownGOOS and knownGOARCH are the filename suffixes Go treats as build
+// constraints (go/build's goodOSArchFile).
+var (
+	knownGOOS = map[string]bool{
+		"aix": true, "android": true, "darwin": true, "dragonfly": true, "freebsd": true,
+		"hurd": true, "illumos": true, "ios": true, "js": true, "linux": true, "nacl": true,
+		"netbsd": true, "openbsd": true, "plan9": true, "solaris": true, "wasip1": true,
+		"windows": true, "zos": true,
+	}
+	knownGOARCH = map[string]bool{
+		"386": true, "amd64": true, "arm": true, "arm64": true, "loong64": true, "mips": true,
+		"mips64": true, "mips64le": true, "mipsle": true, "ppc64": true, "ppc64le": true,
+		"riscv64": true, "s390x": true, "sparc64": true, "wasm": true,
+	}
+)
+
+// filenameConstrained reports whether name (a _test.go file) ends in a
+// _GOOS, _GOARCH or _GOOS_GOARCH suffix, which excludes it on other targets.
+func filenameConstrained(name string) bool {
+	parts := strings.Split(strings.TrimSuffix(name, "_test.go"), "_")
+	n := len(parts)
+	if n < 2 {
+		return false
+	}
+	last := parts[n-1]
+	if knownGOOS[last] || knownGOARCH[last] {
+		return true
+	}
+	return n >= 3 && knownGOOS[parts[n-2]] && knownGOARCH[last]
 }
 
 // patternCovers reports whether a CI package pattern runs pkg: an exact match,
