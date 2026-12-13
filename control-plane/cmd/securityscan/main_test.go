@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -330,6 +331,14 @@ func TestNewClientRestoresCurlLimits(t *testing.T) {
 	if !ok || tr.DialContext == nil {
 		t.Fatalf("transport = %T, want *http.Transport with a connect timeout", c.Transport)
 	}
+	// A connect timeout of 0 means no timeout at all, so the 15s pin is
+	// asserted against the literal, not against itself.
+	if connectTimeout != 15*time.Second {
+		t.Errorf("connect timeout = %v, want 15s (curl --connect-timeout 15)", connectTimeout)
+	}
+	if tr.TLSHandshakeTimeout != 15*time.Second {
+		t.Errorf("TLS handshake timeout = %v, want 15s", tr.TLSHandshakeTimeout)
+	}
 }
 
 // noRetryBackoff keeps the retry tests fast without changing the production delay.
@@ -412,6 +421,29 @@ func TestInstallRefusesHTTPSDowngrade(t *testing.T) {
 	}
 }
 
+// The final URL is not enough: an https -> http hop in the middle of a chain,
+// followed by an http -> https hop, ends back on https. The whole chain is
+// checked, so the middle hop is refused too.
+func TestInstallRefusesDowngradeAnywhereInTheChain(t *testing.T) {
+	blob := goodArchive(t)
+	back := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(blob)
+	}))
+	t.Cleanup(back.Close)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, back.URL, http.StatusFound)
+	}))
+	t.Cleanup(plain.Close)
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL, http.StatusFound)
+	}))
+	t.Cleanup(tls.Close)
+	_, err := install(context.Background(), tls.Client(), tls.URL, sum(blob), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "insecure") {
+		t.Fatalf("want the mid-chain http hop refused, got %v", err)
+	}
+}
+
 func TestInstallRejectsEmptyMember(t *testing.T) {
 	blob := archive(t, entry{name: "gitleaks"})
 	s := serve(t, 0, blob, -1)
@@ -431,31 +463,62 @@ func TestInstallRejectsMemberWithNonExactName(t *testing.T) {
 // writeGate writes an executable bootgate stand-in for the self-check tests.
 func writeGate(t *testing.T, body string) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "bootgate")
+	// The gate refuses a symlink on its own path, and on macOS t.TempDir()
+	// lives under /var, itself a symlink: resolve it for the same reason
+	// bootgate's own tests do.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "bootgate")
 	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return p
 }
 
-func TestCheckGateAcceptsLiveGate(t *testing.T) {
-	gate := writeGate(t, `
-if [ "$#" -eq 1 ]; then
-  echo "FAIL: boot gate: no checks given"
+// honestGate is a shell stand-in that prints exactly what bootgate prints for
+// the two probes. The exact strings are asserted against the real gate by
+// TestGateContractMatchesBootgate; here they only drive the unit tests.
+func honestGate(t *testing.T) string {
+	t.Helper()
+	return writeGate(t, `
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
 echo "PASS: self-check"
+echo "OK: boot gate (1 checks)"
 `)
+}
+
+func TestCheckGateAcceptsLiveGate(t *testing.T) {
+	gate := honestGate(t)
 	if err := checkGate(context.Background(), execGate(gate), gate); err != nil {
 		t.Fatalf("live gate refused: %v", err)
 	}
 }
 
 func TestCheckGateRefusesInertGate(t *testing.T) {
-	gate := writeGate(t, "exit 0\n")
-	err := checkGate(context.Background(), execGate(gate), gate)
-	if err == nil || !strings.Contains(err.Error(), "must block") {
-		t.Fatalf("want a must-block error for a zero-exit inert gate, got %v", err)
+	for name, body := range map[string]string{
+		"zero exit on both": "exit 0\n",
+		// The two-line fake the review reproduced: a FAIL line on stderr and
+		// exit 1 for the empty probe, exit 0 otherwise, and nothing scanned.
+		"two-line fake": `
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given" >&2
+  exit 1
+fi
+exit 0
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gate := writeGate(t, body)
+			err := checkGate(context.Background(), execGate(gate), gate)
+			if err == nil || !strings.Contains(err.Error(), "must block") {
+				t.Fatalf("want a must-block error for an inert gate, got %v", err)
+			}
+		})
 	}
 }
 
@@ -467,10 +530,27 @@ func TestCheckGateRefusesGateWithoutFailLine(t *testing.T) {
 	}
 }
 
+// A FAIL line that is not the gate's exact one, on the wrong stream, or with the
+// wrong exit code is not the contract.
+func TestCheckGateRequiresTheExactNegativeContract(t *testing.T) {
+	for name, body := range map[string]string{
+		"unanchored prefix only": "echo 'FAIL: boot gate: something else'\nexit 1\n",
+		"right text, exit 0":     "echo 'FAIL: boot gate: no checks given (an empty gate proves nothing)'\nexit 0\n",
+		"right text, exit 2":     "echo 'FAIL: boot gate: no checks given (an empty gate proves nothing)'\nexit 2\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			gate := writeGate(t, body)
+			if err := checkGate(context.Background(), execGate(gate), gate); err == nil {
+				t.Fatal("a gate without the exact negative contract was accepted")
+			}
+		})
+	}
+}
+
 func TestCheckGateRefusesGateThatFailsPositiveProbe(t *testing.T) {
 	gate := writeGate(t, `
-if [ "$#" -eq 1 ]; then
-  echo "FAIL: boot gate: no checks given"
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
 echo "FAIL: self-check: missing"
@@ -479,5 +559,119 @@ exit 1
 	err := checkGate(context.Background(), execGate(gate), gate)
 	if err == nil || !strings.Contains(err.Error(), "present blob") {
 		t.Fatalf("want a positive-probe error, got %v", err)
+	}
+}
+
+// The positive probe must see the gate's exact PASS line for the blob it was
+// given and then the OK line; a bare exit 0 is not enough.
+func TestCheckGateRequiresTheExactPositiveContract(t *testing.T) {
+	for name, body := range map[string]string{
+		"silent success": `
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
+  exit 1
+fi
+exit 0
+`,
+		"wrong check name": `
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
+  exit 1
+fi
+echo "PASS: other"
+echo "OK: boot gate (1 checks)"
+`,
+		"no OK line": `
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
+  exit 1
+fi
+echo "PASS: self-check"
+`,
+		"OK line but exit 1": `
+if [ "$#" -eq 0 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
+  exit 1
+fi
+echo "PASS: self-check"
+echo "OK: boot gate (1 checks)"
+exit 1
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gate := writeGate(t, body)
+			if err := checkGate(context.Background(), execGate(gate), gate); err == nil {
+				t.Fatal("a gate without the exact positive contract was accepted")
+			}
+		})
+	}
+}
+
+// TestGateContractMatchesBootgate compiles the real bootgate and compares its
+// two probe lines with the constants checkGate requires, so a change in
+// bootgate's wording fails here instead of silently weakening the probe.
+func TestGateContractMatchesBootgate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the bootgate binary")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bootgate")
+	build := exec.Command("go", "build", "-o", bin, "./../bootgate")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build bootgate: %v\n%s", err, out)
+	}
+	gate := execGate(bin)
+
+	empty := gate(context.Background())
+	if empty.code != negativeProbeExit || empty.out != negativeProbeLine+"\n" {
+		t.Errorf("empty gate: exit %d, output %q; want exit %d, output %q",
+			empty.code, empty.out, negativeProbeExit, negativeProbeLine+"\n")
+	}
+
+	blob, err := filepath.Abs(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	present := gate(context.Background(), "boot", "blob:"+probeName+"="+blob)
+	wantPresent := "PASS: " + probeName + "\nOK: boot gate (1 checks)\n"
+	if present.code != positiveProbeExit || present.out != wantPresent {
+		t.Errorf("present blob: exit %d, output %q; want exit %d, output %q",
+			present.code, present.out, positiveProbeExit, wantPresent)
+	}
+}
+
+// The gate probe must actually be wired into run(), and must run before the
+// download: an inert gate (non-zero exit, no PASS line) stops the run with no
+// network attempt at all. The proxy is a tripwire, not a download source: any
+// request run() makes would go through it and be counted.
+func TestRunProbesTheGateBeforeInstalling(t *testing.T) {
+	noRetryBackoff(t)
+	var attempts int
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(s.Close)
+	t.Setenv("HTTPS_PROXY", s.URL)
+	t.Setenv("HTTP_PROXY", s.URL)
+
+	workdir := t.TempDir()
+	gate := writeGate(t, "echo 'FAIL: boot gate: not the contract' >&2\nexit 1\n")
+	var out, errw bytes.Buffer
+	rc := run([]string{"-bootgate", gate, "-workdir", workdir}, &out, &errw)
+	if rc != 1 {
+		t.Fatalf("rc = %d, want 1; stdout=%q stderr=%q", rc, out.String(), errw.String())
+	}
+	if !strings.Contains(errw.String(), "self-check") {
+		t.Fatalf("the gate probe error is missing: %q", errw.String())
+	}
+	if strings.Contains(out.String(), "PASS: securityscan") {
+		t.Fatalf("an inert gate produced a PASS: %q", out.String())
+	}
+	if attempts != 0 {
+		t.Fatalf("%d download attempts after the gate probe failed; the probe must run first", attempts)
+	}
+	if _, err := os.Stat(filepath.Join(workdir, "gitleaks")); err == nil {
+		t.Fatal("an inert gate still installed the scanner")
 	}
 }
