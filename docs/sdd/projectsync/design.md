@@ -97,7 +97,7 @@ failure: it is reported and verify treats it as drift. Exit codes: 0 ok, 1 failu
   and are in that report. Re-running is safe by identity: an item the earlier run created is now
   live, so the next plan does not create it again.
 - `-out` belongs to `export`; `plan`, `diff`, `verify` and `apply` reject it (exit 2).
-- `export` is offline and writes `plan.json` only outside the repository, directory 0700, file
+- `export` is offline and writes `plan.json` only outside the repository, directories it creates 0700 (existing ones keep their mode), file
   0600 (atomic write, no symlinks).
 
 ## Subcommands

@@ -59,7 +59,7 @@ func Export(root, out string) error {
 	if real == realRoot || strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
 		return fmt.Errorf("output %q is inside the repository %q; export writes outside it", out, absRoot)
 	}
-	// Refuse a symlinked output before creating or chmodding anything: with a
+	// Refuse a symlinked output before creating anything: with a
 	// symlink the later checks would already have acted on its target.
 	if fi, err := os.Lstat(out); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("output %q: is a symlink", out)
@@ -76,11 +76,10 @@ func Export(root, out string) error {
 		return err
 	}
 
-	// Create the directory chain with 0700, refusing symlinks at every step.
+	// Create the missing directories with 0700. Modes are set only on what is
+	// created here: an existing directory (a home directory, /tmp) is not ours to
+	// change. Mkdir fails on anything already there, symlinks included.
 	cur := probe
-	if err := os.MkdirAll(probe, 0o700); err != nil {
-		return err
-	}
 	for _, c := range rest {
 		if c == ".." || c == "." || strings.ContainsRune(c, filepath.Separator) {
 			return fmt.Errorf("output %q: invalid component %q", out, c)
@@ -89,9 +88,6 @@ func Export(root, out string) error {
 		if err := os.Mkdir(cur, 0o700); err != nil {
 			return err
 		}
-	}
-	if err := os.Chmod(probe, 0o700); err != nil {
-		return err
 	}
 	fi, err := os.Lstat(out)
 	switch {
