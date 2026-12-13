@@ -3,7 +3,9 @@
 Status: **owner action pending.** Marking a status check as required is a repository
 setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
 it. Until the owner does, nothing here blocks a merge; the jobs only report.
-The workflow itself has run on GitHub: all 12 jobs passed on PR #9 (2026-12-12).
+The workflow itself has run on GitHub: all 12 jobs of that run passed on PR #9 (2026-12-12).
+The three jobs added later (`boot-gate`, `reproducible-build`, `cross-runner-compare`) have
+not run yet.
 
 ## The one context to mark required: `ci-required`
 
@@ -19,6 +21,8 @@ How it works:
   `toJSON(needs)` from the `NEEDS` environment variable (never interpolated into the script body).
 - Every job in `-required` must have result `success`. `skipped`, `cancelled`, `failure`,
   an empty result and a missing result all block. A job in `needs` that is in neither list also blocks.
+- A matrix job appears in `needs` once, with the result of the whole job: one failed
+  `reproducible-build` leg makes the result `failure`, so the aggregate blocks.
 - `policy-delta` is `-reported`: it must be `success` (it fails if `policy/` appears) but it is
   printed as `SKIP: policy-delta: reported only ...`, never `PASS`. The list is explicit in the workflow and
   covered by `internal/ciworkflow`. When a real policy-delta check exists, move it to `-required`.
@@ -42,6 +46,7 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 
 | Job | Family | Notes |
 |---|---|---|
+| `boot-gate` | preflight: `bootgate boot` over the required repository files | the exact `name=path` set is pinned by `internal/ciworkflow`; there is no policy bundle, so none is required |
 | `bootstrap-eval` | all-family clean-clone eval (TASK-0001) | see overlap below |
 | `go-checks` | Go: gofmt, vet, test over all workspaces | |
 | `rust-checks` | Rust: fmt, clippy, test over `rust/` | no Rust tests exist yet |
@@ -53,6 +58,8 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 | `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
 | `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
+| `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one hash per runner; never run on GitHub |
+| `cross-runner-compare` | compares the per-runner kernel hashes | fails below two hashes, on an empty one, or on any difference; never run on GitHub |
 
 ## Known limits
 
@@ -86,7 +93,9 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   non-comment line of the workflow must be one of the top-level keys `ci.yml` uses (`name`, `on`, `permissions`,
   `jobs`), each exactly once, so a workflow-level `env:` or `defaults:`, a quoted key, a flow mapping at column 0 or a
   duplicate key is rejected. The other jobs keep their per-line checks (pinned actions, timeouts, conditions,
-  toolchain purity, error swallowing, and so on).
+  toolchain purity, error swallowing, and so on). Only `reproducible-build` may carry a matrix: its strategy block
+  (exactly `os: [ubuntu-latest, macos-latest]`) and `runs-on: ${{ matrix.os }}` are compared exactly, and every other
+  job must be `runs-on: ubuntu-latest` with no strategy.
   A text check does not prove what GitHub executes: it cannot prove that a step runs, that the binaries behave, or
   that GitHub honours the YAML.
   An earlier version of the workflow ran on GitHub (the current `security` job has not): PR #9 passed all
