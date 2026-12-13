@@ -132,7 +132,7 @@ Prose with a table-like line | that is not in the Tasks section | ignore me |
 |---|---|---|---|
 | TASK-0001 | **complete** | 4 | done |
 | TASK-0002 | **complete** | 4 | done |
-| TASK-0003 | in progress | 1 | not done |
+| TASK-0003 | open | 1 | not started |
 
 ## Findings register
 | TASK-9999 | **complete** | 1 | not a task row |
@@ -156,13 +156,13 @@ func repoFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{
-		"docs/plans/2026-01-01-plan-a.html":     "<html></html>",
-		"docs/plans/2026-01-02-plan-b.md":       "# b\n",
-		"docs/sdd/progress.md":                  ledgerFixture,
-		"docs/sdd/TASK-0001/brief.md":           " TASK-0001 Repository skeleton: Go + Rust workspaces\n",
-		"docs/sdd/TASK-0002/brief.md":           " TASK-0002 Fixture corpus layout\n",
-		"docs/sdd/TASK-0003/brief.md":           "\n TASK-0003 Golden-file harness\n",
-		"eval/index.json":                       evalIndexFixture,
+		"docs/plans/2026-01-01-plan-a.html": "<html></html>",
+		"docs/plans/2026-01-02-plan-b.md":   "# b\n",
+		"docs/sdd/progress.md":              ledgerFixture,
+		"docs/sdd/TASK-0001/brief.md":       " TASK-0001 Repository skeleton: Go + Rust workspaces\n",
+		"docs/sdd/TASK-0002/brief.md":       " TASK-0002 Fixture corpus layout\n",
+		"docs/sdd/TASK-0003/brief.md":       "\n TASK-0003 Golden-file harness\n",
+		"eval/index.json":                   evalIndexFixture,
 	})
 	return dir
 }

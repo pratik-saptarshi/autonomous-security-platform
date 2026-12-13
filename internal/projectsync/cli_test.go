@@ -33,6 +33,10 @@ func TestRunUsageErrors(t *testing.T) {
 		{"verify"}, // same
 		{"export"}, // needs -out
 		{"plan", "-root", ""},
+		// -out belongs to export only.
+		{"diff", "-owner", "o", "-project", "6", "-out", "x"},
+		{"verify", "-owner", "o", "-project", "6", "-out", "x"},
+		{"apply", "-owner", "o", "-project", "6", "-out", "x"},
 	} {
 		code, _, errOut := runCLI(t, args, noTokenDeps())
 		if code != 2 {
@@ -92,6 +96,25 @@ func TestRunExport(t *testing.T) {
 	code, _, _ = runCLI(t, []string{"export", "-root", root, "-out", filepath.Join(root, "x")}, noTokenDeps())
 	if code != 1 {
 		t.Errorf("export into the repo: exit = %d, want 1", code)
+	}
+}
+
+// TestRunOutFlagBelongsToExport: -out on diff, verify or apply is a usage error
+// (exit 2), refused before any repository read or network call.
+func TestRunOutFlagBelongsToExport(t *testing.T) {
+	called := false
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		called = true
+		return gqlReply{Data: map[string]any{}}, true
+	})
+	for _, cmd := range []string{"diff", "verify", "apply"} {
+		code, _, _ := runCLI(t, []string{cmd, "-root", t.TempDir(), "-owner", "o", "-project", "6", "-endpoint", f.URL(), "-out", "x"}, boardDeps(f.URL()))
+		if code != 2 {
+			t.Errorf("%s -out: exit = %d, want 2", cmd, code)
+		}
+	}
+	if called || len(f.Requests()) != 0 {
+		t.Error("-out on a board command still reached the endpoint")
 	}
 }
 
@@ -210,6 +233,63 @@ func TestRunApplyWithFlagApplies(t *testing.T) {
 	}
 	if mutations == 0 {
 		t.Error("apply -apply sent no mutation")
+	}
+}
+
+// TestRunApplyReportsChanges: the CLI output lists each applied change and says
+// when a created item did not get all its fields.
+func TestRunApplyReportsChanges(t *testing.T) {
+	root := repoFixture(t)
+	sent := 0
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		switch {
+		case strings.Contains(r.Query, "fields("):
+			return gqlReply{Data: projectPayload("Planning", []any{
+				singleSelect("F_status", "Status", "Todo", "o_todo", "In progress", "o_prog", "Done", "o_done"),
+				singleSelect("F_release", "Release", "R0", "r0", "R1", "r1"),
+			})}, true
+		case strings.Contains(r.Query, "items("):
+			var nodes []any
+			for _, it := range viewFixture().Items {
+				if it.ID == "I_3" {
+					continue // TASK-0003 is missing: apply must create it
+				}
+				node := itemNode(it.ID, it.Title)
+				for k, v := range it.Values {
+					node["fieldValues"] = map[string]any{"nodes": []any{singleValue(k, v)}}
+				}
+				nodes = append(nodes, node)
+			}
+			return gqlReply{Data: itemsPage(nodes, false, nil)}, true
+		case strings.Contains(r.Query, "addProjectV2DraftIssue"):
+			title, _ := r.Variables["title"].(string)
+			return gqlReply{Data: map[string]any{"addProjectV2DraftIssue": map[string]any{
+				"projectItem": map[string]any{"id": "I_new_" + title},
+			}}}, true
+		case strings.Contains(r.Query, "updateProjectV2ItemFieldValue"):
+			sent++
+			if sent == 2 {
+				// Fail on the second mutation: the create succeeded, its Status did not.
+				return gqlReply{Errors: []map[string]any{{"message": "server said no"}}}, true
+			}
+			return gqlReply{Data: map[string]any{"updateProjectV2ItemFieldValue": map[string]any{
+				"projectV2Item": map[string]any{"id": r.Variables["itemId"]},
+			}}}, true
+		}
+		return gqlReply{}, false
+	})
+	args := []string{"apply", "-root", root, "-owner", "o", "-project", "6", "-endpoint", f.URL(), "-apply"}
+	code, out, errOut := runCLI(t, args, boardDeps(f.URL()))
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1 after a mid-apply failure (stderr %s)", code, errOut)
+	}
+	for _, want := range []string{"TASK-0002", "Status", `"Todo" -> "Done"`, "TASK-0003", "incomplete"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("apply report lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "body") {
+		t.Errorf("apply report mentions an item body:\n%s", out)
 	}
 }
 

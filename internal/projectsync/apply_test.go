@@ -191,3 +191,169 @@ func TestApplyMutationSetIsClosed(t *testing.T) {
 		}
 	}
 }
+
+// mutationServer records every mutation and can fail the one at index failAt
+// (0-based, counting all requests; negative never fails).
+func mutationServer(t *testing.T, failAt int) *fakeServer {
+	t.Helper()
+	sent := 0
+	return newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		fail := sent
+		sent++
+		if fail == failAt {
+			return gqlReply{Errors: []map[string]any{{"message": "server said no"}}}, true
+		}
+		switch {
+		case strings.Contains(r.Query, "addProjectV2DraftIssue"):
+			title, _ := r.Variables["title"].(string)
+			return gqlReply{Data: map[string]any{"addProjectV2DraftIssue": map[string]any{
+				"projectItem": map[string]any{"id": "I_new_" + title},
+			}}}, true
+		case strings.Contains(r.Query, "updateProjectV2ItemFieldValue"):
+			return gqlReply{Data: map[string]any{"updateProjectV2ItemFieldValue": map[string]any{
+				"projectV2Item": map[string]any{"id": r.Variables["itemId"]},
+			}}}, true
+		}
+		return gqlReply{}, false
+	})
+}
+
+func applyView() *ProjectView {
+	return &ProjectView{ID: "PVT_x", Fields: map[string]Field{
+		"Status":  {ID: "F_status", Options: map[string]string{"Todo": "o_todo", "Done": "o_done"}},
+		"Release": {ID: "F_release", Options: map[string]string{"R0": "r0"}},
+	}}
+}
+
+// TestApplyReportsEachChange pins the per-change report: every applied change is
+// listed by kind, ID, field, old and new value, and no item body ever appears.
+func TestApplyReportsEachChange(t *testing.T) {
+	f := mutationServer(t, -1)
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeUpdate, ID: "TASK-0002", Title: "TASK-0002", Field: "Status", From: "Todo", To: "Done", ItemID: "I_2"},
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — Golden-file harness",
+			Fields: map[string]string{"Status": "Todo", "Release": "R0"}},
+	}}
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	want := []AppliedChange{
+		{Kind: ChangeUpdate, ID: "TASK-0002", Field: "Status", From: "Todo", To: "Done"},
+		{Kind: ChangeCreate, ID: "TASK-0003", ItemID: "I_new_TASK-0003 — Golden-file harness"},
+		{Kind: ChangeUpdate, ID: "TASK-0003", Field: "Release", From: "", To: "R0", ItemID: "I_new_TASK-0003 — Golden-file harness"},
+		{Kind: ChangeUpdate, ID: "TASK-0003", Field: "Status", From: "", To: "Todo", ItemID: "I_new_TASK-0003 — Golden-file harness"},
+	}
+	if len(res.Applied) != len(want) {
+		t.Fatalf("applied = %+v, want %d entries", res.Applied, len(want))
+	}
+	for i := range want {
+		if res.Applied[i] != want[i] {
+			t.Errorf("applied[%d] = %+v, want %+v", i, res.Applied[i], want[i])
+		}
+	}
+	if res.Incomplete != nil {
+		t.Errorf("incomplete = %+v, want none", res.Incomplete)
+	}
+	out := FormatApplyResult(res)
+	for _, s := range []string{"TASK-0002", "TASK-0003", "Status", `"Todo" -> "Done"`, "Release", `"" -> "R0"`} {
+		if !strings.Contains(out, s) {
+			t.Errorf("report lacks %q:\n%s", s, out)
+		}
+	}
+}
+
+// TestApplyReportsPartialStop: when apply stops part way, the report still lists
+// exactly what was applied, and a create whose fields were not all set is named.
+func TestApplyReportsPartialStop(t *testing.T) {
+	// Requests: 0 update, 1 create, 2 Release, 3 Status -> fail on 3.
+	f := mutationServer(t, 3)
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeUpdate, ID: "TASK-0002", Title: "TASK-0002", Field: "Status", From: "Todo", To: "Done", ItemID: "I_2"},
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — Golden-file harness",
+			Fields: map[string]string{"Status": "Todo", "Release": "R0"}},
+	}}
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err == nil || !strings.Contains(err.Error(), "server said no") {
+		t.Fatalf("error = %v, want the server error", err)
+	}
+	if res.Mutations != 3 {
+		t.Errorf("mutations = %d, want 3", res.Mutations)
+	}
+	if len(res.Applied) != 3 {
+		t.Fatalf("applied = %+v, want 3 entries", res.Applied)
+	}
+	if len(res.Incomplete) != 1 || res.Incomplete[0] != "TASK-0003" {
+		t.Errorf("incomplete = %v, want [TASK-0003]", res.Incomplete)
+	}
+	out := FormatApplyResult(res)
+	if !strings.Contains(out, "incomplete") || !strings.Contains(out, "TASK-0003") {
+		t.Errorf("report does not say TASK-0003 was created incompletely:\n%s", out)
+	}
+}
+
+// TestApplyRerunDoesNotRecreate proves the report is enough to see the state and
+// that a re-run planned from the board no longer creates the item: the created
+// item is now live, so the second plan is empty for it.
+func TestApplyRerunDoesNotRecreate(t *testing.T) {
+	f := mutationServer(t, -1)
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003 — Golden-file harness",
+			Fields: map[string]string{"Status": "Todo"}},
+	}}
+	if _, err := Apply(context.Background(), c, applyView(), sp); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	// The board now holds the created item, exactly as apply left it.
+	view := applyView()
+	view.Items = []Node{{ID: "I_new_TASK-0003 — Golden-file harness", Title: "TASK-0003 — Golden-file harness",
+		Values: map[string]string{"Status": "Todo"}}}
+	p := Projection{Items: []Item{{Title: "TASK-0003", CreateTitle: "TASK-0003 — Golden-file harness",
+		Kind: KindTask, Fields: map[string]string{"Status": "Todo"}}}}
+	again, err := MakePlan(p, view)
+	if err != nil {
+		t.Fatalf("MakePlan: %v", err)
+	}
+	if creates := again.Creates(); len(creates) != 0 {
+		t.Fatalf("a re-run plans %+v, want no create for an item that already exists", creates)
+	}
+}
+
+// TestApplyRefusesNonTaskCreate: apply itself refuses a create whose title ID is
+// not a TASK ID, before any mutation is sent.
+func TestApplyRefusesNonTaskCreate(t *testing.T) {
+	f := mutationServer(t, -1)
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []Change{
+		{Kind: ChangeCreate, ID: "EVAL TASK-0001 eval/x", Title: "EVAL TASK-0001 eval/x", Fields: map[string]string{}},
+		{Kind: ChangeCreate, ID: "SUB-0001.1", Title: "SUB-0001.1 — a subtask", Fields: map[string]string{}},
+		{Kind: ChangeCreate, ID: "PLAN p", Title: "PLAN p", Fields: map[string]string{}},
+	} {
+		sp := &SyncPlan{Changes: []Change{change}}
+		res, err := Apply(context.Background(), c, applyView(), sp)
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "task") {
+			t.Fatalf("create %q: error = %v, want a refusal naming the TASK-ID rule", change.Title, err)
+		}
+		if res.Mutations != 0 {
+			t.Errorf("create %q: %d mutation(s) sent, want 0", change.Title, res.Mutations)
+		}
+	}
+	if n := len(f.Requests()); n != 0 {
+		t.Errorf("server saw %d requests, want none for refused creates", n)
+	}
+}

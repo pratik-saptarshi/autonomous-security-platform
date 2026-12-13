@@ -26,10 +26,38 @@ func TestClientRejectsBadOptions(t *testing.T) {
 		{Endpoint: "not a url", Token: "t", MaxCalls: 1},
 		// Plain HTTP to a remote host would send the token in clear text.
 		{Endpoint: "http://example.com/graphql", Token: "t", MaxCalls: 1},
+		// Only http and https are transport; anything else is refused.
+		{Endpoint: "ftp://example.com/graphql", Token: "t", MaxCalls: 1},
+		{Endpoint: "//example.com/graphql", Token: "t", MaxCalls: 1},
 	}
 	for _, o := range cases {
 		if _, err := NewClient(o); err == nil {
 			t.Errorf("NewClient(%+v) = nil error", o)
+		}
+	}
+}
+
+// TestClientRequiresHTTPSForNonLoopback pins the rule as one explicit check on
+// the scheme: a remote endpoint must be https, whatever it asked for.
+func TestClientRequiresHTTPSForNonLoopback(t *testing.T) {
+	for _, endpoint := range []string{
+		"http://example.com/graphql",
+		"http://10.0.0.1/graphql",
+		"http://[2001:db8::1]/graphql",
+	} {
+		_, err := NewClient(ClientOptions{Endpoint: endpoint, Token: "t", MaxCalls: 1})
+		if err == nil || !strings.Contains(err.Error(), "https") {
+			t.Errorf("NewClient(%q) = %v, want an https refusal", endpoint, err)
+		}
+	}
+	for _, endpoint := range []string{
+		"https://api.github.com/graphql",
+		"http://127.0.0.1:1234/graphql",
+		"http://localhost:1234/graphql",
+		"http://[::1]:1234/graphql",
+	} {
+		if _, err := NewClient(ClientOptions{Endpoint: endpoint, Token: "t", MaxCalls: 1}); err != nil {
+			t.Errorf("NewClient(%q) = %v, want it accepted", endpoint, err)
 		}
 	}
 }

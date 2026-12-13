@@ -37,7 +37,7 @@ func TestLoadProjectionFields(t *testing.T) {
 		field map[string]string
 	}{
 		{"TASK-0001", KindTask, map[string]string{"Status": "Done"}},
-		{"TASK-0003", KindTask, map[string]string{"Status": "Todo"}}, // "in progress" is not complete
+		{"TASK-0003", KindTask, map[string]string{"Status": "Todo"}}, // an explicit "open" row
 		{"EVAL TASK-0001 eval/repo/a", KindEval, map[string]string{"Release": "R0", "Status": "Done"}},
 		{"EVAL TASK-0004 eval/harness/c", KindEval, map[string]string{"Release": "R1", "Status": "Todo"}},
 		{"PLAN 2026-01-02-plan-b", KindPlan, map[string]string{}},
@@ -195,9 +195,56 @@ func TestParseLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"TASK-0001": true, "TASK-0002": true, "TASK-0003": false}
+	want := map[string]string{"TASK-0001": "Done", "TASK-0002": "Done", "TASK-0003": "Todo"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseLedger = %v, want %v", got, want)
+	}
+}
+
+// TestLedgerStatusVocabulary pins the closed status vocabulary end to end: a
+// ledger word the tool does not understand (including an empty cell) states no
+// status at all, so the live field is left untouched. Only "complete" is done,
+// and only an explicit not-started word is Todo.
+func TestLedgerStatusVocabulary(t *testing.T) {
+	cases := []struct {
+		name string
+		word string
+		want string // "" means the item carries no Status
+	}{
+		{"complete", "**complete**", "Done"},
+		{"complete uppercase", "COMPLETE", "Done"},
+		{"open", "open", "Todo"},
+		{"todo", "Todo", "Todo"},
+		{"not started", "not started", "Todo"},
+		{"not started mixed case", "Not Started", "Todo"},
+		{"in progress", "in progress", ""},
+		{"blocked", "blocked", ""},
+		{"fix round", "fix round 1", ""},
+		{"empty", "", ""},
+		{"done is outside the vocabulary", "done", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTree(t, dir, map[string]string{
+				"docs/sdd/progress.md": "## Tasks\n| Task | Status |\n|---|---|\n| TASK-0001 | " + c.word + " |\n",
+				"eval/index.json":      `{"schema_version":1,"entries":[]}`,
+			})
+			p := mustProjection(t, dir)
+			if len(p.Items) != 1 || p.Items[0].Title != "TASK-0001" {
+				t.Fatalf("items = %+v, want one TASK-0001", p.Items)
+			}
+			got, ok := p.Items[0].Fields["Status"]
+			if c.want == "" {
+				if ok {
+					t.Fatalf("fields = %v, want no Status for the word %q", p.Items[0].Fields, c.word)
+				}
+				return
+			}
+			if got != c.want {
+				t.Fatalf("Status = %q (ok=%v) for the word %q, want %q", got, ok, c.word, c.want)
+			}
+		})
 	}
 }
 
