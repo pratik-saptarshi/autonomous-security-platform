@@ -117,3 +117,6 @@ The owner agreed to the recommended option: test-only shell eval drivers under `
 
 ### Ruling D3 closed (T9, 2026-12-12)
 The evals for plan v2 (`TASK-0079`–`0097`) and amendments A1–A3 (`TASK-0098`–`0114`) are now registered in `eval/index.json` (117 entries: 9 `passing`, 108 `planned`), with provenance per entry in `docs/sdd/eval-registration.tsv`; `internal/evalcorpus` checks both and rejects entries for tasks outside the breakdown and those ranges. This closes the D3 OPEN GAP above and supersedes the statements in Amendment A4 (A4-R6 and the closing list) that the A3 eval IDs are not registered. Not covered: a `passing` entry is still not mechanically tied to a runner.
+
+### T8 securityscan: review history and one TDD breach (2026-12-12)
+Three fix rounds; round 3 re-review APPROVE. Breach: the round-2 RED commit `test(ciworkflow): RED for exact security build lines and step shape` already contained the checker code, so those mutants were never seen failing (found by the round-2 review). History was not rewritten. Round 3 replaced that checker with a whole-job comparison, with a tests-only RED commit that the reviewer reproduced failing. Round-3 items 2 and 3 (connect dialer, gate path) are pins proven by mutation, with no failing RED commit.
