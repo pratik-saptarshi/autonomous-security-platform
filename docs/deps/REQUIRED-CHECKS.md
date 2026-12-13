@@ -70,7 +70,7 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   non-zero gitleaks exit or unparsable report; it does not interpret findings itself.
 - Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
   `persist-credentials: false` are a later hardening decision.
-- The Rust toolchain is not pinned: a new clippy lint on a newer runner toolchain can fail `rust-checks` without a code change.
+- The Rust toolchain is pinned by the root `rust-toolchain.toml` (1.100.1); moving the pin can surface new clippy lints in `rust-checks`.
 - `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
 - `internal/ciworkflow` checks the text shape of `ci.yml` only. The workflow has since run on GitHub: PR #9 passed all
   12 jobs, including the `ci-required` aggregate (its log shows PASS for the ten required jobs and
