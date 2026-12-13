@@ -151,7 +151,8 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestI
 			// selected by CI's: otherwise CI never runs the tests claimed.
 			tied := false
 			for _, ci := range covering {
-				if !ci.hasRun {
+				// An empty -run matches every test, so it is no filter.
+				if !ci.hasRun || ci.run == "" {
 					tied = true
 					break
 				}
