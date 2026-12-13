@@ -34,9 +34,11 @@ const (
 	// StatusField and ReleaseField are the only project fields this tool writes.
 	StatusField  = "Status"
 	ReleaseField = "Release"
-	// StatusTodo and StatusDone are the only Status values it ever writes.
-	StatusTodo = "Todo"
-	StatusDone = "Done"
+	// StatusTodo, StatusInProgress and StatusDone are the only Status values it
+	// ever writes.
+	StatusTodo       = "Todo"
+	StatusInProgress = "In Progress"
+	StatusDone       = "Done"
 
 	maxSourceBytes = 8 << 20
 )
@@ -135,9 +137,10 @@ func planTitles(root string) ([]string, error) {
 }
 
 // ParseLedger reads the Tasks table of docs/sdd/progress.md into one Status
-// value per task: StatusDone for "complete", StatusTodo for an explicit
-// not-started word, and "" for anything else (an unknown word or an empty cell
-// states no status, so the live field is left untouched).
+// value per task: StatusDone for "complete", StatusInProgress for "in progress"
+// or "blocked", StatusTodo for an explicit not-started word, and "" for anything
+// else (an unknown word or an empty cell states no status, so the live field is
+// left untouched).
 func ParseLedger(data []byte) (map[string]string, error) {
 	lines := strings.Split(string(data), "\n")
 	inTasks := false
@@ -185,14 +188,16 @@ func ParseLedger(data []byte) (map[string]string, error) {
 }
 
 // ledgerStatus maps one ledger cell to a Status ("" = no statement). Bold
-// markers and case are presentation. The vocabulary is closed: only "complete"
-// means done, and only an explicit not-started word means Todo. Anything else
-// ("in progress", "blocked", "fix round 1", an empty cell) is not a status this
-// tool understands, so it never downgrades a live item.
+// markers and case are presentation. The vocabulary is closed: "complete"
+// means done, "in progress" and "blocked" mean In Progress, and an explicit
+// not-started word means Todo. Anything else ("fix round 1", an empty cell) is
+// not a status this tool understands, so it leaves the live item alone.
 func ledgerStatus(cell string) string {
 	switch strings.ToLower(strings.Trim(cell, "* ")) {
 	case "complete":
 		return StatusDone
+	case "in progress", "blocked":
+		return StatusInProgress
 	case "open", "todo", "not started":
 		return StatusTodo
 	}
