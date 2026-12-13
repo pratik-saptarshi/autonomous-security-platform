@@ -3,6 +3,7 @@
 Status: **owner action pending.** Marking a status check as required is a repository
 setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
 it. Until the owner does, nothing here blocks a merge; the jobs only report.
+The workflow itself has run on GitHub: all 12 jobs passed on PR #9 (2026-12-12).
 
 ## The one context to mark required: `ci-required`
 
@@ -30,10 +31,12 @@ skipped counts as passing on GitHub, which is why this job's `if:` is limited to
 `ci-required` is computed by the same workflow file and the same gate binary that a pull request can edit. A PR can change
 `.github/workflows/ci.yml` and the gate binary source in `control-plane/cmd/bootgate` and still make `ci-required` green
 (for example by emptying the `-required` list or making `bootgate needs` always succeed). Making the aggregate meaningful needs,
-on `develop`: branch protection that requires `ci-required` and a pull request review, and CODEOWNERS covering `.github/` and
-`control-plane/cmd/bootgate` with code-owner review required. **No CODEOWNERS file exists, and none of these settings is applied.**
-Creating CODEOWNERS and enabling the protection are the owner's decisions; until then `ci-required` is a convenience report,
-not a control that holds against a PR that edits the gate itself.
+on `develop`: branch protection that requires `ci-required` and a pull request review, and code-owner review.
+`.github/CODEOWNERS` now exists and assigns `@pratik-saptarshi` as the default owner of every path. **It takes effect only
+once branch protection requires code-owner review, and no branch-protection or ruleset setting is applied yet**: until then
+`ci-required` is a convenience report, not a control that holds against a PR that edits the gate itself. GitHub does not let
+an author approve their own pull request, so while there is only one maintainer, requiring code-owner review would block that
+maintainer's own pull requests; requiring `ci-required` alone does not. Enabling the protection is the owner's decision.
 
 ## Individual jobs (informational; not separately required)
 
@@ -66,4 +69,7 @@ not a control that holds against a PR that edits the gate itself.
   `persist-credentials: false` are a later hardening decision.
 - The Rust toolchain is not pinned: a new clippy lint on a newer runner toolchain can fail `rust-checks` without a code change.
 - `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
-- `internal/ciworkflow` checks the text shape of `ci.yml` only. Nothing here has run on GitHub yet; the first pull request is the first real run.
+- `internal/ciworkflow` checks the text shape of `ci.yml` only. The workflow has since run on GitHub: PR #9 passed all
+  12 jobs, including the `ci-required` aggregate (its log shows PASS for the ten required jobs and
+  `SKIP: policy-delta: reported only`). Still unproven on GitHub: a failing job feeding the aggregate, a required context
+  that never reports, and branch-protection behaviour.
