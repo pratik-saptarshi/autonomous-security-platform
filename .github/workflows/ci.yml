@@ -165,12 +165,7 @@ jobs:
       # the file or the channel is unavailable, the job fails instead of using
       # whatever toolchain the runner ships.
       - name: rust toolchain pin
-        run: |
-          v=$(rustc --version)
-          case "$v" in
-            "rustc 1.100.1 "*) ;;
-            *) echo "rustc is not the pinned toolchain: $v"; exit 1 ;;
-          esac
+        run: rustc --version | grep -F 'rustc 1.100.1 '
       - name: cargo fmt
         run: cargo fmt --all --manifest-path rust/Cargo.toml -- --check
       - name: cargo clippy

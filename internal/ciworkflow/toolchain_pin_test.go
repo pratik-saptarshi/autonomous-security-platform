@@ -221,19 +221,16 @@ func checkRustChecksPin(workflow string) []string {
 		if j.id != "rust-checks" {
 			continue
 		}
-		// A commented-out line runs nothing, so it cannot satisfy the check.
-		var live []string
+		// One exact command: grep fails the step unless rustc reports the pin.
+		want := "run: rustc --version | grep -F 'rustc " + pinnedRustChannel + " '"
+		found := false
 		for _, line := range strings.Split(j.body, "\n") {
-			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
-				live = append(live, line)
+			if strings.TrimSpace(line) == want {
+				found = true
 			}
 		}
-		body := strings.Join(live, "\n")
-		if !strings.Contains(body, "rustc --version") {
-			problems = append(problems, "job rust-checks: must run rustc --version so the pin is checked at run time")
-		}
-		if !strings.Contains(body, "rustc "+pinnedRustChannel+" ") {
-			problems = append(problems, fmt.Sprintf("job rust-checks: must reject any rustc other than %s", pinnedRustChannel))
+		if !found {
+			problems = append(problems, fmt.Sprintf("job rust-checks: must run exactly %q", want))
 		}
 	}
 	return problems
