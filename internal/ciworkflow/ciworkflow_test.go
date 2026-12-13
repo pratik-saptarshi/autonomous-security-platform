@@ -49,15 +49,20 @@ const (
 
 var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true}
 
-var allowedUses = map[string]bool{
-	"actions/checkout@v4": true, "actions/setup-go@v5": true,
-	"actions/upload-artifact@v4": true, "actions/download-artifact@v4": true,
-}
-
 const (
+	checkoutPin    = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+	setupGoPin     = "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
+	uploadPin      = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+	downloadPin    = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+	setupGoLine    = "      - uses: " + setupGoPin + " # v5.6.0\n"
+	checkoutInputs = "        with:\n          persist-credentials: false"
 	gitleaksSHA256 = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
 	gofmtLine      = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
 )
+
+var allowedUses = map[string]bool{
+	checkoutPin: true, setupGoPin: true, uploadPin: true, downloadPin: true,
+}
 
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
@@ -73,10 +78,10 @@ var mustContain = map[string][]string{
 	"docs-lint":        {"go run ./cmd/doclint"},
 	"shell-lint":       {"shellcheck"},
 	"policy-delta":     {"scripts/ci/bootgate.sh notrun policy-delta"},
-	"reproducible-build": {"scripts/eval/reproducible_build.sh build", "actions/upload-artifact@v4",
+	"reproducible-build": {"scripts/eval/reproducible_build.sh build", uploadPin,
 		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error",
 		"RUNNER_LABEL: ${{ matrix.os }}"},
-	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", "actions/download-artifact@v4"},
+	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", downloadPin},
 	"ci-required":          {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 }
 
@@ -109,20 +114,18 @@ var (
 	shellcheckL = regexp.MustCompile(`(?m)xargs -0 shellcheck( -S (warning|info|style))?$`)
 )
 
-// expectedSecurityJob is the whole security job exactly as it must appear,
-// with comments and blank lines omitted (normalizeBlock drops them from both
-// sides). Every remaining line is significant: a new step, key, flag, quoted
-// key, flow mapping or inline comment fails until this block and ci.yml change
-// together, on purpose.
+// expectedSecurityJob is the whole security job exactly as it must appear.
+// normalizeBlock drops blank lines and full-line comments. New steps, keys,
+// flags, quoted keys, flow mappings and changes to inline comments require an
+// explicit update to this block.
 const expectedSecurityJob = `  security:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
+      - uses: ` + checkoutPin + ` # v4.4.0
+` + checkoutInputs + `
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
+` + setupGoLine + `        with:
           go-version: "1.27.5"
       - name: Build the scan gate
         run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
@@ -194,8 +197,7 @@ func checkBootFiles(body string) []string {
 
 // normalizeBlock returns s's lines without blank lines and full-line comments.
 // A line is a comment only when its first non-space character is '#'. Inline
-// comments are kept: after a value a '#' is data to this check, and the
-// expected block has none, so any inline comment fails the comparison. A real
+// comments are kept and must match the expected block exactly. A real
 // line that is commented out is therefore removed, not matched, and its
 // absence fails the comparison.
 func normalizeBlock(s string) []string {
@@ -397,6 +399,7 @@ func checkWorkflow(text string) []string {
 	jobs, problems := parseJobs(text)
 	problems = append(problems, checkTopLevel(text)...)
 	problems = append(problems, checkPlainScalars(text)...)
+	problems = append(problems, checkoutCredentialProblems(text)...)
 	add := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }
 
 	count := map[string]int{}
@@ -628,6 +631,40 @@ func TestRealWorkflowShape(t *testing.T) {
 	}
 }
 
+func TestActionsPinnedToCommitSHAs(t *testing.T) {
+	commitRef := regexp.MustCompile(`@[0-9a-fA-F]{40}$`)
+	for i, line := range strings.Split(realWorkflow(t), "\n") {
+		if m := usesLine.FindStringSubmatch(line); m != nil && !commitRef.MatchString(m[1]) {
+			t.Fatalf("ci.yml:%d: %s must use a full 40-hex commit SHA", i+1, m[1])
+		}
+	}
+}
+
+func TestCheckoutDoesNotPersistCredentials(t *testing.T) {
+	if p := checkoutCredentialProblems(realWorkflow(t)); len(p) != 0 {
+		t.Fatalf("ci.yml: %s", p[0])
+	}
+}
+
+var checkoutStep = regexp.MustCompile(`(?m)^      (?:- |  )uses: actions/checkout@[^\n]+\n(?:^ {8,}[^\n]*\n)*`)
+
+func checkoutCredentialProblems(text string) []string {
+	steps := checkoutStep.FindAllString(strings.Join(normalizeBlock(text), "\n")+"\n", -1)
+	if len(steps) == 0 {
+		return []string{"no actions/checkout step in workflow"}
+	}
+	var problems []string
+	// Compare the whole input block so duplicate or nested settings cannot
+	// satisfy the check in place of the expected checkout input.
+	for _, step := range steps {
+		line, inputs, _ := strings.Cut(strings.TrimSuffix(step, "\n"), "\n")
+		if inputs != checkoutInputs && inputs != checkoutInputs+"\n          fetch-depth: 0" {
+			problems = append(problems, fmt.Sprintf("checkout must set with.persist-credentials: false: %q", strings.TrimSpace(line)))
+		}
+	}
+	return problems
+}
+
 // The boot gate must run in CI over the real required files (T10). The GREEN
 // commit wires it and moves the detail into checkWorkflow (mustContain and
 // expectedBootFiles), where mutants cover each required spec.
@@ -692,7 +729,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"matrix: a leg dropped", rep("        os: [ubuntu-latest, macos-latest]", "        os: [ubuntu-latest]"), "strategy must be exactly matrix.os"},
 		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
 		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
-		{"matrix: upload step removed", rep("      - uses: actions/upload-artifact@v4\n", ""), `job reproducible-build: lacks "actions/upload-artifact@v4"`},
+		{"matrix: upload step removed", rep("      - uses: "+uploadPin+" # v4.6.2\n", ""), `job reproducible-build: lacks "actions/upload-artifact@`},
 		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
 		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
@@ -701,7 +738,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"if skips go-checks", rep(gofmtHdr, "  go-checks:\n    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-latest\n"), "job go-checks: if: condition could skip"},
 		{"always() on go-checks", rep(gofmtHdr, "  go-checks:\n    if: always()\n    runs-on: ubuntu-latest\n"), "job go-checks: if: condition could skip"},
 		{"step-level if", rep("      - run: go run ./cmd/doclint", "      - if: always()\n        run: go run ./cmd/doclint"), "job docs-lint: if: condition could skip"},
-		{"pr-only condition removed", rep("    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0", "    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0"), "job commit-subjects: must carry the explicit condition"},
+		{"pr-only condition removed", rep("    "+prOnlyIf+"\n", ""), "job commit-subjects: must carry the explicit condition"},
 		{"aggregate: bare always()", rep(aggIf, "if: always()"), "job ci-required: if: condition could skip"},
 		{"aggregate: success() condition", rep(aggIf, "if: success()"), "job ci-required: if: condition could skip"},
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
@@ -739,8 +776,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"workflow-level defaults", rep("permissions:\n  contents: read\n", "permissions:\n  contents: read\n\ndefaults:\n  run:\n    shell: bash\n"), `top-level key "defaults" is not allowed`},
 		{"duplicate top-level key", rep("jobs:\n", "permissions:\n  contents: read\njobs:\n"), `top-level key "permissions" appears 2 times`},
 		{"quoted top-level key", rep("permissions:\n  contents: read\n", "\"permissions\":\n  contents: read\n"), "top-level key"},
-		{"unlisted action", rep("actions/setup-go@v5", "evil/setup@v1"), "not in the pinned allowlist"},
-		{"floating action ref", rep("actions/checkout@v4", "actions/checkout@main"), "not in the pinned allowlist"},
+		{"unlisted action", rep(setupGoPin, "example/setup@"+strings.Repeat("a", 40)), "not in the pinned allowlist"},
+		{"floating action ref", rep(checkoutPin, "actions/checkout@v4"), "not in the pinned allowlist"},
+		{"checkout credential input removed", rep(checkoutInputs+"\n", ""), "checkout must set with.persist-credentials: false"},
+		{"checkout credential input overridden", rep(checkoutInputs, checkoutInputs+"\n          persist-credentials: true"), "checkout must set with.persist-credentials: false"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
 		{"go inside rust-checks", rep("cargo fmt", "go version; cargo fmt"), "job rust-checks: mixes toolchains"},
 		{"policy-delta claims PASS", rep("scripts/ci/bootgate.sh notrun policy-delta", "echo PASS && scripts/ci/bootgate.sh notrun policy-delta"), "job policy-delta: mixes toolchains: contains \"PASS\""},
