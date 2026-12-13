@@ -58,8 +58,8 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 | `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
 | `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
-| `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one record per runner (`runner`, `commit`, `target`, `sha256`), written only after the two local builds agree; never run on GitHub |
-| `cross-runner-compare` | compares the per-runner kernel records | requires exactly one `ubuntu-latest` and one `macos-latest` record, all at the expected commit (`GITHUB_SHA`) and `linux/amd64` target, with equal hashes; a duplicate or missing runner, wrong commit/target, different hash, or empty/malformed record fails; never run on GitHub |
+| `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one record per runner (`runner`, `commit`, `target`, `sha256`), written only after the two local builds agree; first passed on PR #11 (2026-12-13) |
+| `cross-runner-compare` | compares the per-runner kernel records | requires exactly one `ubuntu-latest` and one `macos-latest` record, all at the expected commit (`GITHUB_SHA`) and `linux/amd64` target, with equal hashes; a duplicate or missing runner, wrong commit/target, different hash, or empty/malformed record fails; first passed on PR #11 (2026-12-13) |
 
 ## Known limits
 
@@ -98,7 +98,5 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   job must be `runs-on: ubuntu-latest` with no strategy.
   A text check does not prove what GitHub executes: it cannot prove that a step runs, that the binaries behave, or
   that GitHub honours the YAML.
-  An earlier version of the workflow ran on GitHub (the current `security` job has not): PR #9 passed all
-  12 jobs, including the `ci-required` aggregate (its log shows PASS for the ten required jobs and
-  `SKIP: policy-delta: reported only`). Still unproven on GitHub: a failing job feeding the aggregate, a required context
+  The workflow has run on GitHub: all 15 jobs passed on PR #11 (2026-12-13), including `ci-required`. Still unproven on GitHub: a failing job feeding the aggregate, a required context
   that never reports, and branch-protection behaviour.
