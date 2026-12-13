@@ -78,8 +78,8 @@ Vendored from pratik-saptarshi/autonomous-engineering-platform, branch develop, 
 | opencode-runner | - | MIT † |
 | outgoing-text-gate | Authored locally | MIT |
 | overnight-parallel-lanes | Authored locally | MIT |
-| overseer | - | MIT |
-| plan-review-integrator | - | MIT † |
+| overseer | - | MIT † |
+| plan-review-integrator | - | MIT |
 | plan_review_integrator | pratik-saptarshi/opencode-rountable-review | MIT |
 | planning-wringer | - | MIT † |
 | plannotator-gate | Authored locally | MIT |

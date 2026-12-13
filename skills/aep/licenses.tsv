@@ -2,6 +2,11 @@
 # Hand-authored licence overrides for skills with no row in the source README table and no frontmatter licence.
 # Only MIT and Apache-2.0 are allowed. Every row records its basis; 'unverified upstream' rows rest on the owner's confirmation alone.
 # Owner confirmation recorded in session 2026-12-12 ("Confirm the licences and unlock the withheld skills").
+# Upstream licences re-fetched 2026-12-12 by task T6 (docs/sdd/TASK-A3-licence-sweep.md).
+# delegate_code_review and open-code-review-delegate are Apache-2.0 from the AEP skills README table and
+# their own frontmatter, checked against alibaba/open-code-review at main (d924178d) the same day. They need
+# no row here: this file carries only the licences the README table and frontmatter do not supply, and a row
+# for either skill is rejected by skillindex build as a redundant override.
 adopting-external-skills	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
 adoption-evaluation	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
 api-only-flag-fallback-route	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
@@ -24,8 +29,8 @@ merging-gated-prs	MIT	no upstream licence evidence found; AEP root LICENSE is MI
 neurogenesis	MIT	per-skill LICENSE file is MIT (read by controller); owner confirmed 2026-12-12
 neurogenesis_teams	MIT	source is an owner repository; AEP root LICENSE is MIT; owner confirmed 2026-12-12
 opencode-runner	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
-overseer	MIT	upstream author wan-huiyan; upstream repo not reachable, likely successor wan-huiyan/agent-review-panel is MIT (mapping inferred); local fork via owner repo; owner confirmed 2026-12-12
-plan-review-integrator	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
+overseer	MIT	wan-huiyan/agent-review-panel MIT (fetched 2026-12-12) lacks overseer; wan-huiyan/overseer 404 (unverified upstream)
+plan-review-integrator	MIT	upstream wan-huiyan/agent-review-panel MIT (LICENSE fetched 2026-12-12, skill present at ef864c5); copy modified
 planning-wringer	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)
 preregistered-pilot	MIT	owner-authored (frontmatter author is the AEP owner); AEP root LICENSE is MIT; owner confirmed 2026-12-12
 product-roadmapping	MIT	no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)

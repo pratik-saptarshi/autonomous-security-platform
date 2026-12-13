@@ -3052,7 +3052,7 @@
       "heavy": true,
       "id": "overseer",
       "license": "MIT",
-      "license_source": "override:upstream author wan-huiyan; upstream repo not reachable, likely successor wan-huiyan/agent-review-panel is MIT (mapping…",
+      "license_source": "override:wan-huiyan/agent-review-panel MIT (fetched 2026-12-12) lacks overseer; wan-huiyan/overseer 404 (unverified upstream)",
       "lines": 1690,
       "path": "lib/overseer/SKILL.md",
       "phases": [
@@ -3079,7 +3079,7 @@
       "heavy": true,
       "id": "plan-review-integrator",
       "license": "MIT",
-      "license_source": "override:no upstream licence evidence found; AEP root LICENSE is MIT; owner confirmed 2026-12-12 (unverified upstream)",
+      "license_source": "override:upstream wan-huiyan/agent-review-panel MIT (LICENSE fetched 2026-12-12, skill present at ef864c5); copy modified",
       "lines": 687,
       "path": "lib/plan-review-integrator/SKILL.md",
       "phases": [
