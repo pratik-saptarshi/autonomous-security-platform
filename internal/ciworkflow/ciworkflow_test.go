@@ -318,6 +318,60 @@ func checkWorkflow(text string) []string {
 		if !strings.Contains(sec.body, "fetch-depth: 0") {
 			add("job security: needs full history for the git scan (fetch-depth: 0)")
 		}
+		// The gate and driver build lines are required exactly as written, so a
+		// step that builds something else (or nothing) cannot satisfy them.
+		// This is still a TEXT check: it cannot prove a step runs, that the
+		// binaries behave, or that GitHub honours the YAML.
+		const (
+			gateBuild = "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"
+			drvBuild  = "go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan"
+		)
+		built := map[string]bool{}
+		for _, rb := range runBodies(sec.body) {
+			built[strings.TrimSpace(rb)] = true
+		}
+		for _, want := range []string{gateBuild, drvBuild} {
+			if !built[want] {
+				add("job security: the build step must be exactly %q", want)
+			}
+		}
+		for _, l := range strings.Split(sec.body, "\n") {
+			t := strings.TrimSpace(l)
+			for _, k := range []string{"env:", "shell:", "if:"} {
+				if strings.HasPrefix(t, k) || strings.HasPrefix(t, "- "+k) {
+					add("job security: step-level %q is forbidden: %q", k, t)
+				}
+			}
+		}
+		// The driver call must be one inline scalar: a block scalar (| or >)
+		// could hide extra lines behind the exact-match check above.
+		lines := strings.Split(sec.body, "\n")
+		for i := 0; i < len(lines); i++ {
+			m := runKey.FindStringSubmatch(lines[i])
+			if m == nil {
+				continue
+			}
+			v := strings.TrimSpace(m[3])
+			if !strings.HasPrefix(v, "|") && !strings.HasPrefix(v, ">") {
+				continue
+			}
+			indent := len(m[1])
+			if m[2] != "" {
+				indent += 2
+			}
+			var blk []string
+			for i+1 < len(lines) {
+				n := lines[i+1]
+				if strings.TrimSpace(n) != "" && len(n)-len(strings.TrimLeft(n, " ")) <= indent {
+					break
+				}
+				blk = append(blk, n)
+				i++
+			}
+			if strings.Contains(strings.Join(blk, "\n"), "bin/securityscan") {
+				add("job security: the driver run: must be a single-line scalar, not %q", v)
+			}
+		}
 	}
 	if rc, ok := byID["rust-checks"]; ok {
 		for _, bad := range []string{"-A ", "--allow", "--cap-lints", "RUSTFLAGS"} {
@@ -458,6 +512,14 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"bootgate flag dropped", rep("-bootgate bin/bootgate ", ""), "lacks the thin driver call"},
 		{"driver gains a trailing override flag", rep(`run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, `run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP" -url https://example.invalid/a`), "lacks the thin driver call"},
 		{"driver hidden behind a no-op prefix", rep("run: bin/securityscan", "run: : bin/securityscan"), "lacks the thin driver call"},
+		{"gate build step removed", rep("      - name: Build the scan gate\n        run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate\n", ""), "the build step must be exactly"},
+		{"gate build replaced", rep("go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate", "go build -trimpath -o bin/bootgate ./control-plane/cmd/ciguard"), "the build step must be exactly"},
+		{"driver build gains a flag", rep("go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan", "go build -trimpath -race -o bin/securityscan ./control-plane/cmd/securityscan"), "the build step must be exactly"},
+		{"step-level env", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        env:\n          GOFLAGS: -mod=mod\n"), `step-level "env:" is forbidden`},
+		{"step-level shell", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        shell: bash -x {0}\n"), `step-level "shell:" is forbidden`},
+		{"step-level if", rep("      - name: Build the scan gate\n", "      - name: Build the scan gate\n        if: always()\n"), `step-level "if:" is forbidden`},
+		{"driver run as a literal block", rep(`        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, "        run: |\n          bin/securityscan -bootgate bin/bootgate -workdir \"$RUNNER_TEMP\""), "must be a single-line scalar"},
+		{"driver run as a folded block", rep(`        run: bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`, "        run: >\n          bin/securityscan -bootgate bin/bootgate -workdir \"$RUNNER_TEMP\""), "must be a single-line scalar"},
 		{"unlisted action", rep("actions/setup-go@v5", "evil/setup@v1"), "not in the pinned allowlist"},
 		{"floating action ref", rep("actions/checkout@v4", "actions/checkout@main"), "not in the pinned allowlist"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
