@@ -95,16 +95,16 @@ func CheckRunnerTies(root string, idx *Index) []error {
 	var problems []error
 	addf := func(f string, a ...any) { problems = append(problems, fmt.Errorf(f, a...)) }
 
-	var patterns []string
+	var ciInvs []goTestInvocation
 	for _, m := range ciGoTest.FindAllStringSubmatch(wf, -1) {
 		inv, err := parseGoTest(m[1])
 		if err != nil {
 			addf("runner ties: ci.yml: go test %s: %v", strings.TrimSpace(m[1]), err)
 			continue
 		}
-		patterns = append(patterns, inv.packages...)
+		ciInvs = append(ciInvs, inv)
 	}
-	if len(patterns) == 0 {
+	if len(ciInvs) == 0 {
 		addf("runner ties: ci.yml: no go test invocation found (cannot tie go test runners)")
 	}
 	if !runsScript(wf, BootstrapEval) {
@@ -114,13 +114,13 @@ func CheckRunnerTies(root string, idx *Index) []error {
 		if e.Status != StatusPassing {
 			continue
 		}
-		problems = append(problems, entryTieProblems(root, e, wf, bs, patterns)...)
+		problems = append(problems, entryTieProblems(root, e, wf, bs, ciInvs)...)
 	}
 	return problems
 }
 
 // entryTieProblems reports why one passing entry's runner is not tied to CI.
-func entryTieProblems(root string, e IndexEntry, wf, bs string, patterns []string) []error {
+func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestInvocation) []error {
 	addf := func(f string, a ...any) []error {
 		return []error{fmt.Errorf("%s: "+f, append([]any{e.Path}, a...)...)}
 	}
@@ -132,17 +132,42 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, patterns []strin
 		}
 		var problems []error
 		for _, pkg := range inv.packages {
-			covered := false
-			for _, p := range patterns {
-				if patternCovers(p, pkg) {
-					covered = true
+			var covering []goTestInvocation
+			for _, ci := range ciInvs {
+				for _, cp := range ci.packages {
+					if patternCovers(cp, pkg) {
+						covering = append(covering, ci)
+						break
+					}
+				}
+			}
+			if len(covering) == 0 {
+				problems = append(problems, fmt.Errorf(
+					"%s: go test package %s is not covered by any ci.yml go test invocation",
+					e.Path, pkg))
+				continue
+			}
+			// CI must run the whole package, or the eval's -run must be
+			// selected by CI's: otherwise CI never runs the tests claimed.
+			tied := false
+			for _, ci := range covering {
+				if !ci.hasRun {
+					tied = true
+					break
+				}
+				if inv.hasRun && ci.run != "" && strings.Contains(ci.run, inv.run) {
+					tied = true
 					break
 				}
 			}
-			if !covered {
+			if !tied {
+				var shown []string
+				for _, ci := range covering {
+					shown = append(shown, ci.run)
+				}
 				problems = append(problems, fmt.Errorf(
-					"%s: go test package %s is not covered by any ci.yml go test invocation (%s)",
-					e.Path, pkg, strings.Join(patterns, " ")))
+					"%s: go test package %s: ci.yml runs it only under a -run filter (%s) that does not select the eval's tests (%s)",
+					e.Path, pkg, strings.Join(shown, ", "), inv.run))
 			}
 		}
 		return append(problems, runPatternProblems(root, e.Path, inv)...)
