@@ -24,6 +24,13 @@ MODE=real
 # an associative array: macOS ships bash 3.2, which has no 'declare -A'.
 FAILED='|'
 N=0
+# The long-value assertion: a 5000-byte value, and the pattern that must match
+# a line carrying it (and must not match a 299-byte line). BSD grep caps a
+# repeat count at 255, so the pattern must not use a single larger repeat; the
+# self-check below proves it still matches a long line instead of erroring out
+# (a grep error would make "forbidden line present" silently false).
+LONG=$(head -c 5000 /dev/zero | tr '\0' A)
+LONG_MUSTNOT='^(PASS|OK)|^.{300}'
 
 echo "== TASK-0006 boot/scan gate eval (eval/ci/bootgate-fixtures) =="
 
@@ -109,13 +116,12 @@ suite() {
   t needs-failure-blocks 1 '^FAIL: a: job result is "failure"' '^OK:' -- env NEEDS='{"a":{"result":"failure"},"r":{"result":"success"}}' "$B" needs -required a -reported r
   t needs-missing-result-blocks 1 '^FAIL: a: no result' '^OK:' -- env NEEDS='{"r":{"result":"success"}}' "$B" needs -required a -reported r
 
-  local LONG; LONG=$(head -c 5000 /dev/zero | tr '\0' A)
   t aggregate-empty-value-blocks 1 '^FAIL: security: unrecognised result ""' '^(PASS|OK)' -- "$B" aggregate security -- security=
   t aggregate-whitespace-value-blocks 1 '^FAIL: security: unrecognised result " "' '^(PASS|OK)' -- "$B" aggregate security -- "security= "
   t aggregate-missing-equals-blocks 1 '^FAIL: security: malformed result' '^(PASS|OK)' -- "$B" aggregate security -- security
   t aggregate-duplicate-empty-blocks 1 '^FAIL: security: unrecognised result ""' '^(PASS|OK)' -- "$B" aggregate security -- security=PASS security=
   t aggregate-lowercase-blocks 1 '^FAIL: security: unrecognised result "pass"' '^(PASS|OK)' -- "$B" aggregate security -- security=pass
-  t aggregate-long-value-blocks 1 '^FAIL: security: unrecognised result' '^(PASS|OK)|^.{300}' -- "$B" aggregate security -- "security=$LONG"
+  t aggregate-long-value-blocks 1 '^FAIL: security: unrecognised result' "$LONG_MUSTNOT" -- "$B" aggregate security -- "security=$LONG"
   t aggregate-unrequired-empty-value-blocks 1 '^FAIL: extra: unrecognised result ""' '^OK' -- "$B" aggregate a -- a=PASS extra=
   t needs-uppercase-result-key-blocks 1 '^FAIL: a: .*no "result" field' '^(PASS|OK)' -- env NEEDS='{"a":{"RESULT":"success"}}' "$B" needs -required a
   t notrun-empty-target-fails 1 '^FAIL: policy-delta: .*target path' '^(PASS|OK|SKIP)' -- "$B" notrun policy-delta ""
@@ -147,6 +153,15 @@ PASSES=1; echo "PASS: bootgate builds"
 
 echo "-- gate assertions against the real gate"
 suite "$REAL"
+
+echo "-- the long-value assertion is not vacuous"
+SHORT299=$(head -c 299 /dev/zero | tr '\0' B)
+if printf '%s\n' "$LONG" | grep -Eq -- "$LONG_MUSTNOT" \
+   && ! printf '%s\n' "$SHORT299" | grep -Eq -- "$LONG_MUSTNOT"; then
+  record long-value-pattern-matches-a-long-line 1 ""
+else
+  record long-value-pattern-matches-a-long-line 0 "pattern $LONG_MUSTNOT must match 5000 chars and not 299 (grep repeat limit?)"
+fi
 
 echo "-- shim (scripts/ci/bootgate.sh): locate / self-check / exec, never a fallback"
 if [ ! -f "$SHIM" ]; then
