@@ -92,3 +92,52 @@ func TestExportIsDeterministic(t *testing.T) {
 		t.Errorf("two exports differ:\n%s\n%s", da, db)
 	}
 }
+
+// Export sets modes only on directories it creates. A directory that already
+// exists, whether an ancestor of the output or the output itself, keeps its mode.
+func TestExportLeavesExistingDirectoryModesAlone(t *testing.T) {
+	root := repoFixture(t)
+	mode := func(p string) os.FileMode {
+		t.Helper()
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Mode().Perm()
+	}
+	shared := func(p string) string {
+		t.Helper()
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	ancestor := shared(filepath.Join(t.TempDir(), "shared"))
+	out := filepath.Join(ancestor, "a", "b")
+	if err := Export(root, out); err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if got := mode(ancestor); got != 0o755 {
+		t.Errorf("existing ancestor mode = %o, want 755", got)
+	}
+	for _, d := range []string{filepath.Join(ancestor, "a"), out} {
+		if got := mode(d); got != 0o700 {
+			t.Errorf("created directory %s mode = %o, want 700", d, got)
+		}
+	}
+
+	existing := shared(filepath.Join(t.TempDir(), "existing"))
+	if err := Export(root, existing); err != nil {
+		t.Fatalf("Export into an existing directory: %v", err)
+	}
+	if got := mode(existing); got != 0o755 {
+		t.Errorf("existing output mode = %o, want 755", got)
+	}
+	if got := mode(filepath.Join(existing, ExportFileName)); got != 0o600 {
+		t.Errorf("file mode = %o, want 600", got)
+	}
+}
