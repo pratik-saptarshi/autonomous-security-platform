@@ -77,8 +77,22 @@ func mustFail(t *testing.T, rc int, out, re string) {
 	}
 }
 
+// tempDir is t.TempDir with every symlink resolved. The gate refuses a symlink at
+// any position of a path, and on macOS t.TempDir() lives under /var, itself a
+// symlink to private/var: an unresolved path would fail every check for a reason
+// unrelated to what it asserts. Symlink rejection itself is unchanged and is
+// asserted directly in TestBootBlobDefects and TestScanRefusesStaleOutputAndSymlinks.
+func tempDir(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve temp dir: %v", err)
+	}
+	return d
+}
+
 func blob(t *testing.T, content string) string {
-	p := filepath.Join(t.TempDir(), "policy.blob")
+	p := filepath.Join(tempDir(t), "policy.blob")
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +100,7 @@ func blob(t *testing.T, content string) string {
 }
 
 func TestBootMissingBlobIsNamedFailExit1(t *testing.T) {
-	rc, out := gate(t, "boot", "blob:policy="+filepath.Join(t.TempDir(), "absent.blob"))
+	rc, out := gate(t, "boot", "blob:policy="+filepath.Join(tempDir(t), "absent.blob"))
 	mustFail(t, rc, out, `^FAIL: policy: .*(not exist|missing)`)
 }
 
@@ -98,7 +112,7 @@ func TestBootPresentBlobPasses(t *testing.T) {
 }
 
 func TestBootBlobDefects(t *testing.T) {
-	d := t.TempDir()
+	d := tempDir(t)
 	good := filepath.Join(d, "good.blob")
 	os.WriteFile(good, []byte("x"), 0o644)
 	empty := filepath.Join(d, "empty.blob")
@@ -175,7 +189,7 @@ func TestBootRejectsBadSpecsAndEmptyRun(t *testing.T) {
 
 func scan(t *testing.T, mode string, extra ...string) (int, string, string) {
 	t.Helper()
-	out := filepath.Join(t.TempDir(), "scan.json")
+	out := filepath.Join(tempDir(t), "scan.json")
 	t.Setenv("BOOTGATE_HELPER_MODE", mode)
 	t.Setenv("BOOTGATE_HELPER_OUT", out)
 	args := append([]string{"scan", "-name", "sec"}, extra...)
@@ -211,7 +225,7 @@ func TestScanErrorsBlock(t *testing.T) {
 }
 
 func TestScanSignalKilledScannerBlocks(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "o.json")
+	out := filepath.Join(tempDir(t), "o.json")
 	rc, o := gate(t, "scan", "-name", "sec", "-out", out, "--", "sh", "-c", "kill -s KILL $$")
 	if rc != 1 || !hasLine(o, `^FAIL: sec: scanner (was killed|terminated).*signal`) || hasLine(o, `^PASS`) {
 		t.Fatalf("rc=%d out=%s", rc, o)
@@ -219,7 +233,7 @@ func TestScanSignalKilledScannerBlocks(t *testing.T) {
 }
 
 func TestScanScannerThatCannotStartBlocks(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "o.json")
+	out := filepath.Join(tempDir(t), "o.json")
 	rc, o := gate(t, "scan", "-name", "sec", "-out", out, "--", "/nonexistent/scanner")
 	if rc != 1 || !hasLine(o, `^FAIL: sec: scanner did not start`) {
 		t.Fatalf("rc=%d out=%s", rc, o)
@@ -228,7 +242,7 @@ func TestScanScannerThatCannotStartBlocks(t *testing.T) {
 
 func TestScanTimeoutBlocks(t *testing.T) {
 	t.Setenv("BOOTGATE_HELPER_MODE", "hang")
-	out := filepath.Join(t.TempDir(), "o.json")
+	out := filepath.Join(tempDir(t), "o.json")
 	start := time.Now()
 	rc, o := gate(t, "scan", "-name", "sec", "-timeout", "300ms", "-out", out, "--", os.Args[0])
 	if rc != 1 || !hasLine(o, `^FAIL: sec: scanner timed out`) || time.Since(start) > 10*time.Second {
@@ -237,7 +251,7 @@ func TestScanTimeoutBlocks(t *testing.T) {
 }
 
 func TestScanRefusesStaleOutputAndSymlinks(t *testing.T) {
-	d := t.TempDir()
+	d := tempDir(t)
 	out := filepath.Join(d, "o.json")
 	os.WriteFile(out, []byte(`{"findings":[]}`), 0o644)
 	t.Setenv("BOOTGATE_HELPER_MODE", "nooutput")
@@ -311,11 +325,11 @@ func TestAggregateBlocksOnEverythingElse(t *testing.T) {
 }
 
 func TestNotRun(t *testing.T) {
-	rc, out := gate(t, "notrun", "policy-delta", filepath.Join(t.TempDir(), "policy"))
+	rc, out := gate(t, "notrun", "policy-delta", filepath.Join(tempDir(t), "policy"))
 	if rc != 0 || !hasLine(out, `^SKIP: policy-delta: .*did not run`) || hasLine(out, `PASS|OK`) {
 		t.Fatalf("absent target must report SKIP only: rc=%d out=%s", rc, out)
 	}
-	d := t.TempDir()
+	d := tempDir(t)
 	rc, out = gate(t, "notrun", "policy-delta", d)
 	mustFail(t, rc, out, `^FAIL: policy-delta: .*exists`)
 	rc, out = gate(t, "notrun", "policy-delta")
@@ -456,7 +470,7 @@ func TestNoForgedTokenLines(t *testing.T) {
 }
 
 func TestScanNameValidation(t *testing.T) {
-	d := t.TempDir()
+	d := tempDir(t)
 	for _, n := range []string{"BAD NAME", "UPPER", "x\nPASS: y", "-lead", "a/b", strings.Repeat("a", 65)} {
 		out := filepath.Join(d, "o.json")
 		// a scanner that would SUCCEED with valid output: only name validation can stop it
@@ -560,7 +574,7 @@ func TestNeedsRequiresAnExactLowercaseResultField(t *testing.T) {
 }
 
 func TestScanEmptyCommandAndWhitespaceOutputBlock(t *testing.T) {
-	d := t.TempDir()
+	d := tempDir(t)
 	rc, o := gate(t, "scan", "-name", "sec", "-out", filepath.Join(d, "a.json"), "--", "")
 	if rc != 1 || !hasLine(o, `^FAIL: sec: scanner did not start`) {
 		t.Fatalf("empty command: rc=%d %s", rc, o)

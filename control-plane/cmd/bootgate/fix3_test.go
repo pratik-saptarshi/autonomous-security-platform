@@ -105,7 +105,7 @@ func TestNeedsRejectsDuplicateNamesInLists(t *testing.T) {
 
 // F9: `scan --` with nothing after the separator is no scanner at all.
 func TestScanDashDashWithNoCommandBlocks(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "scan.json")
+	out := filepath.Join(tempDir(t), "scan.json")
 	rc, o := gate(t, "scan", "-name", "sec", "-out", out, "--")
 	if rc != 2 || hasLine(o, `^(PASS|OK)`) {
 		t.Fatalf("rc=%d out=%s", rc, o)

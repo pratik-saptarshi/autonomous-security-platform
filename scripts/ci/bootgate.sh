@@ -8,7 +8,7 @@ gate=${ASP_BOOTGATE:-$here/../../bin/bootgate}
 [ -f "$gate" ] && [ -x "$gate" ] || { echo "bootgate binary not found or not executable at $gate (build it first)" >&2; exit 2; }
 # negative probe: a gate given no checks must block with a FAIL line
 rc=0; probe=$("$gate" boot 2>/dev/null) || rc=$?
-{ [ "$rc" -eq 1 ] && printf '%s\n' "$probe" | grep -q '^FAIL: boot gate'; } || { echo "bootgate self-check failed (empty gate must block)" >&2; exit 2; }
+{ [ "$rc" -eq 1 ] && grep -q '^FAIL: boot gate' <<<"$probe"; } || { echo "bootgate self-check failed (empty gate must block)" >&2; exit 2; }
 # positive probe: a real non-empty file must pass
 "$gate" boot "blob:self-check=$gate" >/dev/null 2>&1 || { echo "bootgate self-check failed (present blob must pass)" >&2; exit 2; }
 exec "$gate" "$@"
