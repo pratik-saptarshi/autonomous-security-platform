@@ -28,10 +28,16 @@ var requiredJobs = []string{
 	"boot-gate",
 	"bootstrap-eval", "commit-subjects", "promotion-guard", "skills-verify",
 	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta",
+	"reproducible-build", "cross-runner-compare",
 	"ci-required",
 }
 
 const aggregateJob = "ci-required"
+
+// matrixJob is the one job that may run on more than one runner. SUB-0001.4
+// asks for identical kernel artifact hashes from different runners, so it runs
+// on ubuntu and macos; every other job stays on ubuntu-latest.
+const matrixJob = "reproducible-build"
 
 // reportedOnly lists jobs the aggregate reports but does not require until a real check exists.
 var reportedOnly = []string{"policy-delta"}
@@ -43,7 +49,10 @@ const (
 
 var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true}
 
-var allowedUses = map[string]bool{"actions/checkout@v4": true, "actions/setup-go@v5": true}
+var allowedUses = map[string]bool{
+	"actions/checkout@v4": true, "actions/setup-go@v5": true,
+	"actions/upload-artifact@v4": true, "actions/download-artifact@v4": true,
+}
 
 const (
 	gitleaksSHA256 = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
@@ -64,21 +73,26 @@ var mustContain = map[string][]string{
 	"docs-lint":        {"go run ./cmd/doclint"},
 	"shell-lint":       {"shellcheck"},
 	"policy-delta":     {"scripts/ci/bootgate.sh notrun policy-delta"},
-	"ci-required":      {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
+	"reproducible-build": {"scripts/eval/reproducible_build.sh build", "actions/upload-artifact@v4",
+		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error"},
+	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", "actions/download-artifact@v4"},
+	"ci-required":          {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 }
 
 // a failure must be attributable to exactly one toolchain: these tools may not appear in the job.
 // security builds the Go gate binary that runs the scanner, so it may contain Go build steps.
 var mustNotContain = map[string][]string{
-	"boot-gate":        {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
-	"go-checks":        {"cargo", "shellcheck", "gitleaks"},
-	"rust-checks":      {"go ", "setup-go", "shellcheck", "gitleaks"},
-	"security":         {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
-	"vendor-integrity": {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
-	"docs-lint":        {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
-	"shell-lint":       {"go ", "setup-go", "cargo", "gitleaks"},
-	"policy-delta":     {"cargo", "shellcheck", "gitleaks", "PASS", "OK:"},
-	"ci-required":      {"cargo", "shellcheck", "gitleaks"},
+	"boot-gate":            {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"go-checks":            {"cargo", "shellcheck", "gitleaks"},
+	"rust-checks":          {"go ", "setup-go", "shellcheck", "gitleaks"},
+	"security":             {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
+	"vendor-integrity":     {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"docs-lint":            {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
+	"shell-lint":           {"go ", "setup-go", "cargo", "gitleaks"},
+	"policy-delta":         {"cargo", "shellcheck", "gitleaks", "PASS", "OK:"},
+	"reproducible-build":   {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"cross-runner-compare": {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
+	"ci-required":          {"cargo", "shellcheck", "gitleaks"},
 }
 
 var (
@@ -383,8 +397,25 @@ func checkWorkflow(text string) []string {
 	}
 
 	for _, j := range jobs {
-		if !strings.Contains(j.body, "runs-on: ubuntu-latest") {
-			add("job %s: runs-on must be ubuntu-latest", j.id)
+		body := "\n" + j.body
+		if j.id == matrixJob {
+			start := strings.Index(body, "\n    strategy:")
+			end := strings.Index(body, "\n    runs-on:")
+			if start < 0 || end < 0 || end < start {
+				add("job %s: needs a strategy block followed by runs-on", j.id)
+			} else if got := body[start+1 : end+1]; got != "    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n" {
+				add("job %s: strategy must be exactly matrix.os = [ubuntu-latest, macos-latest], got %q", j.id, got)
+			}
+			if !strings.Contains(body, "\n    runs-on: ${{ matrix.os }}\n") {
+				add("job %s: runs-on must be exactly ${{ matrix.os }}", j.id)
+			}
+		} else {
+			if !strings.Contains(body, "\n    runs-on: ubuntu-latest\n") {
+				add("job %s: runs-on must be ubuntu-latest", j.id)
+			}
+			if strings.Contains(j.body, "strategy:") || strings.Contains(j.body, "matrix.") {
+				add("job %s: only %s may use a matrix strategy", j.id, matrixJob)
+			}
 		}
 		if m := timeoutLine.FindStringSubmatch(j.body); m == nil {
 			add("job %s: timeout-minutes missing (need an integer 1-60)", j.id)
@@ -613,6 +644,11 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"boot-gate: an unexpected file added", rep("blob:agents=AGENTS.md", "blob:agents=AGENTS.md blob:extra=LICENSE"), "job boot-gate: extra is required but is not in the expected set"},
 		{"boot-gate: a file required twice", rep("blob:readme=README.md", "blob:readme=README.md blob:readme=AGENTS.md"), "job boot-gate: required file readme appears 2 times"},
 		{"boot-gate: boot invocation removed", rep("scripts/ci/bootgate.sh boot", "scripts/ci/bootgate.sh"), `job boot-gate: lacks "scripts/ci/bootgate.sh boot"`},
+		{"matrix: a leg dropped", rep("        os: [ubuntu-latest, macos-latest]", "        os: [ubuntu-latest]"), "strategy must be exactly matrix.os"},
+		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
+		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
+		{"matrix: upload step removed", rep("      - uses: actions/upload-artifact@v4\n", ""), `job reproducible-build: lacks "actions/upload-artifact@v4"`},
+		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
 		{"continue-on-error", rep(gofmtHdr, gofmtHdr+"    continue-on-error: true\n"), "continue-on-error is forbidden"},
 		{"or true", rep("go vet", "go vet || true #"), "|| true"},
@@ -623,7 +659,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"aggregate: bare always()", rep(aggIf, "if: always()"), "job ci-required: if: condition could skip"},
 		{"aggregate: success() condition", rep(aggIf, "if: success()"), "job ci-required: if: condition could skip"},
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
-		{"aggregate: a job missing from needs", rep(", policy-delta]", "]"), "job ci-required: needs"},
+		{"aggregate: a job missing from needs", rep(", policy-delta,", ","), "job ci-required: needs"},
 		{"aggregate: policy-delta required", rep("-reported policy-delta", "-reported none"), "job ci-required: -reported must be exactly"},
 		{"aggregate: a required job dropped", rep("-required boot-gate,", "-required "), "job ci-required: -required must be every job"},
 		{"inline download reintroduced", rep("        run: bin/securityscan", "        run: curl -fsSL -o x https://example.invalid/a; bin/securityscan"), "job security: block differs"},

@@ -20,6 +20,42 @@ jobs:
           go-version: "1.27.5"
       - run: scripts/eval/bootstrap.sh
 
+  # SUB-0001.4: two clean kernel builds per runner on one fixed target, then a
+  # comparison across runners. This has NEVER run on GitHub, so reproducibility
+  # across runners is not verified - only wired.
+  reproducible-build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+      - name: two clean builds of the kernel, same commit, this runner
+        run: scripts/eval/reproducible_build.sh build "$RUNNER_TEMP/repro"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-sha-${{ matrix.os }}
+          path: ${{ runner.temp }}/repro/kernel.sha256
+          if-no-files-found: error
+
+  # Compares the per-runner hashes. A failed matrix leg skips this job, and
+  # ci-required counts skipped as failed.
+  cross-runner-compare:
+    needs: reproducible-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/artifacts
+      - name: compare the kernel hashes from both runners
+        run: scripts/eval/reproducible_build.sh compare "$RUNNER_TEMP/artifacts"
+
   commit-subjects:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -210,7 +246,7 @@ jobs:
   # is reported, never counted as a pass, and blocks if it fails.
   ci-required:
     if: always() && github.event_name == 'pull_request'
-    needs: [boot-gate, bootstrap-eval, commit-subjects, promotion-guard, skills-verify, go-checks, rust-checks, security, vendor-integrity, docs-lint, shell-lint, policy-delta]
+    needs: [boot-gate, bootstrap-eval, commit-subjects, promotion-guard, skills-verify, go-checks, rust-checks, security, vendor-integrity, docs-lint, shell-lint, policy-delta, reproducible-build, cross-runner-compare]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -219,6 +255,6 @@ jobs:
         with:
           go-version: "1.27.5"
       - run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
-      - run: scripts/ci/bootgate.sh needs -required boot-gate,bootstrap-eval,commit-subjects,promotion-guard,skills-verify,go-checks,rust-checks,security,vendor-integrity,docs-lint,shell-lint -reported policy-delta
+      - run: scripts/ci/bootgate.sh needs -required boot-gate,bootstrap-eval,commit-subjects,promotion-guard,skills-verify,go-checks,rust-checks,security,vendor-integrity,docs-lint,shell-lint,reproducible-build,cross-runner-compare -reported policy-delta
         env:
           NEEDS: ${{ toJSON(needs) }}
