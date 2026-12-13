@@ -1,0 +1,15 @@
+# CODEOWNERS — review routing for the CI gate (TASK-0006).
+#
+# This file routes nothing on its own. It takes effect only once `develop` is
+# protected with a pull-request review requirement that includes "Require review
+# from Code Owners". No branch-protection or ruleset setting is applied today;
+# see docs/deps/REQUIRED-CHECKS.md.
+#
+# Why these paths: `ci-required` is computed by a workflow file and a gate binary
+# that a pull request can itself edit, so changes to the gate, the gate helpers
+# and the CI shell that invokes them must have an owner who reviews them.
+
+/.github/ @pratik-saptarshi
+/control-plane/cmd/bootgate/ @pratik-saptarshi
+/control-plane/cmd/ciguard/ @pratik-saptarshi
+/scripts/ci/ @pratik-saptarshi
