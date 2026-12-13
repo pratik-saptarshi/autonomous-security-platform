@@ -283,14 +283,26 @@ func checkWorkflow(text string) []string {
 	if sec, ok := byID["security"]; ok {
 		// The download, checksum, extraction and both scans live in
 		// control-plane/cmd/securityscan. The workflow step must stay a thin call:
-		// no pinned URL, digest, archive handling or scanner flags in YAML.
-		for _, want := range []string{
-			"go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan",
-			`bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`,
-		} {
-			if !strings.Contains(sec.body, want) {
-				add("job security: lacks the thin driver call %q", want)
+		// no pinned URL, digest, archive handling or scanner flags in YAML. The
+		// call line is compared for trimmed equality, so a trailing flag or a
+		// no-op prefix cannot ride along on a substring match.
+		const (
+			driverBuild = "go build -trimpath -o bin/securityscan ./control-plane/cmd/securityscan"
+			driverCall  = `bin/securityscan -bootgate bin/bootgate -workdir "$RUNNER_TEMP"`
+		)
+		if !strings.Contains(sec.body, driverBuild) {
+			add("job security: lacks the thin driver call %q", driverBuild)
+		}
+		var calls []string
+		for _, rb := range runBodies(sec.body) {
+			for _, l := range strings.Split(rb, "\n") {
+				if l = strings.TrimSpace(l); strings.HasPrefix(l, "bin/securityscan") {
+					calls = append(calls, l)
+				}
 			}
+		}
+		if len(calls) != 1 || calls[0] != driverCall {
+			add("job security: lacks the thin driver call %q (got %q)", driverCall, calls)
 		}
 		for _, forbidden := range []string{
 			"curl ", "wget ", "sha256sum", "tar ",
