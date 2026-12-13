@@ -108,15 +108,15 @@ Never skip, disable, or quarantine a test to get green.
 
 ## 9. Commands
 
-On 2026-12-12, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 70 passed and 2 failed: that launcher rejects `--manifest-path`, so the two Cargo steps fail there. `cargo build` and `cargo test` passed when run from `rust/`. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
+On 2026-12-12, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 70 passed and 2 failed: that launcher rejects `--manifest-path`, so the Cargo steps now run from `rust/` (`cd rust && cargo …`); the launcher runs that form. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Reproducibility across runners is still unverified.
 
 ```bash
 bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
 go vet ./... && go test ./...                        # root module only (cmd/, internal/)
 (cd kernel && go vet ./... && go test ./...)         # likewise in control-plane and gateway; the workspace modules are separate, root ./... does not cover them
 go build ./kernel/... ./control-plane/... ./gateway/...
-cargo build --locked --offline --manifest-path rust/Cargo.toml
-cargo test --locked --offline --manifest-path rust/Cargo.toml   # passes with 0 tests; none exist yet
+(cd rust && cargo build --locked --offline)
+(cd rust && cargo test --locked --offline)          # passes with 0 tests; none exist yet
 go run ./cmd/doclint                                 # relative links and anchors in README.md, AGENTS.md, docs/**/*.md
 go run ./cmd/vendorpin verify -all                   # vendored-tree hash manifests (.github/vendor/)
 go run ./cmd/skillindex verify                       # skills/aep index

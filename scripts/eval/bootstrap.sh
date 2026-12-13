@@ -10,8 +10,8 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "FAIL: not inside a 
 GO_BUILD_CMD='go build ./kernel/... ./control-plane/... ./gateway/...'
 GO_VET_CMD='go vet ./kernel/... ./control-plane/... ./gateway/...'
 GO_TEST_CMD='go test ./kernel/... ./control-plane/... ./gateway/...'
-CARGO_BUILD_CMD='cargo build --locked --offline --manifest-path rust/Cargo.toml'
-CARGO_TEST_CMD='cargo test --locked --offline --manifest-path rust/Cargo.toml'
+CARGO_BUILD_CMD='(cd rust && cargo build --locked --offline)'
+CARGO_TEST_CMD='(cd rust && cargo test --locked --offline)'
 
 export GOFLAGS=-mod=readonly GOPROXY=off GOTOOLCHAIN=local CARGO_NET_OFFLINE=true
 
@@ -148,7 +148,7 @@ check_in "$A" "the running Go is exactly go1.27.5 (GOTOOLCHAIN=local turns a mis
   go version | grep -Eq "^go version go1\.27\.5 "'
 check_in "$A" "rust-toolchain.toml at the repo root pins channel 1.100.1" '
   grep -qx "channel = \"1.100.1\"" rust-toolchain.toml'
-check_in "$A" "no rust/rust-toolchain.toml (rustup reads the working directory, not --manifest-path)" '
+check_in "$A" "no rust/rust-toolchain.toml (one pin at the root, found from rust/ by upward search)" '
   test ! -e rust/rust-toolchain.toml'
 check_in "$A" "the running cargo is exactly 1.100.1" '
   cargo --version | grep -Eq "^cargo 1\.100\.1 "'

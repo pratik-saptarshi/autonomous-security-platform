@@ -17,8 +17,9 @@ import (
 // versions: only a build, on this machine and on a runner, shows that.
 //
 // The Rust pin lives at the repository root on purpose. rustup resolves the
-// toolchain from the working directory, not from --manifest-path, so a file under
-// rust/ would be ignored by every documented command (which run from the root).
+// toolchain from the working directory and searches upward, so every documented
+// Cargo command (from the root or from rust/) finds it, and a second pin under
+// rust/ could disagree with it.
 const (
 	pinnedGoVersion   = "1.27.5"
 	pinnedRustChannel = "1.100.1"
@@ -176,7 +177,7 @@ func checkSetupGoPin(workflow string) []string {
 func checkRustPin(toml string, rustDirFile bool) []string {
 	var problems []string
 	if rustDirFile {
-		problems = append(problems, "rust/rust-toolchain.toml is ignored: rustup reads the pin from the working directory and cargo runs from the repo root (--manifest-path does not change it)")
+		problems = append(problems, "rust/rust-toolchain.toml is a second pin: rustup searches upward from rust/ and finds the root pin, so this one is redundant and could disagree with it")
 	}
 	if toml == "" {
 		return append(problems, "rust-toolchain.toml: missing or empty at the repo root")
@@ -424,9 +425,9 @@ func TestToolchainPinCheckerCatchesMutants(t *testing.T) {
 		{"rust channel floats",
 			func(in *toolchainInputs) { in.rustPin = rep(`channel = "1.100.1"`, `channel = "stable"`)(in.rustPin) },
 			"rust-toolchain.toml: channel is"},
-		{"rust pin under rust/ where rustup will not read it",
+		{"rust pin under rust/ (a second pin that could disagree)",
 			func(in *toolchainInputs) { in.rustDirPin = true },
-			"rust/rust-toolchain.toml is ignored"},
+			"rust/rust-toolchain.toml is a second pin"},
 		{"rust pin file with no [toolchain] table",
 			func(in *toolchainInputs) { in.rustPin = rep("[toolchain]", "[profile]")(in.rustPin) },
 			"no [toolchain] table"},
