@@ -26,6 +26,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -59,6 +60,25 @@ var maxDownloadBytes int64 = 32 << 20
 
 // retryBackoff is a variable so the retry tests do not sleep.
 var retryBackoff = 500 * time.Millisecond
+
+// The gate's self-probe contract, checked exactly on stdout: what
+// control-plane/cmd/bootgate prints for an empty gate and for a present blob,
+// with the exit codes it documents (0 pass, 1 blocked). A test in
+// cmd/securityscan compiles the real bootgate and fails if these drift.
+const (
+	negativeProbeLine = "FAIL: boot gate: no checks given (an empty gate proves nothing)"
+	negativeProbeExit = 1
+	probeName         = "self-check"
+	positiveProbeExit = 0
+)
+
+// positiveProbeLines is the exact stdout of a successful positive probe.
+func positiveProbeLines() []string {
+	return []string{
+		"PASS: " + probeName,
+		fmt.Sprintf("OK: boot gate (%d checks)", 1),
+	}
+}
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -165,8 +185,8 @@ func downloadOnce(ctx context.Context, client *http.Client, url string) (data []
 		return nil, true, fmt.Errorf("download %s: %w", url, err)
 	}
 	defer resp.Body.Close()
-	if req.URL.Scheme == "https" && resp.Request.URL.Scheme != "https" {
-		return nil, false, fmt.Errorf("download %s: refused redirect to insecure %s", url, resp.Request.URL)
+	if hop := downgradeHop(resp.Request); hop != nil {
+		return nil, false, fmt.Errorf("download %s: refused redirect to insecure %s", url, hop)
 	}
 	if resp.StatusCode != http.StatusOK {
 		transient := resp.StatusCode == http.StatusRequestTimeout ||
@@ -185,6 +205,38 @@ func downloadOnce(ctx context.Context, client *http.Client, url string) (data []
 		return nil, false, fmt.Errorf("download %s: truncated (%d of %d bytes)", url, len(data), resp.ContentLength)
 	}
 	return data, false, nil
+}
+
+// downgradeHop returns the first URL in a redirect chain that drops https for
+// plain http, or nil. It checks every hop, not only the final URL: an
+// https -> http -> https chain ends on https but carried the archive over
+// plain http in the middle. During client redirects each request records the
+// response that created it, so the chain is walked backwards from the final
+// request and checked oldest first.
+func downgradeHop(final *http.Request) *url.URL {
+	if final == nil {
+		return nil
+	}
+	var chain []*http.Request
+	for r := final; r != nil; r = redirectSource(r) {
+		chain = append(chain, r)
+	}
+	for i := len(chain) - 1; i > 0; i-- {
+		prev, next := chain[i], chain[i-1]
+		if prev.URL.Scheme == "https" && next.URL.Scheme != "https" {
+			return next.URL
+		}
+	}
+	return nil
+}
+
+// redirectSource is the request that the redirect response from r was
+// following, or nil for the first request.
+func redirectSource(r *http.Request) *http.Request {
+	if r.Response == nil {
+		return nil
+	}
+	return r.Response.Request
 }
 
 // extract reads the first gitleaks regular-file member, refusing absolute or
@@ -315,7 +367,9 @@ func runScans(ctx context.Context, run cmdRunner, bootgate, gitleaks, workdir st
 	return nil
 }
 
-// gateResult is one bootgate invocation: combined output and exit status.
+// gateResult is one bootgate invocation: stdout and exit status. Only stdout
+// is kept: the gate prints its token lines there, and a FAIL line on stderr is
+// not the contract.
 type gateResult struct {
 	out  string
 	code int
@@ -328,9 +382,10 @@ type gateRunner func(ctx context.Context, args ...string) gateResult
 func execGate(gate string) gateRunner {
 	return func(ctx context.Context, args ...string) gateResult {
 		cmd := exec.CommandContext(ctx, gate, args...)
-		out, err := cmd.CombinedOutput()
-		r := gateResult{out: string(out)}
-		if err != nil {
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		r := gateResult{}
+		if err := cmd.Run(); err != nil {
 			var exit *exec.ExitError
 			if errors.As(err, &exit) {
 				r.code = exit.ExitCode()
@@ -338,25 +393,34 @@ func execGate(gate string) gateRunner {
 				r.code = -1
 			}
 		}
+		r.out = out.String()
 		return r
 	}
 }
 
-// checkGate proves the gate is not inert before trusting it: an empty gate must
-// block with exit 1 and a FAIL line, and a real non-empty blob must pass. A gate
-// that exits 0 on both (e.g. /usr/bin/true) is refused.
+// checkGate proves the gate is not inert before trusting it with a scan. It
+// requires the gate's own contract exactly, on stdout, for both probes: an
+// empty gate blocks with exit 1 and the exact FAIL line, and a present blob
+// passes with exit 0, the exact PASS line for that blob and the OK line. A gate
+// that exits 0 on both (e.g. /usr/bin/true), or that only imitates one line,
+// is refused. This cannot prove the gate is honest: a hostile binary that
+// prints exactly these lines and then does nothing would pass. It only rules
+// out a gate that is silent or inert on these two inputs.
 func checkGate(ctx context.Context, run gateRunner, gate string) error {
 	empty := run(ctx, "boot")
-	if empty.code != 1 || !strings.Contains(empty.out, "FAIL: boot gate") {
-		return fmt.Errorf("bootgate self-check failed: an empty gate must block with exit 1 and a FAIL line, got exit %d: %s", empty.code, strings.TrimSpace(empty.out))
+	if empty.code != negativeProbeExit || strings.TrimRight(empty.out, "\n") != negativeProbeLine {
+		return fmt.Errorf("bootgate self-check failed: an empty gate must block with exit %d and the line %q on stdout, got exit %d: %q",
+			negativeProbeExit, negativeProbeLine, empty.code, strings.TrimSpace(empty.out))
 	}
 	blob, err := filepath.Abs(gate)
 	if err != nil {
 		return fmt.Errorf("bootgate self-check: %w", err)
 	}
-	present := run(ctx, "boot", "blob:self-check="+blob)
-	if present.code != 0 {
-		return fmt.Errorf("bootgate self-check failed: a present blob must pass, got exit %d: %s", present.code, strings.TrimSpace(present.out))
+	present := run(ctx, "boot", "blob:"+probeName+"="+blob)
+	want := strings.Join(positiveProbeLines(), "\n")
+	if present.code != positiveProbeExit || strings.TrimRight(present.out, "\n") != want {
+		return fmt.Errorf("bootgate self-check failed: a present blob must pass with exit %d and stdout %q, got exit %d: %q",
+			positiveProbeExit, want, present.code, strings.TrimSpace(present.out))
 	}
 	return nil
 }

@@ -483,7 +483,7 @@ func writeGate(t *testing.T, body string) string {
 func honestGate(t *testing.T) string {
 	t.Helper()
 	return writeGate(t, `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
@@ -505,7 +505,7 @@ func TestCheckGateRefusesInertGate(t *testing.T) {
 		// The two-line fake the review reproduced: a FAIL line on stderr and
 		// exit 1 for the empty probe, exit 0 otherwise, and nothing scanned.
 		"two-line fake": `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given" >&2
   exit 1
 fi
@@ -537,6 +537,16 @@ func TestCheckGateRequiresTheExactNegativeContract(t *testing.T) {
 		"unanchored prefix only": "echo 'FAIL: boot gate: something else'\nexit 1\n",
 		"right text, exit 0":     "echo 'FAIL: boot gate: no checks given (an empty gate proves nothing)'\nexit 0\n",
 		"right text, exit 2":     "echo 'FAIL: boot gate: no checks given (an empty gate proves nothing)'\nexit 2\n",
+		// The contract is stdout: an honest positive probe with the FAIL line on
+		// stderr is still refused.
+		"right text on stderr": `
+if [ "$#" -eq 1 ]; then
+  echo "FAIL: boot gate: no checks given (an empty gate proves nothing)" >&2
+  exit 1
+fi
+echo "PASS: self-check"
+echo "OK: boot gate (1 checks)"
+`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			gate := writeGate(t, body)
@@ -549,7 +559,7 @@ func TestCheckGateRequiresTheExactNegativeContract(t *testing.T) {
 
 func TestCheckGateRefusesGateThatFailsPositiveProbe(t *testing.T) {
 	gate := writeGate(t, `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
@@ -567,14 +577,14 @@ exit 1
 func TestCheckGateRequiresTheExactPositiveContract(t *testing.T) {
 	for name, body := range map[string]string{
 		"silent success": `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
 exit 0
 `,
 		"wrong check name": `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
@@ -582,14 +592,14 @@ echo "PASS: other"
 echo "OK: boot gate (1 checks)"
 `,
 		"no OK line": `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
 echo "PASS: self-check"
 `,
 		"OK line but exit 1": `
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 1 ]; then
   echo "FAIL: boot gate: no checks given (an empty gate proves nothing)"
   exit 1
 fi
@@ -614,7 +624,10 @@ func TestGateContractMatchesBootgate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the bootgate binary")
 	}
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	bin := filepath.Join(dir, "bootgate")
 	build := exec.Command("go", "build", "-o", bin, "./../bootgate")
 	if out, err := build.CombinedOutput(); err != nil {
@@ -622,17 +635,13 @@ func TestGateContractMatchesBootgate(t *testing.T) {
 	}
 	gate := execGate(bin)
 
-	empty := gate(context.Background())
+	empty := gate(context.Background(), "boot")
 	if empty.code != negativeProbeExit || empty.out != negativeProbeLine+"\n" {
 		t.Errorf("empty gate: exit %d, output %q; want exit %d, output %q",
 			empty.code, empty.out, negativeProbeExit, negativeProbeLine+"\n")
 	}
 
-	blob, err := filepath.Abs(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	present := gate(context.Background(), "boot", "blob:"+probeName+"="+blob)
+	present := gate(context.Background(), "boot", "blob:"+probeName+"="+bin)
 	wantPresent := "PASS: " + probeName + "\nOK: boot gate (1 checks)\n"
 	if present.code != positiveProbeExit || present.out != wantPresent {
 		t.Errorf("present blob: exit %d, output %q; want exit %d, output %q",
