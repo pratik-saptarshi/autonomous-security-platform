@@ -36,6 +36,8 @@ jobs:
           go-version: "1.27.5"
       - name: two clean builds of the kernel, same commit, this runner
         run: scripts/eval/reproducible_build.sh build "$RUNNER_TEMP/repro"
+        env:
+          RUNNER_LABEL: ${{ matrix.os }}
       - uses: actions/upload-artifact@v4
         with:
           name: kernel-sha-${{ matrix.os }}

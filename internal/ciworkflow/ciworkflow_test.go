@@ -74,7 +74,8 @@ var mustContain = map[string][]string{
 	"shell-lint":       {"shellcheck"},
 	"policy-delta":     {"scripts/ci/bootgate.sh notrun policy-delta"},
 	"reproducible-build": {"scripts/eval/reproducible_build.sh build", "actions/upload-artifact@v4",
-		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error"},
+		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error",
+		"RUNNER_LABEL: ${{ matrix.os }}"},
 	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", "actions/download-artifact@v4"},
 	"ci-required":          {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 }
@@ -649,6 +650,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
 		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
 		{"matrix: upload step removed", rep("      - uses: actions/upload-artifact@v4\n", ""), `job reproducible-build: lacks "actions/upload-artifact@v4"`},
+		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
 		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
 		{"continue-on-error", rep(gofmtHdr, gofmtHdr+"    continue-on-error: true\n"), "continue-on-error is forbidden"},
