@@ -131,6 +131,42 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  go-checks:\n    steps:\n      - run: go test -frobnicate ./...\n")
 			},
 			"unsupported go test flag"},
+
+		// A -run pattern that names no real test runs nothing and exits 0, so a
+		// 'passing' entry carrying it would be vacuous.
+		{"-run matches no test", "go test ./internal/evalcorpus -run TestGoneGoneGone",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+			},
+			"matches no top-level test"},
+		{"-run matches only a build-constrained test", "go test ./internal/evalcorpus -run TestLinuxOnly",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "//go:build linux\n\npackage evalcorpus\n\nimport \"testing\"\n\nfunc TestLinuxOnly(t *testing.T) {}\n")
+			},
+			"build constraints"},
+		{"-run matches only a platform-suffixed test", "go test ./internal/evalcorpus -run TestWindowsOnly",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_windows_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestWindowsOnly(t *testing.T) {}\n")
+			},
+			"build constraints"},
+		{"-run pattern is not a valid regexp", "go test ./internal/evalcorpus -run 'Test['",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+			},
+			"invalid -run"},
+		{"-run against a recursive package pattern", "go test ./... -run TestA",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+			},
+			"recursive package pattern"},
+		{"-run with a missing package directory", "go test ./internal/nope -run TestA",
+			func(t *testing.T, root string) {},
+			"does not exist"},
+		{"-run without a pattern", "go test ./internal/evalcorpus -run",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+			},
+			"needs a pattern"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -151,12 +187,20 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 // blanket rejection.
 func TestRunnerTieCheckerAcceptsPermittedForms(t *testing.T) {
 	root := runnerFixture(t)
+	writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n")
+	writeFile(t, root, "internal/y/y_test.go", "package y\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n")
 	for _, runner := range []string{
 		"scripts/eval/bootstrap.sh",
 		"scripts/eval/bootgate_test.sh",
 		"go test ./internal/evalcorpus -run 'TestA|TestB'",
 		"go test ./control-plane/cmd/bootgate -count=1",
 		"go test -race -run TestX ./internal/y",
+		// Go's -run semantics: an anchored alternation, a slash-separated
+		// subtest filter (only the first element filters top-level tests) and
+		// the inline -run=value form.
+		"go test ./internal/evalcorpus -run '^TestA$'",
+		"go test ./internal/evalcorpus -run TestA/subtest",
+		"go test ./internal/evalcorpus -run=TestB",
 	} {
 		if problems := CheckRunnerTies(root, runnerIndex(t, runner)); len(problems) != 0 {
 			t.Errorf("%q: wrongly rejected: %v", runner, problems)
