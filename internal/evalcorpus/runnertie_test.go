@@ -172,6 +172,14 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 		{"-run with a missing package directory", "go test ./internal/nope -run TestA",
 			func(t *testing.T, root string) {},
 			"does not exist"},
+		// A -run filter in CI means CI does not run the whole package: an eval
+		// selecting a different test is not tied to it.
+		{"-run not selected by CI's -run", "go test ./internal/evalcorpus -run TestB",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n")
+				writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run TestA\n")
+			},
+			"does not select"},
 		{"-run without a pattern", "go test ./internal/evalcorpus -run",
 			func(t *testing.T, root string) {
 				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
