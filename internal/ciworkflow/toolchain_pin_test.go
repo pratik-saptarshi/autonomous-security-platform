@@ -425,6 +425,13 @@ func TestToolchainPinCheckerCatchesMutants(t *testing.T) {
 		{"rust-checks stops asserting the rustc version",
 			func(in *toolchainInputs) { in.workflow = rep(`"rustc 1.100.1 "*)`, `"rustc "*)`)(in.workflow) },
 			"must reject any rustc other than 1.100.1"},
+		{"rust-checks version assertion commented out",
+			func(in *toolchainInputs) {
+				for _, l := range []string{"v=$(rustc --version)", `"rustc 1.100.1 "*) ;;`} {
+					in.workflow = rep(l, "# "+l)(in.workflow)
+				}
+			},
+			"must run rustc --version"},
 		{"workflow with no setup-go at all",
 			func(in *toolchainInputs) {
 				in.workflow = strings.ReplaceAll(in.workflow, "actions/setup-go@v5", "actions/cache@v4")
