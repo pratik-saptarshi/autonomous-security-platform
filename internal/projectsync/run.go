@@ -168,6 +168,9 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, d Dep
 			return 0
 		}
 		res, err := Apply(ctx, client, view, sp)
+		// The untitled tasks were never created; the report says so on
+		// success and on a partial stop alike.
+		res.Untitled = append([]string(nil), sp.Untitled...)
 		if err != nil {
 			fmt.Fprintf(stdout, "%s", FormatApplyResult(res))
 			fmt.Fprintf(stderr, "projectsync apply: %d mutation(s) applied, then stopped: %v\n", res.Mutations, err)

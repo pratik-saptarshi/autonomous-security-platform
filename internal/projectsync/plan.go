@@ -69,8 +69,11 @@ func (p *SyncPlan) Updates() []Change {
 	return out
 }
 
-// Drift reports whether anything would change.
-func (p *SyncPlan) Drift() bool { return len(p.Creates())+len(p.Updates()) > 0 }
+// Drift reports whether anything would change. An untitled task that is
+// missing on the board counts: it is real drift the tool cannot fix itself.
+func (p *SyncPlan) Drift() bool {
+	return len(p.Creates())+len(p.Updates())+len(p.Untitled) > 0
+}
 
 // writable is the closed set of values the tool may ever write.
 func writable(field, value string) bool {
@@ -193,7 +196,10 @@ func MakePlan(p Projection, v *ProjectView) (*SyncPlan, error) {
 		live, exists := byID[it.Title]
 		if !exists {
 			if it.CreateTitle == "" {
-				return nil, fmt.Errorf("cannot create %s: the repository plans define no title for it", it.Title)
+				// Nothing is created and the rest of the plan goes on: the
+				// repository defines no title, and one is never invented.
+				sp.Untitled = append(sp.Untitled, it.Title)
+				continue
 			}
 			sp.Changes = append(sp.Changes, Change{Kind: ChangeCreate, ID: it.Title, Title: it.CreateTitle, Fields: it.Fields})
 			continue
@@ -292,7 +298,10 @@ func FormatPlan(sp *SyncPlan) string {
 	for _, f := range sp.Unmanaged {
 		fmt.Fprintf(&b, "UNMANAGED %s (owned identity, never written by this tool)\n", f)
 	}
-	fmt.Fprintf(&b, "%d to create, %d to update, %d foreign item(s) untouched, %d unmanaged item(s)\n",
-		len(sp.Creates()), len(sp.Updates()), len(sp.Foreign), len(sp.Unmanaged))
+	for _, id := range sp.Untitled {
+		fmt.Fprintf(&b, "UNTITLED %s: missing on the board, not created\n", id)
+	}
+	fmt.Fprintf(&b, "%d to create, %d to update, %d untitled, %d foreign item(s) untouched, %d unmanaged item(s)\n",
+		len(sp.Creates()), len(sp.Updates()), len(sp.Untitled), len(sp.Foreign), len(sp.Unmanaged))
 	return b.String()
 }

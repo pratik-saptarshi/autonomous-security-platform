@@ -35,11 +35,17 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (ApplyR
 		return res, errors.New("Apply: the project view has no id")
 	}
 	// A create is a draft issue whose identity is a TASK ID. Refuse anything
-	// else here too, before the first mutation, whatever the plan says.
+	// else here too, before the first mutation, whatever the plan says, and
+	// refuse two creates for the same ID: the second would duplicate the first.
+	seen := map[string]bool{}
 	for _, ch := range sp.Creates() {
 		if ch.ID == "" || !taskIDRe.MatchString(ch.ID) {
 			return res, fmt.Errorf("refusing to create %q: a create must be a TASK-#### item", ch.Title)
 		}
+		if seen[ch.ID] {
+			return res, fmt.Errorf("refusing to create %s twice: the plan holds duplicate creates for it", ch.ID)
+		}
+		seen[ch.ID] = true
 	}
 	// Every mutation is one GraphQL call. Refuse a plan the remaining ceiling
 	// cannot finish before the first write, never half-way through it.
@@ -96,10 +102,12 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (ApplyR
 			} `json:"addProjectV2DraftIssue"`
 		}
 		if err := c.Do(ctx, addDraftIssueMutation, map[string]any{"project": v.ID, "title": ch.Title}, &out); err != nil {
+			res.NotCreated = append(res.NotCreated, ch.ID)
 			return res, fmt.Errorf("create %q: %w", ch.Title, err)
 		}
 		newID := out.Add.Item.ID
 		if newID == "" {
+			res.NotCreated = append(res.NotCreated, ch.ID)
 			return res, fmt.Errorf("create %q: no item id returned", ch.Title)
 		}
 		res.Mutations++

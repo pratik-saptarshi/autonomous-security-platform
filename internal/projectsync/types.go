@@ -80,6 +80,7 @@ type Change struct {
 // SyncPlan is the diff between the projection and the live board.
 type SyncPlan struct {
 	Changes   []Change
+	Untitled  []string // TASK IDs missing on the board that the repository gives no title
 	Foreign   []string // live titles this tool does not own
 	Unmanaged []string // live items it owns the identity of but never writes
 }
@@ -96,16 +97,19 @@ type AppliedChange struct {
 }
 
 // ApplyResult is what Apply did: the mutations that succeeded in order, how
-// many were sent, and the created items whose fields were not all set.
+// many were sent, the created items whose fields were not all set, and the
+// creates that failed and were therefore not made.
 type ApplyResult struct {
 	Mutations  int
 	Applied    []AppliedChange
 	Incomplete []string // create IDs that exist on the board with missing fields
+	NotCreated []string // create IDs whose create itself failed
+	Untitled   []string // TASK IDs missing on the board that were not created
 }
 
 // FormatApplyResult renders the report: one line per applied change (kind, ID,
-// field, old and new value), then a note per item created with missing fields,
-// then a count. It never prints an item body.
+// field, old and new value), then a note per item created with missing fields
+// and per create that failed, then a count. It never prints an item body.
 func FormatApplyResult(r ApplyResult) string {
 	var b strings.Builder
 	for _, a := range r.Applied {
@@ -120,6 +124,12 @@ func FormatApplyResult(r ApplyResult) string {
 	}
 	for _, id := range r.Incomplete {
 		fmt.Fprintf(&b, "INCOMPLETE %s: the item was created but not all its fields were set\n", id)
+	}
+	for _, id := range r.NotCreated {
+		fmt.Fprintf(&b, "NOT CREATED %s: the create failed; the item does not exist on the board\n", id)
+	}
+	for _, id := range r.Untitled {
+		fmt.Fprintf(&b, "UNTITLED %s: missing on the board, not created\n", id)
 	}
 	fmt.Fprintf(&b, "%d mutation(s) applied\n", r.Mutations)
 	return b.String()
