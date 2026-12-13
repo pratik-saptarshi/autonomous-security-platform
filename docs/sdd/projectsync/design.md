@@ -98,7 +98,11 @@ failure: it is reported and verify treats it as drift. Exit codes: 0 ok, 1 failu
   live, so the next plan does not create it again.
 - `-out` belongs to `export`; `plan`, `diff`, `verify` and `apply` reject it (exit 2).
 - `export` is offline and writes `plan.json` only outside the repository, directories it creates 0700 (existing ones keep their mode), file
-  0600 (atomic write, no symlinks).
+  0600 (atomic write; the output directory and `plan.json` may not be symlinks). An existing
+  `plan.json` is replaced only if it has the shape of a previous export. Limits: symlinked parent directories are followed
+  (the outside-the-repository check runs on the resolved path); the checks are by path, so another process changing the
+  directory during an export is not guarded against; the process umask can only narrow the modes. When no token variable
+  is set, `gh` is found through `PATH`.
 
 ## Subcommands
 

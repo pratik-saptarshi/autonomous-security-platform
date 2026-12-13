@@ -4,8 +4,10 @@ package projectsync
 // with directory mode 0700 and file mode 0600.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,6 +106,9 @@ func Export(root, out string) error {
 		if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
 			return fmt.Errorf("%s: refusing to overwrite a non-regular file", target)
 		}
+		if err := checkPreviousExport(target); err != nil {
+			return err
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -127,4 +132,24 @@ func Export(root, out string) error {
 		return err
 	}
 	return os.Chmod(target, 0o600)
+}
+
+// checkPreviousExport accepts only a file in the exact shape Export writes, so
+// that a re-run can replace it and any other plan.json is left alone.
+func checkPreviousExport(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	dec := json.NewDecoder(io.LimitReader(f, 16<<20))
+	dec.DisallowUnknownFields()
+	var doc projectionDoc
+	err = dec.Decode(&doc)
+	if err == nil && doc.Schema == 1 && doc.Items != nil {
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s: exists and is not a previous export; move it or choose another -out", path)
 }
