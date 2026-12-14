@@ -224,6 +224,17 @@ func TestRunnerTieAcceptsEmptyCIRunFilter(t *testing.T) {
 	}
 }
 
+// TestRunnerTieAcceptsEvalWithoutRunUnderFullCISelector: an eval with no -run
+// runs the whole package, which CI's -run '.*' also selects.
+func TestRunnerTieAcceptsEvalWithoutRunUnderFullCISelector(t *testing.T) {
+	root := runnerFixture(t)
+	writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+	writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run '.*'\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "go test ./internal/evalcorpus")); len(problems) != 0 {
+		t.Fatalf("wrongly rejected: %v", problems)
+	}
+}
+
 // Forms the guard must accept, so the mutants above are not satisfied by
 // blanket rejection.
 func TestRunnerTieCheckerAcceptsPermittedForms(t *testing.T) {
