@@ -156,7 +156,9 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestI
 					tied = true
 					break
 				}
-				if inv.hasRun && ci.run != "" {
+				// Compare what each filter selects, whether or not the eval
+				// names one: an omitted eval -run selects every test.
+				{
 					sel, err := runFilterSelects(root, pkg, ci.run, inv.run)
 					if err != nil {
 						problems = append(problems, fmt.Errorf("%s: go test package %s: %v", e.Path, pkg, err))
