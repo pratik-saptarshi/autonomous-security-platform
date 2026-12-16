@@ -27,7 +27,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -870,6 +869,9 @@ func readRustPackage(root, dir string) (rustPackage, error) {
 			return pkg, fmt.Errorf("%s:%d: cannot parse %q", manifest, n+1, l)
 		}
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if strings.HasPrefix(k, `"`) || strings.HasPrefix(k, "'") {
+			return pkg, fmt.Errorf("%s:%d: quoted TOML key %q is not supported (extend the guard deliberately)", manifest, n+1, k)
+		}
 		switch {
 		case k == "harness" || k == "required-features":
 			return pkg, fmt.Errorf("%s:%d: unsupported key %q (target selection is not modeled)", manifest, n+1, k)
@@ -915,6 +917,39 @@ func cargoWorkspace(root string) (*rustWorkspace, error) {
 	wsText, err := readRepoText(root, CargoWorkspace)
 	if err != nil {
 		return nil, err
+	}
+	// Only the selection-relevant workspace keys are modeled, and only in
+	// their bare TOML spelling: a quoted equivalent must not be silently
+	// ignored.
+	section := ""
+	for n, line := range strings.Split(wsText, "\n") {
+		l := strings.TrimSpace(line)
+		if i := strings.IndexByte(l, '#'); i >= 0 {
+			l = strings.TrimSpace(l[:i])
+		}
+		if l == "" {
+			continue
+		}
+		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
+			section = strings.TrimSpace(strings.Trim(l, "[]"))
+			continue
+		}
+		if section != "workspace" {
+			continue
+		}
+		k, _, ok := strings.Cut(l, "=")
+		if !ok {
+			return nil, fmt.Errorf("%s:%d: cannot parse %q", CargoWorkspace, n+1, l)
+		}
+		k = strings.TrimSpace(k)
+		if strings.HasPrefix(k, `"`) || strings.HasPrefix(k, "'") {
+			return nil, fmt.Errorf("%s:%d: quoted TOML key %q is not supported (extend the guard deliberately)", CargoWorkspace, n+1, k)
+		}
+		switch k {
+		case "resolver", "members", "default-members":
+		default:
+			return nil, fmt.Errorf("%s:%d: unsupported [workspace] key %q (extend the guard deliberately)", CargoWorkspace, n+1, k)
+		}
 	}
 	raw, ok := tomlSectionValue(wsText, "workspace", "members")
 	if !ok {
@@ -963,21 +998,20 @@ func cargoWorkspace(root string) (*rustWorkspace, error) {
 	return w, nil
 }
 
-// stripRustComments blanks // and nested /* */ comments, keeping newlines and
-// leaving double-quoted strings alone. Raw strings and char literals are not
-// tokenized; mistaking one for a comment can only hide code (under-count),
-// which rejects a tie rather than accepting a false one.
-func stripRustComments(src string) string {
+// maskRustNonCode blanks comments (line and nested block) and the contents of
+// string, raw-string and char literals, preserving newlines and the surrounding
+// code, so a later line scan cannot be fooled by non-code text.
+func maskRustNonCode(src string) string {
 	var out strings.Builder
 	out.Grow(len(src))
-	chars := []rune(src)
-	var block int
-	inString, inLine := false, false
-	for i := 0; i < len(chars); i++ {
-		c := chars[i]
-		next := func() rune {
-			if i+1 < len(chars) {
-				return chars[i+1]
+	rs := []rune(src)
+	var block, rawHashes int
+	inString, inLine, inRaw := false, false, false
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		next := func(off int) rune {
+			if i+off < len(rs) {
+				return rs[i+off]
 			}
 			return 0
 		}
@@ -991,11 +1025,11 @@ func stripRustComments(src string) string {
 			}
 		case block > 0:
 			switch {
-			case c == '/' && next() == '*':
+			case c == '/' && next(1) == '*':
 				block++
 				i++
 				out.WriteString("  ")
-			case c == '*' && next() == '/':
+			case c == '*' && next(1) == '/':
 				block--
 				i++
 				out.WriteString("  ")
@@ -1004,31 +1038,161 @@ func stripRustComments(src string) string {
 			default:
 				out.WriteRune(' ')
 			}
-		case inString:
-			out.WriteRune(c)
+		case inRaw:
 			switch {
-			case c == '\\' && i+1 < len(chars):
-				i++
-				out.WriteRune(chars[i])
-			case c == '"':
-				inString = false
+			case c == '"' && hasHashes(rs, i+1, rawHashes):
+				out.WriteRune('"')
+				for k := 0; k < rawHashes; k++ {
+					out.WriteRune('#')
+				}
+				i += rawHashes
+				inRaw = false
+			case c == '\n':
+				out.WriteRune('\n')
+			default:
+				out.WriteRune(' ')
 			}
-		case c == '/' && next() == '/':
+		case inString:
+			switch c {
+			case '\\':
+				out.WriteRune(' ')
+				if i+1 < len(rs) {
+					i++
+					if rs[i] == '\n' {
+						out.WriteRune('\n')
+					} else {
+						out.WriteRune(' ')
+					}
+				}
+			case '"':
+				inString = false
+				out.WriteRune('"')
+			case '\n':
+				out.WriteRune('\n') // a multiline string keeps its line structure
+			default:
+				out.WriteRune(' ')
+			}
+		case c == '/' && next(1) == '/':
 			i++
 			inLine = true
 			out.WriteString("  ")
-		case c == '/' && next() == '*':
+		case c == '/' && next(1) == '*':
 			i++
 			block = 1
 			out.WriteString("  ")
 		case c == '"':
 			inString = true
-			out.WriteRune(c)
+			out.WriteRune('"')
+		case c == '\'':
+			if end := charLiteralEnd(rs, i); end > 0 {
+				for j := i; j <= end; j++ {
+					if rs[j] == '\n' {
+						out.WriteRune('\n')
+					} else {
+						out.WriteRune(' ')
+					}
+				}
+				i = end
+			} else {
+				out.WriteRune(c) // a lifetime or an unclosed quote: ordinary code
+			}
+		case c == 'r' || (c == 'b' || c == 'c') && next(1) == 'r':
+			if !isRawStringStart(rs, i) {
+				out.WriteRune(c)
+				continue
+			}
+			j := i
+			if rs[j] == 'b' || rs[j] == 'c' {
+				out.WriteRune(rs[j])
+				j++
+			}
+			out.WriteRune('r')
+			j++
+			n := 0
+			for j < len(rs) && rs[j] == '#' {
+				n++
+				out.WriteRune('#')
+				j++
+			}
+			out.WriteRune('"')
+			i = j
+			inRaw, rawHashes = true, n
 		default:
 			out.WriteRune(c)
 		}
 	}
 	return out.String()
+}
+
+// hasHashes reports whether rs[i:] starts with n '#' characters.
+func hasHashes(rs []rune, i, n int) bool {
+	for k := 0; k < n; k++ {
+		if i+k >= len(rs) || rs[i+k] != '#' {
+			return false
+		}
+	}
+	return true
+}
+
+// charLiteralEnd returns the index of the closing quote of a char literal
+// starting at rs[i] == '\”, or -1 when it is not one (a lifetime, say).
+func charLiteralEnd(rs []rune, i int) int {
+	j := i + 1
+	if j >= len(rs) {
+		return -1
+	}
+	if rs[j] == '\\' {
+		j++
+		if j >= len(rs) {
+			return -1
+		}
+		switch rs[j] {
+		case 'u':
+			j++
+			if j < len(rs) && rs[j] == '{' {
+				for j < len(rs) && rs[j] != '}' {
+					j++
+				}
+			}
+		case 'x':
+			j += 3
+		default:
+			j++
+		}
+	} else {
+		j++
+	}
+	if j < len(rs) && rs[j] == '\'' {
+		return j
+	}
+	return -1
+}
+
+// isRawStringStart reports whether rs[i] starts a raw string (r", br", cr",
+// with any number of '#').
+func isRawStringStart(rs []rune, i int) bool {
+	j := i
+	if rs[j] == 'b' || rs[j] == 'c' {
+		j++
+	}
+	if j >= len(rs) || rs[j] != 'r' {
+		return false
+	}
+	j++
+	for j < len(rs) && rs[j] == '#' {
+		j++
+	}
+	return j < len(rs) && rs[j] == '"'
+}
+
+// isIgnoreAttr reports an #[ignore] attribute in any of its spellings
+// (#[ignore], #[ignore = "why"], #[ignore="why"]).
+func isIgnoreAttr(a string) bool {
+	rest, ok := strings.CutPrefix(a, "#[ignore")
+	if !ok {
+		return false
+	}
+	return rest == "]" || strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "=")
 }
 
 // rustTest is one #[test] function found by the static scan. runnable is false
@@ -1041,66 +1205,80 @@ type rustTest struct {
 	runnable bool
 }
 
-// rustTests statically scans the package's compiled test targets for #[test]
-// functions. It never runs them.
+// rustTests statically scans only the package's recognized compiled test
+// targets: the crate roots src/lib.rs and src/main.rs (their own contents; tests
+// in submodules are not followed), and the direct auto-discovered integration
+// targets tests/*.rs. It never runs them.
 func rustTests(root string, pkg rustPackage) ([]rustTest, error) {
 	var out []rustTest
-	for _, sub := range []string{"src", "tests"} {
-		enabled := pkg.libTests
-		if sub == "tests" {
-			enabled = pkg.autotests
+	if pkg.libTests {
+		for _, rel := range []string{"src/lib.rs", "src/main.rs"} {
+			p := filepath.Join(root, pkg.dir, filepath.FromSlash(rel))
+			if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			tests, err := scanRustFile(p)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, tests...)
 		}
-		if !enabled {
-			continue
-		}
-		subRoot := filepath.Join(root, pkg.dir, sub)
-		if _, err := os.Lstat(subRoot); errors.Is(err, os.ErrNotExist) {
-			continue
+	}
+	if pkg.autotests {
+		dir := filepath.Join(root, pkg.dir, "tests")
+		ents, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return out, nil
 		} else if err != nil {
 			return nil, err
 		}
-		err := filepath.WalkDir(subRoot, func(p string, d fs.DirEntry, err error) error {
+		for _, ent := range ents {
+			p := filepath.Join(dir, ent.Name())
+			if ent.IsDir() {
+				return nil, fmt.Errorf("%s: unsupported directory under tests/ (only direct tests/*.rs targets are modeled)", filepath.ToSlash(p))
+			}
+			if !strings.HasSuffix(ent.Name(), ".rs") {
+				continue
+			}
+			if !ent.Type().IsRegular() {
+				return nil, fmt.Errorf("%s is not a regular file", filepath.ToSlash(p))
+			}
+			tests, err := scanRustFile(p)
 			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if strings.HasPrefix(d.Name(), ".") || d.Name() == "target" {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(d.Name(), ".rs") {
-				return nil
-			}
-			if !d.Type().IsRegular() {
-				return fmt.Errorf("%s is not a regular file", p)
-			}
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			tests, err := scanRustTests(string(b), filepath.ToSlash(p))
-			if err != nil {
-				return err
+				return nil, err
 			}
 			out = append(out, tests...)
-			return nil
-		})
-		if err != nil {
-			return nil, err
 		}
 	}
 	return out, nil
 }
 
+func scanRustFile(p string) ([]rustTest, error) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	return scanRustTests(string(b), filepath.ToSlash(p))
+}
+
 // scanRustTests finds #[test] functions in one Rust source file with their
-// eligibility attributes. It is a line scan over comment-stripped source, not a
-// Rust parser: a multi-line attribute or a cfg on a module is refused.
+// eligibility attributes. It is a line scan over masked source, not a Rust
+// parser: a multi-line attribute, a crate-level cfg, or an unevaluable
+// cfg/cfg_attr on a test is refused or marked not runnable, never assumed.
 func scanRustTests(src, file string) ([]rustTest, error) {
+	masked := maskRustNonCode(src)
 	var out []rustTest
 	var attrs []string
-	for n, line := range strings.Split(stripRustComments(src), "\n") {
+	for n, line := range strings.Split(masked, "\n") {
 		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, "#![") {
+			if strings.HasPrefix(l, "#![cfg(") || strings.HasPrefix(l, "#![cfg_attr(") {
+				return nil, fmt.Errorf("%s:%d: crate-level attribute %q may disable the whole target", file, n+1, l)
+			}
+			continue // other inner attributes do not attach to the next item
+		}
 		for strings.HasPrefix(l, "#[") {
 			end := strings.IndexByte(l, ']')
 			if end < 0 {
@@ -1133,7 +1311,7 @@ func scanRustTests(src, file string) ([]rustTest, error) {
 				switch {
 				case strings.HasPrefix(a, "#[test]"):
 					isTest = true
-				case a == "#[ignore]" || strings.HasPrefix(a, "#[ignore ="):
+				case isIgnoreAttr(a):
 					ignored = true
 				case a == "#[cfg(test)]":
 					// true in every test build
@@ -1196,10 +1374,12 @@ func cargoTieProblems(root, evalPath string, inv cargoTestInvocation, ciInvs []c
 		}
 		runnable := 0
 		for _, tst := range selected {
-			if tst.ignored {
+			switch {
+			case tst.ignored:
 				problems = append(problems, fmt.Errorf("%s: cargo test filter %q selects the ignored test %s (%s), which does not run", evalPath, inv.filter, tst.name, tst.file))
-			}
-			if tst.runnable && !tst.ignored {
+			case !tst.runnable:
+				problems = append(problems, fmt.Errorf("%s: cargo test filter %q selects %s (%s), which is behind an unevaluable cfg/cfg_attr and may not run", evalPath, inv.filter, tst.name, tst.file))
+			default:
 				runnable++
 			}
 		}
