@@ -469,7 +469,7 @@ and `evalpromote: ok`. The 60-second pilot is traceable through the linked
 `eval/fuzz/budget-run/targets.tsv` and README; the registered asserts text is
 unchanged.
 
-## Commit list (`aaf62da..HEAD`, then this report update)
+## Commit list (pre-restack range `aaf62da..HEAD`, then this report update)
 
 - `b7d216b` `test(fuzz): add the budget-run eval driver` (RED)
 - `8fc4413` `test(fuzzbudget): pin the budget runner contract` (RED)
@@ -715,3 +715,12 @@ review. Executed on the branch after PR #23 merged to `origin/develop`:
   0 failed, exit 0. The restacked branch has not yet been pushed at this
   record; force-with-lease follows review. The GitHub CI artifact-upload path
   remains unverified live until a run occurs on the pushed head.
+- Independent scoped review at `6957e46` (reviewer `codex/gpt-6.2-sol`,
+  0 Critical / 0 Important): **APPROVE WITH NOTES**. Reviewer confirmed the
+  47-commit range-diff match, same 33-path residual, empty `rust/` diff, PR #23
+  six-file delta only, focused Go checks, `skillindex verify`, `doclint`, and
+  `evalpromote audit f62e79e 6957e46`. Two Minor doc-label notes (historical
+  SHAs in the progress row and the commit-list heading) were fixed in this
+  follow-up docs commit. Reviewer skipped mutation/base-RED reruns, dispatcher
+  allowlist validation, and forge thread checks; Rust/race/full bootstrap remain
+  controller evidence at `7bcda7b`.
