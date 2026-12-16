@@ -373,17 +373,21 @@ func runScans(ctx context.Context, run cmdRunner, bootgate, gitleaks, workdir st
 	if err != nil {
 		return err
 	}
+	tree, err = filepath.Abs(tree)
+	if err != nil {
+		return err
+	}
 	tree, err = filepath.EvalSymlinks(tree)
 	if err != nil {
 		return err
 	}
-	dir, err := filepath.EvalSymlinks(workdir)
+	dir, err := filepath.Abs(workdir)
 	if err != nil {
 		return fmt.Errorf("policy workdir: %w", err)
 	}
-	dir, err = filepath.Abs(dir)
+	dir, err = filepath.EvalSymlinks(dir)
 	if err != nil {
-		return err
+		return fmt.Errorf("policy workdir: %w", err)
 	}
 	rel, err := filepath.Rel(tree, dir)
 	if err != nil || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
