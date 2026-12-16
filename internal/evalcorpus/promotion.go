@@ -6,10 +6,12 @@ package evalcorpus
 // only in the PR whose task implements that eval, and that PR must touch both
 // the eval's files and eval/index.json. This is the base/head half of that
 // rule, so it does not depend on review alone: given both registry versions
-// and the PR's changed paths, every forward transition (or newly registered
-// entry) must be backed by eval/index.json and at least one of the eval's own
-// files in the same diff. A promotion-only diff is refused. A status that goes
-// backwards is refused too: it is a reviewed correction, never a promotion.
+// and the PR's changed paths, every forward transition, or a new entry at
+// implemented or passing, must be backed by eval/index.json and at least one
+// of the eval's own files in the same diff. A promotion-only diff is refused.
+// A new entry at planned makes no promotion claim and is allowed. A status
+// that goes backwards is refused too: it is a reviewed correction, never a
+// promotion.
 
 import (
 	"errors"
@@ -37,6 +39,9 @@ func CheckPromotion(base, head *Index, changed []string) []error {
 		b, existed := baseByPath[h.Path]
 		if existed && h.Status == b.Status {
 			continue
+		}
+		if !existed && h.Status == StatusPlanned {
+			continue // registering a planned eval is not a promotion
 		}
 		if existed && !CanPromote(b.Status, h.Status) {
 			problems = append(problems, fmt.Errorf(
