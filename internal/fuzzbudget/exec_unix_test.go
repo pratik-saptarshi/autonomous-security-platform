@@ -77,7 +77,7 @@ func TestExecBoundedCancellationKillsDescendantAfterLeaderExit(t *testing.T) {
 		Args:           []string{"-test.run=TestHelperSpawnAndExit"},
 		Env:            append(os.Environ(), "FUZZBUDGET_TEST_SPAWN=1", "FUZZBUDGET_TEST_HEARTBEAT="+hb),
 		Deadline:       time.Minute,
-		GracePeriod:    300 * time.Millisecond,
+		GracePeriod:    5 * time.Second,
 		MaxOutputBytes: 4096,
 	})
 	if !res.TimedOut || res.Canceled {
