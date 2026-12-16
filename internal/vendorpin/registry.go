@@ -363,31 +363,46 @@ func AppendRegister(root, at, register string) error {
 		return errors.New("register: symlink not allowed")
 	case !fi.Mode().IsRegular():
 		return errors.New("register: not a regular file")
-	case fi.Size() > 0:
-		f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil {
-			return err
-		}
+	}
+	// One descriptor for both the check and the append: the last-byte check
+	// and the write must apply to the same file, or a register rotated in
+	// between is written without ever being validated.
+	f, err := openRegister(filepath.Join(root, filepath.FromSlash(rel)), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := appendChecked(f, line); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// openRegister is a seam so a test can simulate a register replaced between
+// the path check and the open (the same pattern as goldentest's renameFile).
+var openRegister = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+	return os.OpenFile(name, flag, perm)
+}
+
+// appendChecked validates and appends through one already-open descriptor: a
+// regular file, and an existing last line that ends with a newline.
+func appendChecked(f *os.File, line []byte) error {
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return errors.New("register: not a regular file")
+	}
+	if fi.Size() > 0 {
 		last := make([]byte, 1)
-		_, rerr := f.ReadAt(last, fi.Size()-1)
-		cerr := f.Close()
-		if rerr != nil {
-			return rerr
-		}
-		if cerr != nil {
-			return cerr
+		if _, err := f.ReadAt(last, fi.Size()-1); err != nil {
+			return err
 		}
 		if last[0] != '\n' {
 			return errors.New("register: last line is incomplete (no trailing newline); refusing to append")
 		}
 	}
-	f, err := os.OpenFile(filepath.Join(root, filepath.FromSlash(rel)), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(line); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	_, err = f.Write(line)
+	return err
 }
