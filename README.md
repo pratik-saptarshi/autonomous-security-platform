@@ -312,3 +312,5 @@ Upstream components composed by this platform keep their own licenses (for examp
 ---
 
 *Designed by panel, verified by audit, ruled by a judge, and cross-checked by a different model family — then adopted, pilot-only, by its owner.*
+
+[broken probe link](this-probe-target-does-not-exist.md)
