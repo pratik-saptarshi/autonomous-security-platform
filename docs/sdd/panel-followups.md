@@ -35,3 +35,15 @@ For each missing review, attach the original dated verdict with scope and SHA if
 **Briefs.** The #8 tree (`61ea25a`) and this branch at `dac7965` contain all three skills reports but only TASK-0112's brief (`11812b0`). TASK-0113 and TASK-0114 received retrospective briefs in `06d6771`, merged on `origin/develop` in `3f6c75c` (#13). Link those later briefs with their dates rather than recreating them as pre-work instructions.
 
 **Separate T8 breach.** T8 securityscan is distinct from TASK-0008. Round 2's `2294b41` included the checker in the purported RED, so the mutations were not observed failing. P:121–122 records a reproduced tests-only RED in round 3 (`646d5a4` → `564e88c`) and two mutation-only checks (`a32d3f9`). Retain the breach alongside the later evidence; the latter cannot repair round 2's order.
+
+## J06 · Eval status promotion audit (SUB-0008.3)
+
+Spec excerpt (`docs/plans/2026-12-08-execution-breakdown.html`, SUB-0008.3): "Status promotion rule — done when: an entry may move planned→passing only in the PR whose task implements it (review-enforced, CI checks the diff touches both)".
+
+Contract:
+
+- `internal/evalcorpus.CheckPromotion(base, head, changed)` audits the registry at the PR merge base against the head registry. A forward transition, or a new entry at `implemented` or `passing`, requires `eval/index.json` and at least one of the entry's listed `files` in the PR's changed paths. A promotion-only diff, or a promotion with no listed files, fails. A backwards status fails as a correction, never a promotion. A new `planned` registration makes no promotion claim and is allowed. A nil index fails closed. Entries removed in head are not audited.
+- `cmd/evalpromote audit [-root DIR] BASE HEAD` computes `git merge-base BASE HEAD`, the changed paths (`git diff --name-only <merge-base> HEAD`), and reads `eval/index.json` at both `<merge-base>` and `HEAD` with `git show`, so the check uses the PR's own diff rather than the base branch tip. Exit 0 prints `evalpromote: ok`; exit 1 prints each promotion violation; exit 2 is a usage, git or index-parse error (fail closed).
+- CI job `eval-promotion` is `pull_request` only (it needs the PR base and head). It checks out with `fetch-depth: 0`, builds `cmd/evalpromote` with the pinned Go 1.27.5, and runs `bin/evalpromote audit "$BASE_SHA" "$HEAD_SHA"` with the `github.event.pull_request.base.sha` and `head.sha` values. It is listed in `ci-required`'s `needs` and `-required` lists. `internal/ciworkflow` pins the job (existence, PR-only condition, shallow-checkout refusal, build and audit lines, env names, no mixed toolchains) and covers it in mutation tests.
+
+Honest limits: the `internal/ciworkflow` check proves the text shape of `ci.yml`, not what GitHub executes. The audit proves the PR diff touches the registry and a listed file, not that the task implements the eval or that the eval passes. The job first runs on GitHub when PR #17 is pushed; `ci-required` is still not marked required on `develop` (owner action).

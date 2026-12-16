@@ -18,15 +18,16 @@ import (
 // on GitHub shows its behaviour.
 //
 // Permitted job-level conditions (every other `if:`, job- or step-level, fails):
-//   - commit-subjects, promotion-guard: `if: github.event_name == 'pull_request'`
-//     (they need the PR base/head; skipped on push by design)
+//   - commit-subjects, promotion-guard, eval-promotion:
+//     `if: github.event_name == 'pull_request'` (they need the PR base/head;
+//     skipped on push by design)
 //   - ci-required: `if: always() && github.event_name == 'pull_request'`
 //     (the one aggregate context; it must run even when a needed job failed, and
 //     only matters on PRs)
 
 var requiredJobs = []string{
 	"boot-gate",
-	"bootstrap-eval", "commit-subjects", "promotion-guard", "skills-verify",
+	"bootstrap-eval", "commit-subjects", "promotion-guard", "eval-promotion", "skills-verify",
 	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta",
 	"reproducible-build", "cross-runner-compare",
 	"ci-required",
@@ -47,7 +48,7 @@ const (
 	aggIf    = "if: always() && github.event_name == 'pull_request'"
 )
 
-var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true}
+var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true, "eval-promotion": true}
 
 const (
 	checkoutPin    = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
@@ -66,10 +67,14 @@ var allowedUses = map[string]bool{
 
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
-	"boot-gate":        {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
-	"bootstrap-eval":   {"scripts/eval/bootstrap.sh"},
-	"commit-subjects":  {"scripts/ci/commit-subjects.sh"},
-	"promotion-guard":  {"ciguard promotion"},
+	"boot-gate":       {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
+	"bootstrap-eval":  {"scripts/eval/bootstrap.sh"},
+	"commit-subjects": {"scripts/ci/commit-subjects.sh"},
+	"promotion-guard": {"ciguard promotion"},
+	"eval-promotion": {"fetch-depth: 0", "go build -trimpath -o bin/evalpromote ./cmd/evalpromote",
+		`bin/evalpromote audit "$BASE_SHA" "$HEAD_SHA"`,
+		"BASE_SHA: ${{ github.event.pull_request.base.sha }}",
+		"HEAD_SHA: ${{ github.event.pull_request.head.sha }}"},
 	"skills-verify":    {"go run ./cmd/skillindex verify"},
 	"go-checks":        {"gofmt", "go vet", "go test", gofmtLine},
 	"rust-checks":      {"cargo fmt", "cargo clippy", "cargo test", "-- -D warnings"},
@@ -91,6 +96,7 @@ var mustNotContain = map[string][]string{
 	"boot-gate":            {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"go-checks":            {"cargo", "shellcheck", "gitleaks"},
 	"rust-checks":          {"go ", "setup-go", "shellcheck", "gitleaks"},
+	"eval-promotion":       {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"security":             {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
 	"vendor-integrity":     {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"docs-lint":            {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
@@ -713,6 +719,16 @@ func TestCheckerCatchesMutants(t *testing.T) {
 	}
 	rep := mutator(t)
 	gofmtHdr := "  go-checks:\n    runs-on: ubuntu-latest\n"
+	evalHdr := "  eval-promotion:\n    " + prOnlyIf + "\n"
+	replaceInEvalJob := func(old, new string) func(string) string {
+		return func(s string) string {
+			i := strings.Index(s, "  eval-promotion:\n")
+			if i < 0 {
+				return s
+			}
+			return s[:i] + strings.Replace(s[i:], old, new, 1)
+		}
+	}
 	cases := []struct {
 		name   string
 		mutate func(string) string
@@ -739,6 +755,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"always() on go-checks", rep(gofmtHdr, "  go-checks:\n    if: always()\n    runs-on: ubuntu-latest\n"), "job go-checks: if: condition could skip"},
 		{"step-level if", rep("      - run: go run ./cmd/doclint", "      - if: always()\n        run: go run ./cmd/doclint"), "job docs-lint: if: condition could skip"},
 		{"pr-only condition removed", rep("    "+prOnlyIf+"\n", ""), "job commit-subjects: must carry the explicit condition"},
+		{"eval-promotion: PR-only condition removed", rep(evalHdr, "  eval-promotion:\n"), "job eval-promotion: must carry the explicit condition"},
+		{"eval-promotion: shallow checkout", replaceInEvalJob("          fetch-depth: 0\n", ""), `job eval-promotion: lacks "fetch-depth: 0"`},
+		{"eval-promotion: audit command removed", replaceInEvalJob(`      - run: bin/evalpromote audit "$BASE_SHA" "$HEAD_SHA"`, "      - run: echo skipped"), "job eval-promotion: lacks"},
+		{"eval-promotion: base SHA source changed", replaceInEvalJob("BASE_SHA: ${{ github.event.pull_request.base.sha }}", "BASE_SHA: ${{ github.sha }}"), "job eval-promotion: lacks"},
 		{"aggregate: bare always()", rep(aggIf, "if: always()"), "job ci-required: if: condition could skip"},
 		{"aggregate: success() condition", rep(aggIf, "if: success()"), "job ci-required: if: condition could skip"},
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
@@ -833,8 +853,8 @@ func TestCheckerAcceptsPermittedForms(t *testing.T) {
 		}
 	}
 	// the permitted if: forms exist exactly where allowed
-	if !strings.Contains(base, "    "+aggIf+"\n") || strings.Count(base, "    "+prOnlyIf+"\n") != 2 {
-		t.Errorf("expected the aggregate condition once and the PR-only condition twice")
+	if !strings.Contains(base, "    "+aggIf+"\n") || strings.Count(base, "    "+prOnlyIf+"\n") != len(prOnlyJobs) {
+		t.Errorf("expected the aggregate condition once and one PR-only condition per PR-only job")
 	}
 }
 

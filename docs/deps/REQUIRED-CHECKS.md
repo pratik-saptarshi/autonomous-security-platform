@@ -5,7 +5,8 @@ setting (branch protection or a ruleset on `develop`). Agents cannot and must no
 it. Until the owner does, nothing here blocks a merge; the jobs only report.
 The workflow itself has run on GitHub: all 12 jobs of that run passed on PR #9 (2026-12-12).
 On 2026-12-13 all 15 jobs passed on PR #11, including the three jobs added later
-(`boot-gate`, `reproducible-build`, `cross-runner-compare`).
+(`boot-gate`, `reproducible-build`, `cross-runner-compare`). `eval-promotion`
+(SUB-0008.3) was added later in PR #17 and runs on pull requests only.
 
 ## The one context to mark required: `ci-required`
 
@@ -57,6 +58,7 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
 | `skills-verify` | skill library index | |
 | `commit-subjects` | Conventional Commit subjects | pull_request only, by design |
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
+| `eval-promotion` | SUB-0008.3: audit eval status promotions against the PR diff | pull_request only, by design; a forward transition, or a new entry at implemented or passing, requires `eval/index.json` and at least one listed eval file to change; a promotion-only diff, a promotion with no listed files, a backwards status and a git or index error all fail; added in PR #17 |
 | `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required, see above |
 | `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one record per runner (`runner`, `commit`, `target`, `sha256`), written only after the two local builds agree; first passed on PR #11 (2026-12-13), for the empty kernel stub only |
 | `cross-runner-compare` | compares the per-runner kernel records | requires exactly one `ubuntu-latest` and one `macos-latest` record, all at the expected commit (`GITHUB_SHA`) and `linux/amd64` target, with equal hashes; a duplicate or missing runner, wrong commit/target, different hash, or empty/malformed record fails; first passed on PR #11 (2026-12-13), for the empty kernel stub only |
