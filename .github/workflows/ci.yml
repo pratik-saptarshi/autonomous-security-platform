@@ -20,7 +20,16 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.27.5"
-      - run: scripts/eval/bootstrap.sh
+      # Record the eval's verdict instead of failing here: GitHub skips the
+      # next step on failure by default, and a failed campaign's reproducers
+      # must still export. The last step applies the verdict and fails the job.
+      - name: bootstrap eval (verdict recorded)
+        run: |
+          if scripts/eval/bootstrap.sh; then
+            printf '0\n' > "$RUNNER_TEMP/bootstrap-verdict"
+          else
+            printf '%s\n' "$?" > "$RUNNER_TEMP/bootstrap-verdict"
+          fi
       # The fuzz eval retains at most 16 x 1 MiB reproducers here when a
       # campaign fails; a green run leaves no directory, which is ignored.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -28,6 +37,9 @@ jobs:
           name: fuzz-crashers
           path: ${{ runner.temp }}/asp-fuzz-crashers
           if-no-files-found: ignore
+      # Mandatory: a missing or invalid verdict also fails.
+      - name: apply the bootstrap verdict
+        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"
 
   # SUB-0001.4: two clean kernel builds per runner on one fixed target, then a
   # comparison across runners. It passed once (PR #11, 2026-12-13) for the empty
