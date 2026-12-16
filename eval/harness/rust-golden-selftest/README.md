@@ -18,8 +18,8 @@ The harness reads the shared corpus at `testdata/` (no copy lives in `rust/`):
 - `seed-outcomes.tsv` - the cross-harness outcome ledger, read independently by
   this harness and by the Go harness (`internal/evalcorpus/crossharness_test.go`).
 
-Registry note: `eval/index.json` keeps this entry `planned`. Promotion to
-`passing` is blocked by the runner-tie guard (`internal/evalcorpus/runnertie.go`
-ties only `go test` and `scripts/eval/*.sh` runners to CI) and by registry tests
-that pin the breakdown card's literal selector and the `planned` status. The
-TASK-0004 report records the exact blockers; no test was weakened.
+Registry note: `eval/index.json` carries this entry `passing` under the A5-R1
+selector (`parsers`), tied to CI by the runner-tie guard's Cargo support
+(`internal/evalcorpus/runnertie.go`): the `rust-checks` job runs the workspace
+with `cargo test`, and the selftest filter selects the ten non-ignored
+`golden_selftest_*` tests. TASK-0004's report records the promotion evidence.
