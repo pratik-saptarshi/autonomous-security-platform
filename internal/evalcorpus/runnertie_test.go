@@ -435,6 +435,28 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[test]\nfn golden_selftest_mix_active() {}\n#[test]\n#[ignore]\nfn golden_selftest_mix_ignored() {}\n")
 			},
 			"ignored test"},
+
+		// Round five: auto-discovery selectors and root manifest shapes.
+		{"cargo autolib is not modeled", "cargo test -p parsers golden_selftest_unit",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/src/main.rs", "fn main() {}\n")
+				writeFile(t, root, "rust/parsers/Cargo.toml", "[package]\nname = \"parsers\"\nversion = \"0.0.0\"\nautolib = false\n")
+			},
+			"target selection is not modeled"},
+		{"cargo quoted root package header is not virtual", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/Cargo.toml", "[\"package\"]\nname = \"root\"\nversion = \"0.0.0\"\n[workspace]\nresolver = \"2\"\nmembers = [\"parsers\", \"worker-runner\"]\n")
+				writeFile(t, root, "rust/src/lib.rs", "#[test]\nfn root_test() {}\n")
+			},
+			"unsupported root table"},
+		{"cargo top-level assignment in the workspace manifest", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/Cargo.toml", "package = \"root\"\n[workspace]\nresolver = \"2\"\nmembers = [\"parsers\", \"worker-runner\"]\n")
+			},
+			"top-level assignment"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
