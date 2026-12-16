@@ -69,11 +69,12 @@ func readRepoText(root, rel string) (string, error) {
 }
 
 // runsScript reports whether text invokes script, rather than only mentioning
-// it: "bash <script>", "sh <script>", "run: <script>", or a line whose first
-// word is <script> / ./<script>. It is still a text check: a comment written
-// exactly like an invocation would count.
+// it: "bash <script>", "sh <script>", "run: <script>", "if <script>;" (a step
+// that records the eval's verdict instead of failing in place), or a line whose
+// first word is <script> / ./<script>. It is still a text check: a comment
+// written exactly like an invocation would count.
 func runsScript(text, script string) bool {
-	for _, prefix := range []string{"bash ", "sh ", "run: "} {
+	for _, prefix := range []string{"bash ", "sh ", "run: ", "if "} {
 		if strings.Contains(text, prefix+script) {
 			return true
 		}
