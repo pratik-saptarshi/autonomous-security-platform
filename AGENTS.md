@@ -119,7 +119,7 @@ go vet ./... && go test ./...                        # root module only (cmd/, i
 (cd kernel && go vet ./... && go test ./...)         # likewise in control-plane and gateway; the workspace modules are separate, root ./... does not cover them
 go build ./kernel/... ./control-plane/... ./gateway/...
 (cd rust && cargo build --locked --offline)
-(cd rust && cargo test --locked --offline)          # 10 golden-harness tests; no parser tests yet
+(cd rust && cargo test --locked --offline)          # golden-harness tests only; no parser tests yet
 go run ./cmd/doclint                                 # relative links and anchors in README.md, AGENTS.md, docs/**/*.md
 go run ./cmd/vendorpin verify -all                   # vendored-tree hash manifests (.github/vendor/)
 go run ./cmd/skillindex verify                       # skills/aep index

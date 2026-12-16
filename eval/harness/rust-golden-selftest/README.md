@@ -21,5 +21,5 @@ The harness reads the shared corpus at `testdata/` (no copy lives in `rust/`):
 Registry note: `eval/index.json` carries this entry `passing` under the A5-R1
 selector (`parsers`), tied to CI by the runner-tie guard's Cargo support
 (`internal/evalcorpus/runnertie.go`): the `rust-checks` job runs the workspace
-with `cargo test`, and the selftest filter selects the ten non-ignored
+with `cargo test`, and the selftest filter selects the non-ignored
 `golden_selftest_*` tests. TASK-0004's report records the promotion evidence.

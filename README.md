@@ -253,7 +253,7 @@ Verification (each was run once and passed locally on 2026-12-12; each also runs
 
 ```bash
 go vet ./... && go test ./...                 # root module; repeat inside kernel/, control-plane/, gateway/ (separate modules)
-(cd rust && cargo test --locked --offline)    # 10 golden-harness tests; no parser tests yet
+(cd rust && cargo test --locked --offline)    # golden-harness tests only; no parser tests yet
 go run ./cmd/doclint                          # links and anchors in README, AGENTS, docs
 go run ./cmd/vendorpin verify -all            # vendored-tree hash manifests
 go run ./cmd/skillindex verify                # skills library index
