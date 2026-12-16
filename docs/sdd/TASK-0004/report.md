@@ -203,7 +203,15 @@ registered, so `CheckIndex` stays consistent.
 - `8554a63` `test(parsers): cover scanner edges, loader bounds and ledger line endings` (fix-round RED)
 - `9abc635` `fix(parsers): bound manifest loading and linearize duplicate-key detection` (fix-round GREEN)
 - `6c75839` `test(evalcorpus): align Cargo mutant expectations with the guard's messages`
-- `docs(sdd): record the TASK-0004 fix round` (this report update)
+- `77f0a18` `docs(sdd): record the TASK-0004 fix round`
+- `e5e941a` `test(evalcorpus): close Cargo runner-tie counterexamples` (round-2 RED)
+- `dec25a6` `feat(evalcorpus): model Cargo workspace selection and test eligibility` (round-2 GREEN)
+- `7cb90a1` `test(evalcorpus): align the no-match expectation with the runnable message`
+- `9044672` `test(parsers): require an exclusive temp directory` (round-2 RED)
+- `3500577` `fix(parsers): create test temp directories exclusively` (round-2 GREEN)
+- `65f35d1` `test(evalcorpus): pin Go manifest zero-value acceptance`
+- `210416d` `docs: drop the volatile Rust test count`
+- `docs(sdd): record the TASK-0004 round-two fixes` (this report update)
 
 ## Mutation and negative proofs
 
@@ -269,15 +277,20 @@ review returned, without backdating anything:
 
 ### GREEN
 
-- `8a62b3f`: Cargo tie support; `go test ./internal/evalcorpus -run TestRunnerTie` ok.
-- `afeda50`: registry promotion; the whole `internal/evalcorpus` suite ok,
-  including the real-repository runner tie for the promoted Cargo entry.
+- `8a62b3f`: Cargo tie support. **Working-tree result only**: the two Cargo
+  mutant expectations were still uncommitted at this commit, so its committed
+  snapshot could not pass the advertised tests (corrected below).
+- `afeda50`: registry promotion. **Working-tree result only** for the same
+  reason; the registry promotion itself was verified independently by the
+  base/head audit.
 - `9abc635`: bounded reader, keyed duplicate detection, unit `Bool`; `cargo
   test -p parsers golden_selftest` -> 18 passed, 0 failed, and the build emits
   no dead-code warning. `rustfmt --check` clean.
-- `6c75839`: two Cargo mutant expectations aligned with the guard's actual
-  messages. The clean-clone bootstrap caught them: they were test-side text
-  corrections that had been left uncommitted, not a guard defect.
+- `6c75839`: **the first corrected committed Go result.** The two Cargo mutant
+  expectations now match the guard's actual messages, so
+  `go test ./internal/evalcorpus` passes from a clean checkout. The clean-clone
+  bootstrap caught the earlier mismatch: it was a test-side text correction
+  left uncommitted, not a guard defect.
 
 Final battery on the committed tree: `cargo test --locked --offline` (from
 `rust/`) -> 18 passed, 0 failed across the workspace; `go vet ./...` -> ok;
@@ -294,12 +307,73 @@ Final battery on the committed tree: `cargo test --locked --offline` (from
 | Important 3: stale docs | FIXED. `README.md` (status table, building section, verification comment) and `AGENTS.md` (§1 Rust line, eval counts, §9 command comment) now state the harness support and 10 passing / 107 planned while keeping parsers unimplemented and planned. |
 | Important 4: Clippy dead code | FIXED. `Json::Bool` is a unit variant; the `cargo test` build emits no dead-code warning. Clippy itself still cannot run locally (below); CI's `rust-checks` runs it with `-D warnings`. |
 | Important 5: resource limits | FIXED. `load_manifest` reads through `read_capped` (limit + 1) after the regular-file check; `object()` detects duplicates with a `HashSet`; tests cover the cap+1 read, a real oversize file, a file exactly at the cap, a symlinked manifest and a 10k-key wide object. The Go loader has the same whole-file-read limit as before; it is recorded below, not changed here. |
-| Minor 1: contract differences | DOCUMENTED and PINNED. Rust's stricter treatment of absent/null fixtures and exclusions and of present-but-empty reject pins is intentional (the schema says arrays and forbids reject pins); it is pinned in the Rust tests and the Go behavior is pinned in `TestManifestCaseRulesGoSide`. Unicode case divergence (Go `EqualFold`/simple lowercase vs Rust ASCII match/full lowercase) is documented, pinned on both sides, and cannot be aligned with Rust's stdlib. |
+| Minor 1: contract differences | DOCUMENTED and PINNED. Rust's stricter treatment of absent/null fixtures and exclusions and of present-but-empty reject pins is intentional (the schema says arrays and forbids reject pins); it is pinned in the Rust tests and the Go behavior is pinned in `TestManifestCaseRulesGoSide` and `TestManifestZeroValueAcceptanceGoSide`. Unicode case divergence (Go's `EqualFold`, which is simple Unicode case folding, and simple lowercase vs Rust ASCII matching and Unicode lowercase) is documented, pinned on both sides, and cannot be aligned with Rust's stdlib. |
 | Minor 2: scanner coverage | FIXED. Tests added for escape-equivalent duplicate keys, valid and lone surrogate pairs, malformed UTF-8 (including an overlong encoding), the exact depth boundary (126 accepted / 127 rejected), fractional/exponent/string/bool/null schema versions, nested case variants, and positive controls. |
 | Minor 3: ledger line endings | FIXED. Both readers accept CRLF and preserve a bare CR inside a column (which then fails the outcome check); the ledger is pinned to LF in `.gitattributes` and both tests assert the checked-in file has no CR. |
 
 Also done from the review's body: the seed SARIF golden path is now asserted
 explicitly (`normalized/sarif-valid.json`) in the recorded-bytes test.
+
+## Fix round 2 (re-review: REQUEST CHANGES)
+
+0 Critical. Open: Important 1 (Cargo guard holes), Important 3 (remaining
+test counts), a new Important (temp-directory ownership), Minor 1 (Go
+controls) and a Minor on report claims. Important 2, 4 and 5 and Minors 2
+and 3 were closed by the reviewer.
+
+### RED / GREEN commits
+
+- `e5e941a` (RED, tests only): seven new Cargo cases plus
+  `TestRunnerTieCargoWorkspaceSelection` fail against the round-one guard
+  (foreign/empty/repeated runner manifest, `default-members`,
+  `autotests = false`, false `cfg`, `cfg_attr` ignore, block-comment test).
+- `dec25a6` (GREEN): the guard now validates the runner's own
+  `--manifest-path`, models `default-members`, refuses unsupported target
+  tables and keys, honours `autotests`/`[lib] test`, strips line and nested
+  block comments with string awareness, and distinguishes `cfg(test)` from
+  unevaluable `cfg`/`cfg_attr`.
+- `7cb90a1`: the first committed Go result for the hardened guard (one
+  expected message aligned; the case still requires the rejection).
+- `9044672` (RED, tests only): `error[E0425]: cannot find function
+  create_exclusive_dir in this scope`.
+- `3500577` (GREEN): exclusive temp directories; `cargo test -p parsers
+  golden_selftest` -> 19 passed, 0 failed.
+- `65f35d1`: Go zero-value controls and the EqualFold wording.
+- `210416d`: volatile Rust test counts dropped from README, AGENTS and the
+  eval README.
+
+### Mutation re-runs (round 2; each applied by hand, run, reverted)
+
+| Mutation | Killed by |
+|---|---|
+| Runner manifest-path check removed | `cargo_runner_names_a_foreign_manifest` |
+| `default-members` ignored | `TestRunnerTieCargoWorkspaceSelection` |
+| `cfg` exclusion removed | `cargo_test_behind_a_false_cfg_is_not_runnable` (the first mutation attempt was a silent no-op; the corrected run kills it) |
+| Block-comment stripping removed | `cargo_test_in_a_block_comment_is_not_a_test` |
+| `autotests` ignored | `cargo_test_hidden_by_autotests_=_false` |
+
+Five for five killed.
+
+### Finding dispositions
+
+| Finding | Disposition |
+|---|---|
+| Important 1: Cargo guard holes | FIXED. The guard parses a narrow Cargo form only: `-p/--package`, one optional filter, `--workspace/--all`, `--locked/--offline/--frozen` and a validated single `--manifest-path`; everything else is refused. It models workspace members and `default-members`, auto-discovered lib/integration targets only (target tables, `harness`, `required-features` and non-`test` `[lib]` keys are refused), `autotests = false` and `[lib] test = false`, comment-stripped attribute scanning, and runnable-vs-unevaluable `cfg`/`cfg_attr`. A filter must select at least one runnable non-ignored test, ignored selections are refused, and CI's filter must select every runnable selected test. The tie is a static text check and does not evaluate GitHub Actions conditions; `internal/ciworkflow` pins the ci.yml job shape and its `if:` rules separately, and CI's rust-checks command stays pinned there. The Go agreement test remains covered by the go-checks whole-package run. |
+| Important 3: stale counts | FIXED. The volatile Rust test count is removed from `README.md`, `AGENTS.md` and the eval README; the registry counts are unchanged (10 passing / 107 planned). |
+| New Important: temp-dir ownership | FIXED. `create_exclusive_dir` uses `create_dir` with retry on `AlreadyExists`; a pre-existing directory and its sentinel are never adopted or removed (tested). |
+| Minor 1: Go divergence controls | FIXED. Go controls now pin acceptance of missing/null fixtures, null exclusions and empty reject pins; `EqualFold` is described as simple Unicode case folding. |
+| Minor: report claims | CORRECTED here without rewriting history: round-one GREEN labels now distinguish working-tree runs from committed snapshots, and `6c75839` is named as the first corrected committed Go result. `8554a63` is recorded as not literally test-only (`.gitattributes` is operative fixture configuration, and the ledger reader helpers landed with their tests); no production Rust loader code preceded RED, and the recorded unresolved import establishes loader RED only, not a separately witnessed line-ending failure. |
+
+### Final battery (round 2, committed tree)
+
+- `cargo test --locked --offline` (from `rust/`): 19 passed, 0 failed (empty
+  unit and doc-test targets ok).
+- `rustfmt --check` on the four Rust files: clean.
+- `go vet ./...`: ok.
+- `go test -count=1 ./...`: every package ok.
+- `go run ./cmd/doclint`: `doclint: ok`.
+- `go run ./cmd/evalpromote audit d3666ae HEAD`: `evalpromote: ok`.
+- `bash scripts/eval/bootstrap.sh`: `== result: 74 passed, 0 failed ==`.
 
 ## Not verified
 
@@ -319,14 +393,17 @@ explicitly (`normalized/sarif-valid.json`) in the recorded-bytes test.
 - The Go loader still reads the whole manifest file before enforcing its 1 MiB
   cap (`internal/evalcorpus.Load`); the Rust bounded reader does not change
   that Go-side limitation. Follow-up for the Go harness, not done here.
-- Unicode case rules still differ between the two readers (Go full case
-  folding and simple lowercase vs Rust ASCII matching and full lowercase).
-  Documented and pinned on both sides; Rust's stdlib cannot reproduce Go's
-  exactly.
-- The Cargo tie's Rust test scan is static: it cannot evaluate `cfg`
-  attributes or multi-line attributes, and the guard parses single-line
-  `run: cargo test ...` CI steps only (`ci.yml` uses one). All under-counting
-  fails closed.
+- Unicode case rules still differ between the two readers (Go's simple Unicode
+  case folding and simple lowercase vs Rust's ASCII reserved-name matching and
+  Unicode lowercase). Documented and pinned on both sides; Rust's stdlib has no
+  case folding, so it cannot reproduce Go's exactly.
+- The Cargo tie's Rust test scan is a narrow static model: it does not tokenize
+  raw strings or char literals, cannot evaluate cfg or multi-line attributes
+  (unevaluable cfg on a test is excluded; module-level cfg beyond cfg(test) is
+  refused), and the guard parses single-line `run: cargo test ...` CI steps only
+  (`ci.yml` uses one). It does not evaluate GitHub Actions `if:` conditions or
+  `continue-on-error`; `internal/ciworkflow` pins the ci.yml shape separately.
+  Under-counting rejects a tie; it never proves every selected test runs.
 - The wide-object test (10k keys) pins correctness, not a resource
   measurement; no stress run was performed.
 - The Rust reader rejects case-variant JSON keys that Go's `encoding/json`
