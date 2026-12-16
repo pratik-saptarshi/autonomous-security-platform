@@ -364,6 +364,77 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, "rust/parsers/tests/extra.rs", "/* outer\n/* inner */\n#[test]\nfn golden_selftest_nested_comment() {}\n*/\n")
 			},
 			"matches no runnable"},
+
+		// Round four: virtual-workspace shape, confined source reads and
+		// whitespace-normalized attributes.
+		{"cargo root package plus workspace is not virtual", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/Cargo.toml", "[package]\nname = \"root\"\nversion = \"0.0.0\"\n[workspace]\nmembers = [\"parsers\", \"worker-runner\"]\n")
+			},
+			"virtual workspace"},
+		{"cargo autobins is not modeled", "cargo test -p parsers golden_selftest_unit",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/Cargo.toml", "[package]\nname = \"parsers\"\nversion = \"0.0.0\"\nautobins = false\n")
+			},
+			"target selection is not modeled"},
+		{"cargo symlinked tests dir is refused", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				dir := filepath.Join(root, "rust/parsers")
+				if err := os.Rename(filepath.Join(dir, "tests"), filepath.Join(dir, "tests-real")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("tests-real", filepath.Join(dir, "tests")); err != nil {
+					t.Skip("symlinks unsupported")
+				}
+			},
+			"symlink"},
+		{"cargo symlinked test file is refused", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				if err := os.Symlink("golden_selftest.rs", filepath.Join(root, "rust/parsers/tests/link.rs")); err != nil {
+					t.Skip("symlinks unsupported")
+				}
+			},
+			"not a regular file"},
+		{"cargo symlinked src root is refused", "cargo test -p parsers golden_selftest_unit",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				dir := filepath.Join(root, "rust/parsers/src")
+				if err := os.Rename(filepath.Join(dir, "lib.rs"), filepath.Join(dir, "real.rs")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("real.rs", filepath.Join(dir, "lib.rs")); err != nil {
+					t.Skip("symlinks unsupported")
+				}
+			},
+			"not a regular file"},
+		{"cargo spaced ignore attribute is still ignored", "cargo test -p parsers golden_selftest_spaced_ignore",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[test]\n#[ ignore ]\nfn golden_selftest_spaced_ignore() {}\n")
+			},
+			"ignored test"},
+		{"cargo spaced crate cfg is refused", "cargo test -p parsers golden_selftest_spaced_cfg",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#![cfg (any())]\n#[test]\nfn golden_selftest_spaced_cfg() {}\n")
+			},
+			"crate-level"},
+		{"cargo second attribute on an inner-attribute line is seen", "cargo test -p parsers golden_selftest_two_on_line",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#![allow(dead_code)] #![cfg(any())]\n#[test]\nfn golden_selftest_two_on_line() {}\n")
+			},
+			"crate-level"},
+		{"cargo one ignored test among active ones rejects", "cargo test -p parsers golden_selftest_mix",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[test]\nfn golden_selftest_mix_active() {}\n#[test]\n#[ignore]\nfn golden_selftest_mix_ignored() {}\n")
+			},
+			"ignored test"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -448,20 +519,55 @@ func TestRunnerTieCheckerAcceptsPermittedForms(t *testing.T) {
 // the Cargo mutants above are not satisfied by blanket rejection.
 func TestRunnerTieAcceptsCargoForms(t *testing.T) {
 	root := rustRunnerFixture(t)
-	// A real test after a nested block comment is still found; the commented
-	// one is not.
+	// A file that mixes non-code with real tests: the commented and raw-string
+	// fakes are masked, while the real tests (including one after the comment
+	// and one under a spaced cfg(test)) are still found.
 	writeFile(t, root, "rust/parsers/tests/extra.rs",
-		"/* outer\n/* inner */\n#[test]\nfn golden_selftest_fake() {}\n*/\n#[test]\nfn golden_selftest_after_comment() {}\n")
+		"/* outer\n/* inner */\n#[test]\nfn golden_selftest_fake() {}\n*/\n"+
+			"const RAW: &str = r#\"fn golden_selftest_raw_fake() {}\"#;\n"+
+			"#[test]\nfn golden_selftest_after_comment() {}\n"+
+			"#[ cfg(test) ]\n#[test]\nfn golden_selftest_spaced_cfg() {}\n")
 	for _, runner := range []string{
 		"cargo test -p parsers golden_selftest",
 		"cargo test --locked --offline -p parsers golden_selftest",
 		"cargo test --manifest-path rust/Cargo.toml -p parsers golden_selftest_unit",
 		"cargo test -p parsers golden_selftest_integration",
 		"cargo test -p parsers golden_selftest_after_comment",
+		"cargo test -p parsers golden_selftest_spaced_cfg",
 	} {
 		if problems := CheckRunnerTies(root, runnerIndex(t, runner)); len(problems) != 0 {
 			t.Errorf("%q: wrongly rejected: %v", runner, problems)
 		}
+	}
+}
+
+// TestMaskRustNonCode exercises the mask directly: literals are blanked, code
+// and lifetimes survive, and line structure is preserved.
+func TestMaskRustNonCode(t *testing.T) {
+	// Character literals, including a Unicode escape, are fully masked.
+	got := maskRustNonCode("let c = '\\u{41}'; let d = 'x'; let e = '\\n';")
+	if strings.Contains(got, "u{41}") || strings.Contains(got, "'x'") || strings.ContainsRune(got, '\'') {
+		t.Errorf("char literals not masked: %q", got)
+	}
+	// A lifetime is not a char literal and survives.
+	if got := maskRustNonCode("fn f<'a>(x: &'a str) -> &'a str { x }"); !strings.Contains(got, "'a") {
+		t.Errorf("lifetime masked: %q", got)
+	}
+	// String and raw-string contents are masked, their delimiters kept.
+	got = maskRustNonCode("let s = \"fn golden_selftest_str() {}\"; let r = r#\"fn golden_selftest_raw() {}\"#;")
+	if strings.Contains(got, "golden_selftest_str") || strings.Contains(got, "golden_selftest_raw") {
+		t.Errorf("string contents not masked: %q", got)
+	}
+	// A multiline string keeps its newlines.
+	src := "let s = \"a\n#[test]\nfn x() {}\n\";"
+	got = maskRustNonCode(src)
+	if strings.Contains(got, "#[test]") || strings.Count(got, "\n") != strings.Count(src, "\n") {
+		t.Errorf("multiline string not masked: %q", got)
+	}
+	// A nested block comment is masked to its end, and code after it survives.
+	got = maskRustNonCode("/* a /* b */ #[test] fn x() {} */ fn y() {}")
+	if strings.Contains(got, "#[test]") || !strings.Contains(got, "fn y") {
+		t.Errorf("nested comment not masked: %q", got)
 	}
 }
 
