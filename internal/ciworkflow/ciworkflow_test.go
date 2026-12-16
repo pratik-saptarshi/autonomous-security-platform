@@ -3,6 +3,7 @@ package ciworkflow
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -68,7 +69,7 @@ var allowedUses = map[string]bool{
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
 	"boot-gate":       {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
-	"bootstrap-eval":  {"scripts/eval/bootstrap.sh"},
+	"bootstrap-eval":  {"scripts/eval/record-verdict.sh", "bootstrap-verdict", "scripts/eval/apply-verdict.sh", uploadPin, "name: fuzz-crashers", "path: ${{ runner.temp }}/asp-fuzz-crashers", "if-no-files-found: ignore"},
 	"commit-subjects": {"scripts/ci/commit-subjects.sh"},
 	"promotion-guard": {"ciguard promotion"},
 	"eval-promotion": {"fetch-depth: 0", "go build -trimpath -o bin/evalpromote ./cmd/evalpromote",
@@ -197,6 +198,37 @@ func checkBootFiles(body string) []string {
 	sort.Strings(extra)
 	for _, name := range extra {
 		problems = append(problems, fmt.Sprintf("job boot-gate: %s is required but is not in the expected set", name))
+	}
+	return problems
+}
+
+// checkBootstrapHandoff pins the ordered verdict handoff of the bootstrap-eval
+// job: the eval's verdict is recorded first, the bounded artifact is uploaded
+// next, and a mandatory final step applies the verdict. Without the recorded
+// verdict the upload is skipped on failure by GitHub's default success()
+// condition; without the final step a failed eval could leave the job green.
+func checkBootstrapHandoff(body string) []string {
+	var problems []string
+	// Exact step lines, not substrings: a step that prints or comments a
+	// command is not that command.
+	recordLine := "        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+	applyLine := "        run: scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+	uploadLine := "      - uses: " + uploadPin + " # v4.6.2\n"
+	record := strings.Index(body, recordLine)
+	upload := strings.Index(body, uploadLine)
+	apply := strings.Index(body, applyLine)
+	switch {
+	case record < 0:
+		problems = append(problems, `job bootstrap-eval: lacks the exact invocation "scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"" (the bootstrap verdict is not recorded)`)
+	case upload < 0:
+		problems = append(problems, "job bootstrap-eval: the fuzz crasher artifact is not uploaded")
+	case apply < 0:
+		problems = append(problems, `job bootstrap-eval: lacks the exact invocation "scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"" (the recorded bootstrap verdict is not applied)`)
+	case !(record < upload && upload < apply):
+		problems = append(problems, "job bootstrap-eval: verdict handoff out of order (record, upload, apply)")
+	}
+	if n := strings.Count(body, "name: fuzz-crashers"); n != 1 {
+		problems = append(problems, fmt.Sprintf("job bootstrap-eval: %d fuzz crasher uploads, want exactly 1", n))
 	}
 	return problems
 }
@@ -543,6 +575,9 @@ func checkWorkflow(text string) []string {
 	if bg, ok := byID["boot-gate"]; ok {
 		problems = append(problems, checkBootFiles(bg.body)...)
 	}
+	if be, ok := byID["bootstrap-eval"]; ok {
+		problems = append(problems, checkBootstrapHandoff(be.body)...)
+	}
 	if rc, ok := byID["rust-checks"]; ok {
 		for _, bad := range []string{"-A ", "--allow", "--cap-lints", "RUSTFLAGS"} {
 			if strings.Contains(rc.body, bad) {
@@ -745,7 +780,33 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"matrix: a leg dropped", rep("        os: [ubuntu-latest, macos-latest]", "        os: [ubuntu-latest]"), "strategy must be exactly matrix.os"},
 		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
 		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
-		{"matrix: upload step removed", rep("      - uses: "+uploadPin+" # v4.6.2\n", ""), `job reproducible-build: lacks "actions/upload-artifact@`},
+		{"matrix: upload step removed", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: kernel-sha-${{ matrix.os }}\n          path: ${{ runner.temp }}/repro/kernel.sha256\n          if-no-files-found: error\n"
+			return rep(step, "")(s)
+		}, `job reproducible-build: lacks "actions/upload-artifact@`},
+		{"bootstrap-eval: fuzz crasher artifact upload removed", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
+			return rep(step, "")(s)
+		}, `job bootstrap-eval: lacks "name: fuzz-crashers"`},
+		{"bootstrap-eval: verdict not recorded before the upload", func(s string) string {
+			step := "      - name: bootstrap eval (verdict recorded)\n        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+			return rep(step, "      - run: scripts/eval/bootstrap.sh\n")(s)
+		}, "the bootstrap verdict is not recorded"},
+		{"bootstrap-eval: verdict path dropped from the record step", rep(`scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, "scripts/eval/record-verdict.sh"), "lacks the exact invocation"},
+		{"bootstrap-eval: upload before the verdict", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
+			s = strings.Replace(s, step, "", 1)
+			anchor := "      - name: bootstrap eval (verdict recorded)\n"
+			return strings.Replace(s, anchor, step+anchor, 1)
+		}, "verdict handoff out of order"},
+		{"bootstrap-eval: final verdict step removed", func(s string) string {
+			step := "      - name: apply the bootstrap verdict\n        run: scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+			return rep(step, "")(s)
+		}, "verdict is not applied"},
+		{"bootstrap-eval: artifact upload made mandatory on green", rep("if-no-files-found: ignore", "if-no-files-found: error"), `lacks "if-no-files-found: ignore"`},
+		{"bootstrap-eval: verdict error swallowed", rep(`run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict" || true`), "error swallowing"},
+		{"bootstrap-eval: apply command only printed", rep(`        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `        run: echo scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`), "lacks the exact invocation"},
+		{"bootstrap-eval: apply command only commented", rep(`        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `        # run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`), "lacks the exact invocation"},
 		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
 		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
@@ -895,5 +956,125 @@ func TestCheckerCatchesEmptiedAggregateLists(t *testing.T) {
 		if !found {
 			t.Errorf("%s: no problem containing %q; got %q", c.name, c.want, got)
 		}
+	}
+}
+
+// The verdict helper is the mandatory final step of bootstrap-eval: a failed
+// bootstrap verdict must keep the job red, and a missing or invalid verdict
+// must fail closed rather than passing.
+func TestApplyVerdictScript(t *testing.T) {
+	script := filepath.Join("..", "..", "scripts", "eval", "apply-verdict.sh")
+	cases := []struct {
+		name    string
+		content string
+		missing bool
+		want    int
+		wantOut string
+	}{
+		{"success", "0\n", false, 0, ""},
+		{"failure is propagated", "7\n", false, 7, "exited 7"},
+		{"two digits", "42\n", false, 42, "exited 42"},
+		{"maximum", "255\n", false, 255, "exited 255"},
+		{"missing verdict", "", true, 1, "missing"},
+		{"empty verdict", "", false, 1, "invalid"},
+		{"not a number", "x\n", false, 1, "invalid"},
+		{"NUL byte after the digit", "0\x00\n", false, 1, "invalid"},
+		{"two records", "0\n0\n", false, 1, "invalid"},
+		{"negative", "-1\n", false, 1, "invalid"},
+		{"out of range", "256\n", false, 1, "out of range"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := filepath.Join(t.TempDir(), "verdict")
+			if !c.missing {
+				if err := os.WriteFile(f, []byte(c.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, err := exec.Command("bash", script, f).CombinedOutput()
+			code := 0
+			if err != nil {
+				ee, ok := err.(*exec.ExitError)
+				if !ok {
+					t.Fatalf("run: %v", err)
+				}
+				code = ee.ExitCode()
+			}
+			if code != c.want {
+				t.Fatalf("exit %d, want %d (output %q)", code, c.want, out)
+			}
+			if c.wantOut != "" && !strings.Contains(string(out), c.wantOut) {
+				t.Fatalf("output %q lacks %q", out, c.wantOut)
+			}
+		})
+	}
+}
+
+// runVerdictChain stages the real record/apply helpers around a synthetic
+// bootstrap exit, so the failed-run export handoff is exercised end to end.
+func runVerdictChain(t *testing.T, bootstrapExit int, mutateRecord func(string) string) (applyCode int, applyOut string) {
+	t.Helper()
+	repo := filepath.Join("..", "..")
+	recordSrc, err := os.ReadFile(filepath.Join(repo, "scripts", "eval", "record-verdict.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	applySrc, err := os.ReadFile(filepath.Join(repo, "scripts", "eval", "apply-verdict.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := string(recordSrc)
+	if mutateRecord != nil {
+		record = mutateRecord(record)
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "scripts", "eval"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"scripts/eval/bootstrap.sh":      fmt.Sprintf("#!/usr/bin/env bash\nexit %d\n", bootstrapExit),
+		"scripts/eval/record-verdict.sh": record,
+		"scripts/eval/apply-verdict.sh":  string(applySrc),
+	} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	verdict := filepath.Join(root, "verdict")
+	rec := exec.Command("bash", "scripts/eval/record-verdict.sh", verdict)
+	rec.Dir = root
+	if out, err := rec.CombinedOutput(); err != nil {
+		t.Fatalf("record failed: %v (%s)", err, out)
+	}
+	app := exec.Command("bash", "scripts/eval/apply-verdict.sh", verdict)
+	app.Dir = root
+	out, err := app.CombinedOutput()
+	if err == nil {
+		return 0, string(out)
+	}
+	ee, ok := err.(*exec.ExitError)
+	if !ok {
+		t.Fatalf("apply: %v", err)
+	}
+	return ee.ExitCode(), string(out)
+}
+
+// TestVerdictHandoffPreservesFailure: a failed bootstrap is recorded exactly,
+// exported (the record step succeeds), and applied so the job stays red. A
+// mutation that records success instead of $? must be observable.
+func TestVerdictHandoffPreservesFailure(t *testing.T) {
+	if code, out := runVerdictChain(t, 7, nil); code != 7 || !strings.Contains(out, "exited 7") {
+		t.Fatalf("failed bootstrap verdict = %d, %q; want 7", code, out)
+	}
+	if code, _ := runVerdictChain(t, 0, nil); code != 0 {
+		t.Fatalf("successful bootstrap verdict = %d, want 0", code)
+	}
+	if code, _ := runVerdictChain(t, 7, func(s string) string {
+		if !strings.Contains(s, "status=$?") {
+			t.Fatalf("record helper no longer captures $?: %q", s)
+		}
+		return strings.Replace(s, "status=$?", "status=0", 1)
+	}); code != 0 {
+		t.Fatalf("mutation was not observable: apply exit %d, want 0", code)
 	}
 }

@@ -86,6 +86,42 @@ func runsScript(text, script string) bool {
 	return false
 }
 
+// evalInvocation matches a line that invokes a scripts/eval script as the
+// command (optionally a workflow step, through bash/sh), not a mention in a
+// comment, an argument or a quoted string.
+var evalInvocation = regexp.MustCompile(`(?m)^\s*(?:-\s*)?(?:run:\s*)?(?:bash\s+|sh\s+)?(scripts/eval/[A-Za-z0-9_.-]+\.sh)(?:\s|$)`)
+
+// evalInvoked reports whether text invokes script as a command, exactly.
+func evalInvoked(text, script string) bool {
+	for _, m := range evalInvocation.FindAllStringSubmatch(text, -1) {
+		if m[1] == script {
+			return true
+		}
+	}
+	return false
+}
+
+// runsEvalHelperChain reports whether ci.yml invokes a scripts/eval helper
+// that itself invokes script. One hop only; both hops require an exact command
+// (not a comment or an argument), and the helper's content is read from the
+// repository.
+func runsEvalHelperChain(root, ciText, script string) bool {
+	for _, m := range evalInvocation.FindAllStringSubmatch(ciText, -1) {
+		helper := m[1]
+		if helper == script {
+			continue
+		}
+		text, err := readRepoText(root, helper)
+		if err != nil {
+			continue
+		}
+		if evalInvoked(text, script) {
+			return true
+		}
+	}
+	return false
+}
+
 // CheckRunnerTies reports every 'passing' entry whose runner is not a command
 // CI executes. Planned and implemented entries make no run claim and are not
 // checked.
@@ -127,7 +163,7 @@ func CheckRunnerTies(root string, idx *Index) []error {
 		}
 		ciCargoInvs = append(ciCargoInvs, inv)
 	}
-	if !runsScript(wf, BootstrapEval) {
+	if !runsScript(wf, BootstrapEval) && !runsEvalHelperChain(root, wf, BootstrapEval) {
 		addf("runner ties: ci.yml: does not invoke %s (the eval chain is broken)", BootstrapEval)
 	}
 	for _, e := range idx.Entries {
@@ -211,7 +247,7 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestI
 			return addf("runner %q carries arguments this guard does not parse", e.Runner)
 		}
 		if script == BootstrapEval {
-			if !runsScript(wf, script) {
+			if !runsScript(wf, script) && !runsEvalHelperChain(root, wf, script) {
 				return addf("ci.yml does not invoke %s", script)
 			}
 			return nil

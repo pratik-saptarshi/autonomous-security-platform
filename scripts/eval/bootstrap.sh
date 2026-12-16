@@ -61,6 +61,9 @@ echo "-- TASK-0002 fixture corpus integrity (root module)"
 check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go vet ./internal/... && go test -count=1 ./internal/evalcorpus"
 echo "-- TASK-0008 eval registry (index <-> filesystem <-> manifest)"
 check_in "$A" "eval index consistency (go test ./internal/evalcorpus -run TestEvalIndex)" "go test -count=1 ./internal/evalcorpus -run TestEvalIndex"
+echo "-- TASK-0005 fuzz infrastructure (A5-R1 M0 scope: native Go targets, budget runner)"
+check_in "$A" "fuzz budget library and targets (go vet + go test)" 'go vet ./internal/fuzzbudget ./cmd/fuzzbudget ./internal/fuzztargets ./internal/fuzzselftest && go test -count=1 ./internal/fuzzbudget ./cmd/fuzzbudget ./internal/fuzztargets ./internal/fuzzselftest'
+check_in "$A" "fuzz budget run (scripts/eval/fuzz-budget.sh)" 'bash scripts/eval/fuzz-budget.sh'
 echo "-- TASK-0003 golden-file harness"
 check_in "$A" "golden harness self-test (go test ./internal/goldentest -run TestSelf)" "go vet ./internal/goldentest && go test -count=1 ./internal/goldentest -run TestSelf"
 check_in "$A" "golden harness self-test under CI=true (update mode refused)" "CI=true go test -count=1 ./internal/goldentest -run TestSelf"
@@ -179,7 +182,7 @@ if grep -qiF "toolchains are not pinned" "$A/README.md"; then fail "README still
 if grep -qF "different runners" "$A/README.md"; then pass "README keeps the cross-runner limitation"; else fail "README dropped the cross-runner reproducibility limitation"; fi
 
 echo "-- CI workflow wiring"
-check_in "$A" "ci.yml runs the bootstrap eval" 'grep -q "scripts/eval/bootstrap.sh" .github/workflows/ci.yml'
+check_in "$A" "ci.yml runs the bootstrap eval" 'grep -Fxq "        run: scripts/eval/record-verdict.sh \"\$RUNNER_TEMP/bootstrap-verdict\"" .github/workflows/ci.yml && grep -Fxq "scripts/eval/bootstrap.sh || status=\$?" scripts/eval/record-verdict.sh'
 check_in "$A" "ci.yml runs the commit-subject check" 'grep -q "scripts/ci/commit-subjects.sh" .github/workflows/ci.yml'
 check_in "$A" "ci.yml runs the promotion guard" 'grep -q "promotion" .github/workflows/ci.yml'
 check_in "$A" "ci.yml passes head repo and base repo to promotion guard" 'grep -q "github.event.pull_request.head.repo.full_name" .github/workflows/ci.yml && grep -q "github.repository" .github/workflows/ci.yml'
