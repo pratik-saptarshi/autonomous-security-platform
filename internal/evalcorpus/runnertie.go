@@ -91,9 +91,20 @@ func runsScript(text, script string) bool {
 // comment, an argument or a quoted string.
 var evalInvocation = regexp.MustCompile(`(?m)^\s*(?:-\s*)?(?:run:\s*)?(?:bash\s+|sh\s+)?(scripts/eval/[A-Za-z0-9_.-]+\.sh)(?:\s|$)`)
 
+// evalInvoked reports whether text invokes script as a command, exactly.
+func evalInvoked(text, script string) bool {
+	for _, m := range evalInvocation.FindAllStringSubmatch(text, -1) {
+		if m[1] == script {
+			return true
+		}
+	}
+	return false
+}
+
 // runsEvalHelperChain reports whether ci.yml invokes a scripts/eval helper
-// that itself invokes script. One hop only; the helper's content is read from
-// the repository and must invoke script, not mention it.
+// that itself invokes script. One hop only; both hops require an exact command
+// (not a comment or an argument), and the helper's content is read from the
+// repository.
 func runsEvalHelperChain(root, ciText, script string) bool {
 	for _, m := range evalInvocation.FindAllStringSubmatch(ciText, -1) {
 		helper := m[1]
@@ -104,7 +115,7 @@ func runsEvalHelperChain(root, ciText, script string) bool {
 		if err != nil {
 			continue
 		}
-		if runsScript(text, script) {
+		if evalInvoked(text, script) {
 			return true
 		}
 	}
