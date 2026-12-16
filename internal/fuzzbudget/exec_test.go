@@ -1,16 +1,17 @@
 package fuzzbudget
 
-// Tests for the bounded command executor: an enforced parent deadline,
-// process group cancellation that also reaps descendants when the leader
-// exits first, and bounded output draining. The helper "children" are this
-// test binary re-executed, so no external process is needed.
+// Tests for the bounded command executor: an enforced parent deadline, a
+// defined cancellation/deadline precedence at result publication, process
+// group cancellation, and bounded output draining. The helper "children" are
+// this test binary re-executed, so no external process is needed.
+//
+// The leader-exits-descendant-survives case is Unix-only and lives in
+// exec_unix_test.go, next to its heartbeat helpers.
 
 import (
 	"context"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,45 +27,6 @@ func TestHelperStuckChild(t *testing.T) {
 	for {
 		time.Sleep(time.Hour)
 	}
-}
-
-// TestHelperHeartbeatChild appends to a heartbeat file forever, ignoring
-// SIGINT: a descendant that survives its leader unless the group is swept.
-func TestHelperHeartbeatChild(t *testing.T) {
-	hb := os.Getenv("FUZZBUDGET_TEST_HEARTBEAT")
-	if hb == "" {
-		return
-	}
-	signal.Ignore(os.Interrupt)
-	for {
-		if f, err := os.OpenFile(hb, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			_, _ = f.WriteString("x")
-			_ = f.Close()
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-// TestHelperSpawnAndExit starts the heartbeat descendant, waits until it is
-// alive, then exits: the leader is gone while its descendant survives.
-func TestHelperSpawnAndExit(t *testing.T) {
-	if os.Getenv("FUZZBUDGET_TEST_SPAWN") == "" {
-		return
-	}
-	hb := os.Getenv("FUZZBUDGET_TEST_HEARTBEAT")
-	cmd := exec.Command(os.Args[0], "-test.run=TestHelperHeartbeatChild")
-	cmd.Env = append(os.Environ(), "FUZZBUDGET_TEST_HEARTBEAT="+hb)
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("spawn descendant: %v", err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if fi, err := os.Stat(hb); err == nil && fi.Size() > 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("descendant never wrote a heartbeat")
 }
 
 // TestHelperChattyChild writes far more than the output bound, ending with a
@@ -135,29 +97,45 @@ func TestExecBoundedCancellationKillsGroup(t *testing.T) {
 	}
 }
 
-// A descendant that outlives its leader (and ignores SIGINT) must be killed by
-// the post-Wait group sweep: its heartbeat stops growing.
-func TestExecBoundedReapsDescendantAfterLeaderExit(t *testing.T) {
-	hb := filepath.Join(t.TempDir(), "heartbeat")
-	res := ExecBounded(ExecOptions{
-		Name:           os.Args[0],
-		Args:           []string{"-test.run=TestHelperSpawnAndExit"},
-		Env:            append(os.Environ(), "FUZZBUDGET_TEST_SPAWN=1", "FUZZBUDGET_TEST_HEARTBEAT="+hb),
-		Deadline:       20 * time.Second,
-		GracePeriod:    300 * time.Millisecond,
-		MaxOutputBytes: 4096,
-	})
-	if res.TimedOut || res.Canceled || res.ExitCode != 0 {
-		t.Fatalf("leader should exit cleanly on its own: %+v", res)
+// The publication precedence is defined: a completed child is still reported
+// as canceled or timed out when the context is already done. The child here
+// (-test.run=^$) exits successfully at once.
+func TestExecBoundedCancellationPrecedence(t *testing.T) {
+	cases := []struct {
+		name string
+		ctx  func(t *testing.T) context.Context
+		want func(RunResult) bool
+	}{
+		{"canceled", func(t *testing.T) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			cancel()
+			return ctx
+		}, func(r RunResult) bool { return r.Canceled && !r.TimedOut }},
+		{"deadline", func(t *testing.T) context.Context {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+			t.Cleanup(cancel)
+			time.Sleep(time.Millisecond)
+			return ctx
+		}, func(r RunResult) bool { return r.TimedOut && !r.Canceled }},
 	}
-	fi, err := os.Stat(hb)
-	if err != nil || fi.Size() == 0 {
-		t.Fatalf("no heartbeat before the sweep: %v", err)
-	}
-	size := fi.Size()
-	time.Sleep(400 * time.Millisecond)
-	if fi, err := os.Stat(hb); err != nil || fi.Size() != size {
-		t.Fatalf("descendant survived the group sweep: heartbeat %d -> %d (%v)", size, fi.Size(), err)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res := ExecBounded(ExecOptions{
+				Ctx:            c.ctx(t),
+				Name:           os.Args[0],
+				Args:           []string{"-test.run=^$"},
+				Deadline:       time.Minute,
+				GracePeriod:    300 * time.Millisecond,
+				MaxOutputBytes: 4096,
+			})
+			if !c.want(res) {
+				t.Fatalf("precedence lost: %+v", res)
+			}
+			if res.ExitCode == 0 {
+				t.Fatalf("a canceled/timed-out run reported success: %+v", res)
+			}
+		})
 	}
 }
 
