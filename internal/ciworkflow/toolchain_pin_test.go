@@ -32,7 +32,7 @@ var moduleFiles = []string{"go.work", "go.mod", "kernel/go.mod", "control-plane/
 
 var (
 	goChannelLine   = regexp.MustCompile(`^channel\s*=\s*"([^"]*)"$`)
-	setupGoStep     = regexp.MustCompile(`^(\s*)-\s*uses:\s*actions/setup-go@v5\s*$`)
+	setupGoStep     = regexp.MustCompile(`^(\s*)-\s*uses:\s*` + regexp.QuoteMeta(setupGoPin) + `(?:\s+#.*)?\s*$`)
 	goVersionKey    = regexp.MustCompile(`^\s*go-version(-file)?:\s*(.+?)\s*$`)
 	goRunCommand    = regexp.MustCompile(`(^|[\s"'])go (build|run|vet|test|version)\b`)
 	excludedGoDirs  = map[string]bool{".git": true, "skills": true, "testdata": true, "eval": true, "docs": true, ".github": true, "bin": true, "dist": true}
@@ -104,7 +104,7 @@ func checkGoPin(goWork string, mods map[string]string) []string {
 	return problems
 }
 
-// setupGoBlocks returns the body of each `- uses: actions/setup-go@v5` step in a job.
+// setupGoBlocks returns the body of each pinned actions/setup-go step in a job.
 func setupGoBlocks(body string) []string {
 	lines := strings.Split(body, "\n")
 	var blocks []string
@@ -405,13 +405,13 @@ func TestToolchainPinCheckerCatchesMutants(t *testing.T) {
 			"setup-go go-version is"},
 		{"setup-go with no version at all",
 			func(in *toolchainInputs) {
-				in.workflow = rep("      - uses: actions/setup-go@v5\n        with:\n          go-version: \"1.27.5\"\n      - run: go run ./cmd/doclint",
-					"      - uses: actions/setup-go@v5\n      - run: go run ./cmd/doclint")(in.workflow)
+				in.workflow = rep(setupGoLine+"        with:\n          go-version: \"1.27.5\"\n      - run: go run ./cmd/doclint",
+					setupGoLine+"      - run: go run ./cmd/doclint")(in.workflow)
 			},
 			"job docs-lint: setup-go has no go-version"},
 		{"setup-go removed from a job that runs Go",
 			func(in *toolchainInputs) {
-				in.workflow = rep("      - uses: actions/setup-go@v5\n        with:\n          go-version: \"1.27.5\"\n      - run: go run ./cmd/doclint",
+				in.workflow = rep(setupGoLine+"        with:\n          go-version: \"1.27.5\"\n      - run: go run ./cmd/doclint",
 					"      - run: go run ./cmd/doclint")(in.workflow)
 			},
 			"job docs-lint: runs Go without actions/setup-go"},
@@ -445,7 +445,7 @@ func TestToolchainPinCheckerCatchesMutants(t *testing.T) {
 			"job rust-checks: must run exactly"},
 		{"workflow with no setup-go at all",
 			func(in *toolchainInputs) {
-				in.workflow = strings.ReplaceAll(in.workflow, "actions/setup-go@v5", "actions/cache@v4")
+				in.workflow = strings.ReplaceAll(in.workflow, setupGoPin, "actions/cache@v4")
 			},
 			"no actions/setup-go step anywhere"},
 	}

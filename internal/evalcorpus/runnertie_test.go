@@ -172,6 +172,14 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 		{"-run with a missing package directory", "go test ./internal/nope -run TestA",
 			func(t *testing.T, root string) {},
 			"does not exist"},
+		// A -run filter in CI means CI does not run the whole package: an eval
+		// selecting a different test is not tied to it.
+		{"-run not selected by CI's -run", "go test ./internal/evalcorpus -run TestB",
+			func(t *testing.T, root string) {
+				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n")
+				writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run TestA\n")
+			},
+			"does not select"},
 		{"-run without a pattern", "go test ./internal/evalcorpus -run",
 			func(t *testing.T, root string) {
 				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
@@ -190,6 +198,40 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				t.Fatalf("no problem containing %q; got %q", c.want, got)
 			}
 		})
+	}
+}
+
+// TestRunnerTieAcceptsCIBroaderRunPattern: CI's -run is a regex, so a broader
+// pattern (Test.*) does select the eval's test even though it is not a
+// substring of it.
+func TestRunnerTieAcceptsCIBroaderRunPattern(t *testing.T) {
+	root := runnerFixture(t)
+	writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+	writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run 'Test.*'\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "go test ./internal/evalcorpus -run TestA")); len(problems) != 0 {
+		t.Fatalf("wrongly rejected: %v", problems)
+	}
+}
+
+// TestRunnerTieAcceptsEmptyCIRunFilter: an explicitly empty -run matches
+// every test (go help testflag), so it is the same as no filter.
+func TestRunnerTieAcceptsEmptyCIRunFilter(t *testing.T) {
+	root := runnerFixture(t)
+	writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+	writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run \"\"\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "go test ./internal/evalcorpus -run TestA")); len(problems) != 0 {
+		t.Fatalf("wrongly rejected: %v", problems)
+	}
+}
+
+// TestRunnerTieAcceptsEvalWithoutRunUnderFullCISelector: an eval with no -run
+// runs the whole package, which CI's -run '.*' also selects.
+func TestRunnerTieAcceptsEvalWithoutRunUnderFullCISelector(t *testing.T) {
+	root := runnerFixture(t)
+	writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
+	writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n  go-checks:\n    steps:\n      - run: go test ./internal/evalcorpus -run '.*'\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "go test ./internal/evalcorpus")); len(problems) != 0 {
+		t.Fatalf("wrongly rejected: %v", problems)
 	}
 }
 

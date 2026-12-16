@@ -345,7 +345,7 @@ func TestApplyReportsFailedCreate(t *testing.T) {
 		t.Errorf("created = %v, want exactly TASK-0003", created)
 	}
 	out := FormatApplyResult(res)
-	if !strings.Contains(out, "NOT CREATED TASK-0004") {
+	if !strings.Contains(out, "UNCONFIRMED TASK-0004") {
 		t.Errorf("report does not name the failed create TASK-0004:\n%s", out)
 	}
 	if !strings.Contains(out, "CREATED   TASK-0003") {
@@ -353,6 +353,72 @@ func TestApplyReportsFailedCreate(t *testing.T) {
 	}
 	if strings.Contains(out, "INCOMPLETE TASK-0003") {
 		t.Errorf("report marks the fully created TASK-0003 incomplete:\n%s", out)
+	}
+}
+
+// TestApplyRejectsMismatchedFieldAck: a field write on a created draft counts
+// as applied only when the reply names that item; a different id is an error.
+func TestApplyRejectsMismatchedFieldAck(t *testing.T) {
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		switch {
+		case strings.Contains(r.Query, "addProjectV2DraftIssue"):
+			return gqlReply{Data: map[string]any{"addProjectV2DraftIssue": map[string]any{
+				"projectItem": map[string]any{"id": "I_new"},
+			}}}, true
+		case strings.Contains(r.Query, "updateProjectV2ItemFieldValue"):
+			return gqlReply{Data: map[string]any{"updateProjectV2ItemFieldValue": map[string]any{
+				"projectV2Item": map[string]any{"id": "I_other"},
+			}}}, true
+		}
+		return gqlReply{}, false
+	})
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003", Fields: map[string]string{"Status": "Todo"}},
+	}}
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err == nil || !strings.Contains(err.Error(), "I_other") {
+		t.Fatalf("error = %v, want it to name the mismatched reply item", err)
+	}
+	if len(res.Incomplete) != 1 || res.Incomplete[0] != "TASK-0003" {
+		t.Errorf("incomplete = %v, want TASK-0003 (it exists, its field may be unset)", res.Incomplete)
+	}
+	for _, a := range res.Applied {
+		if a.Kind == ChangeUpdate {
+			t.Errorf("an unconfirmed field write was reported applied: %+v", a)
+		}
+	}
+}
+
+// TestApplyCreateFailureIsUnconfirmed: a failed create request does not prove
+// the item was not created, so the report must not assert absence.
+func TestApplyCreateFailureIsUnconfirmed(t *testing.T) {
+	f := newFakeServer(t, func(r gqlRequest, n int) (gqlReply, bool) {
+		if strings.Contains(r.Query, "addProjectV2DraftIssue") {
+			return gqlReply{Errors: []map[string]any{{"message": "server said no"}}}, true
+		}
+		return gqlReply{}, false
+	})
+	c, err := NewClient(ClientOptions{Endpoint: f.URL(), Token: "tok-secret", MaxCalls: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &SyncPlan{Changes: []Change{
+		{Kind: ChangeCreate, ID: "TASK-0003", Title: "TASK-0003", Fields: map[string]string{}},
+	}}
+	res, err := Apply(context.Background(), c, applyView(), sp)
+	if err == nil {
+		t.Fatal("Apply succeeded, want the server error")
+	}
+	out := FormatApplyResult(res)
+	if !strings.Contains(out, "UNCONFIRMED TASK-0003") {
+		t.Errorf("report does not mark the create unconfirmed:\n%s", out)
+	}
+	if strings.Contains(out, "does not exist") {
+		t.Errorf("report asserts absence it cannot know:\n%s", out)
 	}
 }
 

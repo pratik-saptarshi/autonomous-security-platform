@@ -148,7 +148,7 @@ func fakeBoard(t *testing.T) func(r gqlRequest, n int) (gqlReply, bool) {
 			for _, it := range viewFixture().Items {
 				node := itemNode(it.ID, it.Title)
 				for k, v := range it.Values {
-					node["fieldValues"] = map[string]any{"nodes": []any{singleValue(k, v)}}
+					node["fieldValues"] = map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": []any{singleValue(k, v)}}
 				}
 				nodes = append(nodes, node)
 			}
@@ -269,7 +269,7 @@ func TestRunApplyReportsChanges(t *testing.T) {
 				}
 				node := itemNode(it.ID, it.Title)
 				for k, v := range it.Values {
-					node["fieldValues"] = map[string]any{"nodes": []any{singleValue(k, v)}}
+					node["fieldValues"] = map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": []any{singleValue(k, v)}}
 				}
 				nodes = append(nodes, node)
 			}
@@ -330,7 +330,7 @@ func TestRunVerifyCleanBoard(t *testing.T) {
 				for k, val := range it.Values {
 					vals = append(vals, singleValue(k, val))
 				}
-				node["fieldValues"] = map[string]any{"nodes": vals}
+				node["fieldValues"] = map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": vals}
 				nodes = append(nodes, node)
 			}
 			return gqlReply{Data: itemsPage(nodes, false, nil)}, true

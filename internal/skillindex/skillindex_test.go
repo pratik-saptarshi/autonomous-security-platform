@@ -419,6 +419,71 @@ func TestBuildDeterministic(t *testing.T) {
 	}
 }
 
+// TestBuildCapCheckedBeforeReadingMore: the aggregate cap is enforced as the
+// content is collected, so a tree that is already over it stops before later
+// files are read into memory (bravo's NUL would otherwise be the first error).
+func TestBuildCapCheckedBeforeReadingMore(t *testing.T) {
+	f := newFixture(t, func(f *fixture) {
+		big := strings.Repeat("a", maxFileBytes)
+		write(t, filepath.Join(f.src, "alpha/big1.md"), big)
+		write(t, filepath.Join(f.src, "alpha/big2.md"), big)
+		write(t, filepath.Join(f.src, "bravo/SKILL.md"), "bad\x00\n")
+	})
+	err := Build(f.opts())
+	if err == nil || !strings.Contains(err.Error(), "16 MiB") {
+		t.Fatalf("error = %v, want the aggregate cap error before later files are read", err)
+	}
+}
+
+// TestBuildFailureKeepsPreviousOutput: a build that fails must not destroy the
+// output of the last good one (write into a staging dir, swap at the end).
+func TestBuildFailureKeepsPreviousOutput(t *testing.T) {
+	f := newFixture(t, nil)
+	mustBuild(t, f)
+	first := snapshot(t, f.out)
+	if err := os.Chmod(f.out, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	err := Build(f.opts())
+	if cerr := os.Chmod(f.out, 0o755); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if err == nil {
+		t.Fatal("Build succeeded into a read-only output directory")
+	}
+	if !reflect.DeepEqual(first, snapshot(t, f.out)) {
+		t.Error("a failed build destroyed the previous output")
+	}
+}
+
+// TestSwapIntoRestoresOnFailure: a swap that fails after moving the old entry
+// aside must put it back (the aside path is already qualified).
+func TestSwapIntoRestoresOnFailure(t *testing.T) {
+	out, stage := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(out, "lib", "SKILL.md"), "old")
+	// No staged lib: the second rename fails after the old one was moved aside.
+	if err := swapInto(out, stage, []string{"lib"}); err == nil {
+		t.Fatal("swapInto succeeded with no staged lib")
+	}
+	b, err := os.ReadFile(filepath.Join(out, "lib", "SKILL.md"))
+	if err != nil || string(b) != "old" {
+		t.Fatalf("previous output lost after a failed swap: %q, %v", b, err)
+	}
+}
+
+// TestBuildCreatesMissingOutDir: a fresh Out path (with missing parents) is
+// created before staging, as the old direct writes did.
+func TestBuildCreatesMissingOutDir(t *testing.T) {
+	f := newFixture(t, nil)
+	f.routing = filepath.Join(f.root, "routing.tsv")
+	write(t, f.routing, routingTSV)
+	f.out = filepath.Join(f.root, "fresh", "aep")
+	mustBuild(t, f)
+	if !exists(filepath.Join(f.out, "MANIFEST.json")) {
+		t.Error("MANIFEST.json was not written into the fresh output directory")
+	}
+}
+
 func TestBuildRemovesStaleOutput(t *testing.T) {
 	f := newFixture(t, nil)
 	write(t, filepath.Join(f.out, "lib/stale/SKILL.md"), "x")

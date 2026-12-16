@@ -102,12 +102,12 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (ApplyR
 			} `json:"addProjectV2DraftIssue"`
 		}
 		if err := c.Do(ctx, addDraftIssueMutation, map[string]any{"project": v.ID, "title": ch.Title}, &out); err != nil {
-			res.NotCreated = append(res.NotCreated, ch.ID)
+			res.Unconfirmed = append(res.Unconfirmed, ch.ID)
 			return res, fmt.Errorf("create %q: %w", ch.Title, err)
 		}
 		newID := out.Add.Item.ID
 		if newID == "" {
-			res.NotCreated = append(res.NotCreated, ch.ID)
+			res.Unconfirmed = append(res.Unconfirmed, ch.ID)
 			return res, fmt.Errorf("create %q: no item id returned", ch.Title)
 		}
 		res.Mutations++
@@ -136,6 +136,10 @@ func Apply(ctx context.Context, c *Client, v *ProjectView, sp *SyncPlan) (ApplyR
 			if err := c.Do(ctx, updateFieldMutation, vars, &got); err != nil {
 				res.Incomplete = append(res.Incomplete, ch.ID)
 				return res, fmt.Errorf("%s %s: %w", ch.Title, f, err)
+			}
+			if got.Update.Item.ID != newID {
+				res.Incomplete = append(res.Incomplete, ch.ID)
+				return res, fmt.Errorf("%s %s: the mutation returned item %q, expected %q", ch.Title, f, got.Update.Item.ID, newID)
 			}
 			res.Mutations++
 			set++

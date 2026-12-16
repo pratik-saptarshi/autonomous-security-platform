@@ -83,13 +83,13 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   The probe's expected strings are pinned by a test that compiles the real `bootgate` and probes it through
   `checkGate` with the gate path resolved the same way `run()` does, so a wording or path-resolution change fails the
   build instead of weakening the probe.
-- Actions are referenced by floating tags (`@v4`, `@v5`), consistent with the existing jobs. SHA pinning and
-  `persist-credentials: false` are a later hardening decision.
+- Every action in `ci.yml` is pinned to a full commit SHA, with its release version in an inline comment.
+  Every checkout sets `persist-credentials: false`, so checkout does not leave its Git credential for later steps.
 - The Rust toolchain is pinned by the root `rust-toolchain.toml` (1.100.1); moving the pin can surface new clippy lints in `rust-checks`.
 - `shell-lint` uses the shellcheck preinstalled on `ubuntu-latest` (version not pinned).
 - `internal/ciworkflow` checks the text shape of `ci.yml` only, with no YAML parser. The `security` job is compared as
   a whole block against an expected block held in the checker: blank lines and full-line comments are ignored, inline
-  comments are not, so an added step, key, flag, quoted key, flow mapping or inline comment fails. Every non-indented,
+  comments are not, so an added step, key, flag, quoted key, flow mapping or change to an inline comment fails. Every non-indented,
   non-comment line of the workflow must be one of the top-level keys `ci.yml` uses (`name`, `on`, `permissions`,
   `jobs`), each exactly once, so a workflow-level `env:` or `defaults:`, a quoted key, a flow mapping at column 0 or a
   duplicate key is rejected. The other jobs keep their per-line checks (pinned actions, timeouts, conditions,
