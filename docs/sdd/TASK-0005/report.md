@@ -154,6 +154,32 @@ internal/fuzzbudget/fuzzbudget_test.go:304:39: too many arguments in call to Cam
 The failures are the round-2 gaps: no cancellation/descendant handling, no
 completion check, no artifact export.
 
+### Round-3 RED run (`2ba5da2`)
+
+Files: `internal/fuzzbudget/exec_test.go`,
+`internal/fuzzbudget/exec_unix_test.go` (new),
+`internal/ciworkflow/ciworkflow_test.go`.
+
+```
+$ go test -count=1 ./internal/fuzzbudget ./internal/ciworkflow
+--- FAIL: TestExecBoundedCancellationPrecedence (0.01s)
+    --- FAIL: TestExecBoundedCancellationPrecedence/deadline (0.00s)
+        exec_test.go:133: precedence lost: {ExitCode:-1 Output: TimedOut:false Canceled:true}
+--- FAIL: TestExecBoundedCancellationKillsDescendantAfterLeaderExit (0.35s)
+    exec_unix_test.go:84: want a deadline with no cancellation: {ExitCode:-1 Output:PASS
+FAIL
+--- FAIL: TestRealWorkflowShape (0.00s)
+    ciworkflow_test.go:666: ci.yml: job bootstrap-eval: lacks "bootstrap-verdict"
+          job bootstrap-eval: lacks "scripts/eval/apply-verdict.sh"
+          job bootstrap-eval: the bootstrap verdict is not recorded
+--- FAIL: TestApplyVerdictScript (0.07s)
+    ciworkflow_test.go:992: exit 127, want 0 (output "bash: ../../scripts/eval/apply-verdict.sh: No such file or directory")
+```
+
+The precedence case failed exactly as the review described (a fired deadline
+was published as cancellation), and the upload handoff and verdict helper did
+not exist.
+
 ## GREEN
 
 ### The eval (final run at `c153969`, full budget)
@@ -248,6 +274,48 @@ The PASS lines now carry the measured elapsed interval and exec count. The
 elapsed time can exceed the budget by a second or two (observed 1m1s/1m2s);
 the completion check accepts the budget within a one-second tolerance.
 
+### Round-3 verification (final tree `3717456`)
+
+```
+$ go vet ./... && go test -count=1 ./...
+VET OK
+ok  .../cmd/fuzzbudget        0.140s
+ok  .../internal/ciworkflow   0.437s
+ok  .../internal/evalcorpus   2.422s
+ok  .../internal/fuzzbudget   1.929s
+ok  .../internal/fuzzselftest 0.099s
+ok  .../internal/fuzztargets  0.103s
+(all packages ok)
+
+$ go test -count=1 -race ./internal/fuzzbudget ./cmd/fuzzbudget
+ok  .../internal/fuzzbudget  4.054s
+ok  .../cmd/fuzzbudget       1.200s
+
+$ go run ./cmd/doclint
+doclint: ok
+$ go run ./cmd/evalpromote audit eb146c1 HEAD
+evalpromote: ok
+$ shellcheck -S warning scripts/eval/*.sh
+(clean)
+
+$ bash scripts/eval/fuzz-budget.sh -target FuzzSelfTest
+PASS: FuzzSelfTest: campaign measured 1s, 18646 execs, no panic, limit escape or non-contract error
+PASS: planted panic detected and reported
+PASS: planted limit detected and reported
+PASS: planted noncontract detected and reported
+fuzzbudget: 1 target(s) green; crasher promotion clean
+PASS: crasher-promotion check refused an unpromoted crasher
+exit=0
+
+$ bash scripts/eval/bootstrap.sh
+== result: 76 passed, 0 failed ==
+```
+
+The full-inventory 60 s campaigns were last run green at `930620b`
+(1m1s/831150 execs and 1m2s/204991 execs); this round's standalone run uses the
+one-second self-test selector plus the full bootstrap, which runs the full
+registered eval.
+
 ## Registry disposition (eval/index.json)
 
 `eval/fuzz/budget-run` is `passing` with its files listed (all 17 TASK-0005
@@ -294,7 +362,15 @@ unchanged.
 - `4ec87c5` `feat(fuzzbudget): reconcile process groups and require campaign completion` (round-2 GREEN)
 - `782676f` `ci: upload retained fuzz crashers from the bootstrap eval`
 - `930620b` `test(fuzz): whitelist -target and run the campaign from one isolated source`
-- this report update (`docs(sdd): record the TASK-0005 round-2 review fixes`)
+- `2ba5da2` `test(fuzzbudget): pin owned-group teardown and the CI verdict handoff` (round-3 RED)
+- `9cf9c5d` `test(fuzzbudget): let the deadline fire before the I/O drain bound` (test correction)
+- `a51b13e` `feat(fuzzbudget): own the process group until teardown` (round-3 GREEN)
+- `aadb512` `test(fuzzbudget): gofmt the round-3 test file`
+- `1c69efc` `test(eval): add the fail-closed bootstrap verdict helper`
+- `bfcb70a` `ci: export fuzz crashers before applying the bootstrap verdict`
+- `ae731f3` `test(evalcorpus): recognize a conditional eval invocation` (RED)
+- `3717456` `feat(evalcorpus): recognize a conditional eval invocation` (GREEN)
+- this report update (`docs(sdd): record the TASK-0005 round-3 review fixes`)
 
 ## Fix round 1 dispositions (review at `fe07473`)
 
@@ -326,11 +402,26 @@ Minor dispositions:
 |---|---|
 | I1: process-group cleanup after the leader exits; no CLI cancellation | **FIXED.** `ExecBounded` carries a context, reports cancellation separately from a deadline, and reconciles the child's process group after `Wait` (`reapGroup`), so a descendant that outlives the leader and ignores SIGINT is killed. The CLI installs SIGINT/SIGTERM cancellation and treats interruption as a failure. Tests: `TestExecBoundedReapsDescendantAfterLeaderExit` (leader spawns a SIGINT-ignoring heartbeat descendant then exits; the heartbeat stops), `TestExecBoundedCancellationKillsGroup`, the canceled cases of `TestClassifyRun`, and `TestCLICanceledContextIsFailure`. |
 | I2: interrupted campaign with progress can pass | **FIXED.** `CampaignEvidence` returns the measured elapsed interval and exec count, refuses a run whose last elapsed is more than one second short of the budget (an interrupt exits 0 with statistics), and treats `interrupted` as a refusal marker; cancellation is propagated from the executor, not inferred from console text. PASS lines report measured values. Tests: quiet-interrupt-after-progress rejected, one-second tolerance accepted, normal completion accepted, and the runner-level `TestRunnerRejectsInterruptedCampaignWithProgress`. |
-| I5: shell isolation, retention, export | **FIXED.** Only the documented `-target` selector is accepted at the shell boundary (no repeated/overriding `-root`/`-retain` or arbitrary flags); the runner is built from the same disposable clone the campaign runs in; the campaign output and the gate source are both checked on both paths; retained reproducers default to `$RUNNER_TEMP/asp-fuzz-crashers` on CI and are uploaded by the bootstrap-eval job with the pinned upload-artifact action (`if-no-files-found: ignore`, no step-level `if:`), pinned by `internal/ciworkflow` with a removal mutant; the clone is no longer preserved merely because a crasher was kept. |
-| I7: explicit disposition | **RECORDED.** Controller disposition in the seat record above, dated 2026-12-16 and not backdated. |
+| I5: shell isolation, retention, export | **FIXED.** Only the documented `-target` selector is accepted at the shell boundary (no repeated/overriding `-root`/`-retain` or arbitrary flags); the runner is built from the same disposable clone the campaign runs in; the campaign output and the gate source are both checked on both paths; retained reproducers default to `$RUNNER_TEMP/asp-fuzz-crashers` on CI; the clone is no longer preserved merely because a crasher was kept **for the default CI destination** (the local fallback still keeps all of `$TMP`). **Correction (round 3):** the round-2 upload step was still skipped on failure by GitHub's default `success()` condition, so the reproducer was still lost on the failure that creates it. Round 3 records the verdict in an intermediate step, uploads, then applies the verdict in a mandatory final step. |
+| I7: explicit disposition | **RECORDED.** The controller disposition is in the seat record above, dated 2026-12-16 and not backdated; A5-R1's prior record cannot be satisfied retroactively. |
 | Minor: exact Go pin | **FIXED.** The standalone driver asserts `go version` is exactly go1.27.5 under `GOTOOLCHAIN=local`. |
 | Minor: dropped direct ClassifyRun cases | **FIXED.** The working fatal-runtime and runner-error `-1` cases are restored. |
 | Minor: report overstatements | **CORRECTED in this revision**: measured duration, CI retention/artifact, both-path gate checks, and clone-only source provenance are stated; the `-retain` path is no longer described as only the private tree. |
+
+## Fix round 3 dispositions (review at `e971767`)
+
+| Finding | Disposition |
+|---|---|
+| I1: process-group ownership after `Wait` | **FIXED.** The executor starts a sentinel that leads the child's group and stays unreaped until teardown, so the group id cannot be reused while it can still be signalled; the watchdog is ours and a group kill happens only while that ownership is held. Normal completion signals no group. Tests: `TestExecBoundedCancellationKillsDescendantAfterLeaderExit` (Unix only) and `TestExecBoundedCancellationPrecedence`. |
+| I2: cancellation/deadline precedence | **FIXED.** `ctx.Err()` is checked at publication after the wait: a done context forces `Canceled`/`TimedOut` and a non-success code even when the child exited 0. The regression passes an already-canceled and an already-expired context to a child that exits successfully. |
+| I5: failed-run export | **FIXED.** bootstrap-eval records the eval verdict (that step always succeeds), uploads the bounded artifact (pinned action, `if-no-files-found: ignore`), then applies the verdict in a mandatory final step (`scripts/eval/apply-verdict.sh`, tested for success, propagated failure, missing, empty, non-numeric and out-of-range). The shape test pins the ordered handoff, and mutants cover removed upload, reordered upload, removed verdict record, removed final step, changed no-files policy and a swallowed verdict. |
+| I7 | **CLOSED** by the round-2 controller disposition; no action. |
+| Minor: report claims | **CORRECTED** above: the failed-run upload claim, the local fallback, the seat disposition, measured elapsed/execs and provenance. |
+| Minor: Unix descendant test | Moved to `exec_unix_test.go` with `//go:build unix`; the heartbeat helper has a 30-second self-terminating backstop and the heartbeat-size reads no longer dereference a nil `FileInfo`. |
+
+Shared change: `internal/evalcorpus/runnertie.go` now recognizes `if <script>;`
+as an eval invocation. It is strictly required by the verdict handoff and was
+made test-first (`ae731f3` RED, `3717456` GREEN).
 
 ## Mutation and negative proofs
 
@@ -389,3 +480,14 @@ mismatched fixture are each refused.
 - The added bootstrap time was not measured on CI.
 - Rust `fmt`/`clippy` were not run separately (no Rust file changed);
   `bootstrap.sh` ran the Rust build and tests in the clone.
+- The CI failure-path export is structurally pinned and the verdict helper is
+  tested locally, but the workflow has never run on GitHub; a real failed run
+  exporting the artifact and staying red is unverified.
+- Process-group ownership depends on the `sleep` sentinel being startable; if
+  it is missing on a Unix host every command fails closed. The non-Unix
+  fallback has no group and is untested.
+- A descendant that leaves the group (`setsid`) escapes any group kill.
+- Publication precedence is intentional: a command that finishes exactly as the
+  deadline fires is reported as a timeout.
+- The Unix descendant test is excluded on non-Unix platforms by build tag and
+  has not run there.
