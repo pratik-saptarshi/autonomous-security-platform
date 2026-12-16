@@ -566,11 +566,11 @@ fn golden_selftest_manifest_contract_divergences_from_go() {
     );
     assert!(parse_manifest(reject_empty_pin.as_bytes()).is_err());
 
-    // Unicode case rules differ: Go's EqualFold folds ſ to s, so it refuses a
-    // "ſarif" exclusion, while Rust's ASCII reserved-name check accepts it; Go's
-    // simple lowercase maps İ to i, so it collides those ids, while Rust's full
-    // lowercase does not. Rust has no full case folding in stdlib, so this
-    // divergence is documented rather than hidden.
+    // Unicode case rules differ: Go's EqualFold (simple Unicode case folding)
+    // folds ſ to s, so it refuses a "ſarif" exclusion, while Rust's ASCII
+    // reserved-name check accepts it; Go's simple lowercase maps İ to i, so it
+    // collides those ids, while Rust's full lowercase does not. Rust's stdlib
+    // has no case folding, so this divergence is documented rather than hidden.
     let excluded =
         r#"{"schema_version":1,"excluded_dirs":[{"dir":"ſarif","reason":"x"}],"fixtures":[]}"#;
     assert!(parse_manifest(excluded.as_bytes()).is_ok());

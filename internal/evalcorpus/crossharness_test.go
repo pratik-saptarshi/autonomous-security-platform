@@ -94,10 +94,31 @@ func TestOutcomeLedgerLineEndings(t *testing.T) {
 	}
 }
 
+// Minor 1: Go's typed decoder accepts zero values the Rust reader rejects
+// (documented divergence in TASK-0004's report). Pinned here so the Go side
+// cannot drift silently.
+func TestManifestZeroValueAcceptanceGoSide(t *testing.T) {
+	for _, doc := range []string{
+		`{"schema_version":1}`,
+		`{"schema_version":1,"fixtures":null}`,
+		`{"schema_version":1,"excluded_dirs":null,"fixtures":[]}`,
+		`{"schema_version":1,"excluded_dirs":[{"dir":"commit-subjects","reason":"x"}],"fixtures":null}`,
+	} {
+		if _, err := Parse([]byte(doc)); err != nil {
+			t.Errorf("Go decoder should accept %q as zero values: %v", doc, err)
+		}
+	}
+	h := strings.Repeat("0", 64)
+	emptyPin := `{"schema_version":1,"fixtures":[{"id":"a","format":"sarif","path":"sarif/a","sha256":"` + h + `","expected":{"outcome":"reject","normalized":""},"provenance":"x"}]}`
+	if _, err := Parse([]byte(emptyPin)); err != nil {
+		t.Errorf("Go loader treats a present-but-empty reject pin as absent: %v", err)
+	}
+}
+
 // Minor 1: the Go side of the case rules TASK-0004 documents as diverging from
-// the Rust reader. Go uses EqualFold for reserved corpus names and simple
-// per-rune lowercasing for identity; Rust's stdlib cannot reproduce either
-// exactly (see rust/parsers/tests/golden_selftest.rs).
+// the Rust reader. Go uses EqualFold (simple Unicode case folding) for reserved
+// corpus names and simple per-rune lowercasing for identity; Rust's stdlib
+// cannot reproduce either exactly (see rust/parsers/tests/golden_selftest.rs).
 func TestManifestCaseRulesGoSide(t *testing.T) {
 	for _, doc := range []string{
 		`{"schema_version":1,"excluded_dirs":[{"dir":"ſarif","reason":"x"}],"fixtures":[]}`,
