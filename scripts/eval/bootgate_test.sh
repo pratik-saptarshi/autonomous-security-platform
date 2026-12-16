@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # TASK-0006 eval: eval/ci/bootgate-fixtures
-# Thin harness: build the Go gate, run each fixture, assert the exit code and the
+# Test driver (ADR-0002): build the Go gate, run each fixture, assert the exit code and the
 # specific token/reason. The same assertions are then run against deliberately
 # broken gates (mutants); named assertions must FAIL there, or this eval is vacuous.
 # All gate logic lives in Go (control-plane/cmd/bootgate).

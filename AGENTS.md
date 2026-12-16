@@ -110,6 +110,8 @@ Never skip, disable, or quarantine a test to get green.
 
 On 2026-12-13, with Go 1.27.5 and cargo 1.100.1, `bootstrap.sh` run under the host's governed launcher reported 73 passed and 0 failed. That launcher rejects `--manifest-path`, so Cargo is run from `rust/`. Run from the repo root unless noted. Both toolchains are pinned: Go 1.27.5 in `go.work` and every `go.mod` (`go` and `toolchain` directives), Rust 1.100.1 in the root `rust-toolchain.toml`. `internal/ciworkflow` fails if any file, CI step or CI assertion disagrees with the pins. Cross-runner reproducibility has been observed once, for the empty kernel stub (PR #11); it is not established in general.
 
+**The pinned Go must be the `go` on your `PATH`.** `bootstrap.sh` sets `GOTOOLCHAIN=local`, so a host Go other than 1.27.5 does not auto-switch: the eval fails (19 checks failed on a host with Go 1.24.7, including "the running Go is exactly go1.27.5") rather than silently building with the wrong compiler. Either install Go 1.27.5, or let a Go 1.21 or later download it once (run `go version` inside the repository) and put its `bin` directory first on `PATH`: `export PATH="$(go env GOMODCACHE)/golang.org/toolchain@v0.0.1-go1.27.5.$(go env GOOS)-$(go env GOARCH)/bin:$PATH"`. Checked on linux/amd64 only. For Rust, `rust-toolchain.toml` selects 1.100.1; if it is not installed, run `rustup toolchain install 1.100.1 --profile minimal -c clippy -c rustfmt`.
+
 ```bash
 bash scripts/eval/bootstrap.sh                       # clean-clone eval: both builds, reproducibility check, CI wiring checks; must end "0 failed"
 go vet ./... && go test ./...                        # root module only (cmd/, internal/)

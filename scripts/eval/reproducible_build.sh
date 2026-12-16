@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # TASK-0001 SUB-0001.4 eval: reproducible kernel build.
-# Thin harness: the build is 'go build'; this script only arranges two clean
+# Test driver with logic (ADR-0002): the build is 'go build'; this script arranges two clean
 # clones, hashes, and compares. Fails closed: any missing tool, failed build,
 # empty hash, malformed record or mismatch is a non-zero exit.
 #
