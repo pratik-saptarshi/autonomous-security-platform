@@ -166,6 +166,36 @@ func TestExecBoundedRefusesInvalidDeadline(t *testing.T) {
 	}
 }
 
+// A successful wait with the local deadline already due -- but the timer
+// receive unconsumed -- is still a timeout: the decision must use the
+// monotonic expiration instant, not the timer channel.
+func TestExecBoundedDeadlineDueButUnconsumed(t *testing.T) {
+	base := time.Now()
+	calls := 0
+	old := monotonicNow
+	monotonicNow = func() time.Time {
+		calls++
+		if calls == 1 {
+			return base
+		}
+		return base.Add(2 * time.Second)
+	}
+	t.Cleanup(func() { monotonicNow = old })
+	res := ExecBounded(ExecOptions{
+		Name:           os.Args[0],
+		Args:           []string{"-test.run=^$"},
+		Deadline:       time.Second,
+		GracePeriod:    500 * time.Millisecond,
+		MaxOutputBytes: 4096,
+	})
+	if !res.TimedOut || res.Canceled {
+		t.Fatalf("deadline due at publication was not a timeout: %+v", res)
+	}
+	if res.ExitCode == 0 {
+		t.Fatalf("a timed-out run reported success: %+v", res)
+	}
+}
+
 // countingContext wraps a context and counts Err reads: the publication point
 // must take exactly one snapshot.
 type countingContext struct {

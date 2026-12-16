@@ -808,6 +808,8 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		}, "verdict is not applied"},
 		{"bootstrap-eval: artifact upload made mandatory on green", rep("if-no-files-found: ignore", "if-no-files-found: error"), `lacks "if-no-files-found: ignore"`},
 		{"bootstrap-eval: verdict error swallowed", rep(`run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict" || true`), "error swallowing"},
+		{"bootstrap-eval: apply command only printed", rep(`        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `        run: echo scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`), "lacks the exact invocation"},
+		{"bootstrap-eval: apply command only commented", rep(`        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `        # run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`), "lacks the exact invocation"},
 		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
 		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},

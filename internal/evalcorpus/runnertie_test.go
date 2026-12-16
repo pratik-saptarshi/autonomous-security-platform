@@ -69,6 +69,19 @@ func TestRunnerTieFollowsOneEvalHelperHop(t *testing.T) {
 	if problems := CheckRunnerTies(root, runnerIndex(t, "scripts/eval/bootstrap.sh")); len(problems) == 0 {
 		t.Fatal("a comment or argument mention was accepted as an invocation")
 	}
+	// The same rule applies at the helper hop: a comment or an argument in the
+	// helper body is not an invocation.
+	writeFile(t, root, ".github/workflows/ci.yml",
+		"jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n  go-checks:\n    steps:\n      - run: go test -count=1 ./... ./control-plane/...\n")
+	for _, body := range []string{
+		"# bash scripts/eval/bootstrap.sh\n",
+		"echo scripts/eval/bootstrap.sh\n",
+	} {
+		writeFile(t, root, "scripts/eval/record-verdict.sh", body)
+		if problems := CheckRunnerTies(root, runnerIndex(t, "scripts/eval/bootstrap.sh")); len(problems) == 0 {
+			t.Fatalf("helper body %q was accepted as an invocation", body)
+		}
+	}
 }
 
 // runnerIndex is a one-entry index with a passing eval and the given runner.
