@@ -223,7 +223,7 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				makeRustWorkspace(t, root)
 				writeFile(t, root, ".github/workflows/ci.yml", fixtureCI)
 			},
-			"no ci.yml cargo test invocation of rust/Cargo.toml"},
+			"not covered by any ci.yml cargo test invocation"},
 		{"cargo runner names a package outside the workspace", "cargo test -p ghost golden_selftest",
 			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
 			"not a member of the Rust workspace"},
@@ -262,7 +262,7 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, ".github/workflows/ci.yml", fixtureCI+
 					"  rust-checks:\n    steps:\n      - run: cargo test --locked --manifest-path kernel/Cargo.toml\n")
 			},
-			"no ci.yml cargo test invocation of rust/Cargo.toml"},
+			"not covered by any ci.yml cargo test invocation"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
