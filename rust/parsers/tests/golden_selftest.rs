@@ -82,6 +82,11 @@ fn golden_selftest_manifest_reads_shared_corpus() {
 fn golden_selftest_recorded_output_matches_pinned_golden() {
     let m = seed_manifest();
     let f = fixture(&m, "sarif-valid");
+    assert_eq!(
+        f.expected.normalized.as_deref(),
+        Some("normalized/sarif-valid.json"),
+        "the seed SARIF golden must stay at its pinned corpus path"
+    );
     let recorded = recorded_normalized(f);
     assert!(
         !recorded.is_empty(),
@@ -140,38 +145,65 @@ fn golden_selftest_cross_harness_outcomes_agree() {
 
     let ledger_path = repo_root().join("eval/harness/rust-golden-selftest/seed-outcomes.tsv");
     let ledger = fs::read_to_string(&ledger_path).expect("shared outcome ledger must be readable");
-    let mut reported: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for (n, line) in ledger.lines().enumerate() {
+    let reported = parse_ledger(&ledger).unwrap_or_else(|e| panic!("{}: {e}", ledger_path.display()));
+    assert_eq!(
+        reported, derived,
+        "the Rust harness's outcome set differs from the shared ledger"
+    );
+}
+
+// parse_ledger reads the cross-harness outcome ledger: comment and blank lines
+// skipped, three tab-separated columns, unique ids, a known outcome. Lines are
+// split on LF (a CRLF file is accepted by stripping the CR), but a bare CR
+// inside a column is not a line ending and is preserved, so it fails the
+// outcome check rather than being silently normalized away.
+fn parse_ledger(text: &str) -> Result<BTreeMap<String, (String, String)>, String> {
+    let mut out = BTreeMap::new();
+    for (n, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
-        assert_eq!(
-            cols.len(),
-            3,
-            "{}:{}: want 3 tab-separated columns",
-            ledger_path.display(),
-            n + 1
-        );
+        if cols.len() != 3 {
+            return Err(format!("line {}: {} columns, want 3", n + 1, cols.len()));
+        }
         let (id, format, outcome) = (cols[0], cols[1], cols[2]);
-        assert!(
-            !id.is_empty() && !format.is_empty() && !outcome.is_empty(),
-            "{}:{}: empty column",
-            ledger_path.display(),
-            n + 1
-        );
-        assert!(
-            reported
-                .insert(id.to_string(), (format.to_string(), outcome.to_string()))
-                .is_none(),
-            "{}:{}: duplicate id {id:?}",
-            ledger_path.display(),
-            n + 1
-        );
+        if id.is_empty() || format.is_empty() {
+            return Err(format!("line {}: empty column", n + 1));
+        }
+        if outcome != "accept" && outcome != "reject" {
+            return Err(format!("line {}: unknown outcome {outcome:?}", n + 1));
+        }
+        if out
+            .insert(id.to_string(), (format.to_string(), outcome.to_string()))
+            .is_some()
+        {
+            return Err(format!("line {}: duplicate id {id:?}", n + 1));
+        }
     }
+    Ok(out)
+}
+
+// Minor 3: LF and CRLF inputs are read identically, and the checked-in ledger
+// is pinned to LF (see .gitattributes).
+#[test]
+fn golden_selftest_ledger_line_endings() {
+    let lf = "# comment\nb\tvex\treject\na\tsarif\taccept\n";
+    let crlf = lf.replace('\n', "\r\n");
     assert_eq!(
-        reported, derived,
-        "the Rust harness's outcome set differs from the shared ledger"
+        parse_ledger(lf).expect("LF ledger"),
+        parse_ledger(&crlf).expect("CRLF ledger")
+    );
+    assert!(
+        parse_ledger("a\tsarif\taccept\rx\n").is_err(),
+        "a bare CR inside a column must not be normalized away"
+    );
+    let ledger_path = repo_root().join("eval/harness/rust-golden-selftest/seed-outcomes.tsv");
+    let bytes = fs::read(&ledger_path).expect("ledger readable");
+    assert!(
+        !bytes.contains(&b'\r'),
+        "{} must stay LF-only",
+        ledger_path.display()
     );
 }
 
@@ -394,4 +426,252 @@ fn golden_selftest_manifest_rejects_like_the_go_loader() {
             "{name}: accepted, want rejection"
         );
     }
+}
+
+// A valid manifest entry body, for tests about the scanner rather than the schema.
+fn fixture_entry(id: &str, format: &str, path: &str, provenance: &str) -> String {
+    let h = "0".repeat(64);
+    format!(
+        r#"{{"id":"{id}","format":"{format}","path":"{path}","sha256":"{h}","expected":{{"outcome":"reject"}},"provenance":"{provenance}"}}"#
+    )
+}
+
+// Minor 2: escapes, surrogate pairs, escape-equivalent keys and malformed UTF-8.
+#[test]
+fn golden_selftest_scanner_handles_escapes_and_surrogates() {
+    // A valid surrogate pair decodes to one scalar (U+1F600).
+    let ok = format!(
+        r#"{{"schema_version":1,"fixtures":[{}]}}"#,
+        fixture_entry("a", "sarif", "sarif/a", r"x\ud83d\ude00")
+    );
+    let m = parse_manifest(ok.as_bytes()).expect("a valid surrogate pair must be accepted");
+    assert_eq!(m.fixtures[0].provenance, "x\u{1F600}");
+
+    // Escape-equivalent keys are the same key after decoding.
+    for doc in [
+        r#"{"schema_version":1,"fixtures":[],"\u0066ixtures":[]}"#,
+        r#"{"schema_version":1,"fixtures":[{"id":"a","\u0069d":"b"}]}"#,
+    ] {
+        let err = parse_manifest(doc.as_bytes())
+            .expect_err("an escape-equivalent duplicate key must be rejected");
+        assert!(err.to_string().contains("duplicate"), "{err}");
+    }
+
+    // Lone or misordered surrogates are rejected, never repaired to U+FFFD.
+    for doc in [
+        r#"{"schema_version":1,"fixtures":[],"x":"\ud800"}"#,
+        r#"{"schema_version":1,"fixtures":[],"x":"\udc00"}"#,
+        r#"{"schema_version":1,"fixtures":[],"x":"\ud800\u0041"}"#,
+        r#"{"schema_version":1,"fixtures":[],"x":"\ud800\ud800"}"#,
+    ] {
+        let err = parse_manifest(doc.as_bytes()).expect_err("a lone surrogate must be rejected");
+        assert!(err.to_string().contains("surrogate"), "{err}");
+    }
+
+    // Invalid UTF-8 is refused before scanning.
+    let mut doc = br#"{"schema_version":1,"fixtures":[]}"#.to_vec();
+    doc.push(0xff);
+    let err = parse_manifest(&doc).expect_err("invalid UTF-8 must be rejected");
+    assert!(err.to_string().contains("UTF-8"), "{err}");
+    let overlong = b"{\"schema_version\":1,\"fixtures\":[],\"x\":\"\xc0\xaf\"}";
+    assert!(parse_manifest(overlong).is_err(), "an overlong encoding must be rejected");
+}
+
+// Minor 2: the scanner's nesting bound is exact at both sides.
+#[test]
+fn golden_selftest_scanner_depth_boundary() {
+    let doc = |n: usize| {
+        format!(
+            r#"{{"schema_version":1,"fixtures":[],"x":{}0{}}}"#,
+            "[".repeat(n),
+            "]".repeat(n)
+        )
+    };
+    // 126 nested arrays parse (then the unknown field is rejected) ...
+    let err = parse_manifest(doc(126).as_bytes()).expect_err("unknown field");
+    assert!(err.to_string().contains("unknown field"), "{err}");
+    // ... one more array exceeds the bound.
+    let err = parse_manifest(doc(127).as_bytes()).expect_err("too deep");
+    assert!(err.to_string().contains("nesting too deep"), "{err}");
+}
+
+// Minor 2: case variants are rejected at every level, not only the top.
+#[test]
+fn golden_selftest_manifest_rejects_nested_case_variant_keys() {
+    let h = "0".repeat(64);
+    let doc = format!(
+        r#"{{"schema_version":1,"fixtures":[{{"id":"a","format":"sarif","path":"sarif/a","sha256":"{h}","Expected":{{"outcome":"reject"}},"provenance":"x"}}]}}"#
+    );
+    let err = parse_manifest(doc.as_bytes()).expect_err("nested keys are case-sensitive");
+    assert!(err.to_string().contains("unknown field"), "{err}");
+}
+
+// Minor 2: numbers stay literal text, so only a plain integer version passes.
+#[test]
+fn golden_selftest_manifest_rejects_non_integer_version() {
+    for v in ["1.0", "1e0", "1E0", "1.5", "-1", "\"1\"", "true", "null"] {
+        let doc = format!(r#"{{"schema_version":{v},"fixtures":[]}}"#);
+        assert!(
+            parse_manifest(doc.as_bytes()).is_err(),
+            "schema_version {v} was accepted"
+        );
+    }
+}
+
+// Important 5: a wide object is rejected (and, with keyed duplicate detection,
+// without quadratic work inside the 1 MiB cap).
+#[test]
+fn golden_selftest_manifest_rejects_wide_object() {
+    let mut wide = String::from("{");
+    for i in 0..10_000 {
+        if i > 0 {
+            wide.push(',');
+        }
+        wide.push_str(&format!("\"k{i}\":0"));
+    }
+    wide.push('}');
+    assert!(wide.len() < 200_000);
+    let doc = format!(r#"{{"schema_version":1,"fixtures":[],"wide":{wide}}}"#);
+    let err = parse_manifest(doc.as_bytes()).expect_err("a wide unknown object is rejected");
+    assert!(err.to_string().contains("unknown field"), "{err}");
+}
+
+// Minor 1: the schema differences from the Go loader are deliberate and pinned
+// here; the Go side's matching behavior is pinned in
+// internal/evalcorpus/crossharness_test.go.
+#[test]
+fn golden_selftest_manifest_contract_divergences_from_go() {
+    // Go's typed decoder accepts an absent or null fixtures list and a null
+    // excluded_dirs as zero values; the schema says they are arrays, so Rust
+    // rejects them.
+    for doc in [
+        r#"{"schema_version":1}"#,
+        r#"{"schema_version":1,"fixtures":null}"#,
+        r#"{"schema_version":1,"excluded_dirs":null,"fixtures":[]}"#,
+    ] {
+        assert!(
+            parse_manifest(doc.as_bytes()).is_err(),
+            "Rust must reject the null/absent form {doc}"
+        );
+    }
+    // Go treats a present-but-empty reject pin as absent; Rust rejects the
+    // presence of the field.
+    let h = "0".repeat(64);
+    let reject_empty_pin = format!(
+        r#"{{"schema_version":1,"fixtures":[{{"id":"a","format":"sarif","path":"sarif/a","sha256":"{h}","expected":{{"outcome":"reject","normalized":""}},"provenance":"x"}}]}}"#
+    );
+    assert!(parse_manifest(reject_empty_pin.as_bytes()).is_err());
+
+    // Unicode case rules differ: Go's EqualFold folds ſ to s, so it refuses a
+    // "ſarif" exclusion, while Rust's ASCII reserved-name check accepts it; Go's
+    // simple lowercase maps İ to i, so it collides those ids, while Rust's full
+    // lowercase does not. Rust has no full case folding in stdlib, so this
+    // divergence is documented rather than hidden.
+    let excluded = r#"{"schema_version":1,"excluded_dirs":[{"dir":"ſarif","reason":"x"}],"fixtures":[]}"#;
+    assert!(parse_manifest(excluded.as_bytes()).is_ok());
+    let ids = format!(
+        r#"{{"schema_version":1,"fixtures":[{},{}]}}"#,
+        fixture_entry("İ", "sarif", "sarif/a", "x"),
+        fixture_entry("i", "sarif", "sarif/b", "x")
+    );
+    assert!(parse_manifest(ids.as_bytes()).is_ok());
+}
+
+// Important 5: loading is bounded to the cap + 1 bytes, so an oversize file
+// cannot be read into memory in full.
+#[test]
+fn golden_selftest_loader_bounds_file_reads() {
+    use std::cell::Cell;
+    use std::io::Read;
+    use std::rc::Rc;
+
+    use parsers::manifest::{read_capped, MAX_MANIFEST_BYTES};
+
+    struct Counting {
+        remaining: usize,
+        read: Rc<Cell<usize>>,
+    }
+    impl Read for Counting {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(self.remaining).min(4096);
+            for b in &mut buf[..n] {
+                *b = b' ';
+            }
+            self.remaining -= n;
+            self.read.set(self.read.get() + n);
+            Ok(n)
+        }
+    }
+
+    let read = Rc::new(Cell::new(0));
+    let err = read_capped(
+        Counting {
+            remaining: MAX_MANIFEST_BYTES + 1000,
+            read: read.clone(),
+        },
+        MAX_MANIFEST_BYTES,
+    )
+    .expect_err("an over-cap reader must be refused");
+    assert!(err.to_string().contains("too large"), "{err}");
+    assert_eq!(
+        read.get(),
+        MAX_MANIFEST_BYTES + 1,
+        "the reader must stop at limit + 1 bytes"
+    );
+
+    let read = Rc::new(Cell::new(0));
+    let data = read_capped(
+        Counting {
+            remaining: 42,
+            read: read.clone(),
+        },
+        MAX_MANIFEST_BYTES,
+    )
+    .expect("a short reader is accepted");
+    assert_eq!(data.len(), 42);
+    assert_eq!(read.get(), 42);
+
+    // The file-loading path enforces the same cap.
+    let dir = test_temp_dir();
+    let big = dir.join("big.json");
+    fs::write(&big, vec![b' '; MAX_MANIFEST_BYTES + 1]).unwrap();
+    let err = load_manifest(&big).expect_err("an oversize manifest file must be refused");
+    assert!(err.to_string().contains("too large"), "{err}");
+
+    let near = dir.join("near.json");
+    let mut doc = br#"{"schema_version":1,"fixtures":[]}"#.to_vec();
+    doc.resize(MAX_MANIFEST_BYTES, b' ');
+    fs::write(&near, &doc).unwrap();
+    assert_eq!(
+        load_manifest(&near)
+            .expect("a manifest exactly at the cap loads")
+            .fixtures
+            .len(),
+        0
+    );
+
+    #[cfg(unix)]
+    {
+        let link = dir.join("link.json");
+        std::os::unix::fs::symlink(&near, &link).unwrap();
+        assert!(
+            load_manifest(&link).is_err(),
+            "a symlinked manifest must be refused"
+        );
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+// test_temp_dir returns a fresh, uniquely named directory under the system
+// temp dir (zero dependencies, so no tempfile crate).
+fn test_temp_dir() -> PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let d = std::env::temp_dir().join(format!(
+        "asp-parsers-selftest-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&d).unwrap();
+    d
 }

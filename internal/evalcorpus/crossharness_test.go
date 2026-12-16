@@ -1,8 +1,11 @@
 package evalcorpus
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -16,46 +19,100 @@ import (
 // rust-checks, plus bootstrap.sh in the clean-clone eval).
 const crossHarnessLedger = "eval/harness/rust-golden-selftest/seed-outcomes.tsv"
 
+// parseOutcomeLedger reads the shared ledger: comment and blank lines skipped,
+// three tab-separated columns, unique ids, a known outcome. Lines split on LF;
+// a CRLF file is accepted by stripping the trailing CR, but a bare CR inside a
+// column is preserved, so it fails the outcome check instead of being silently
+// normalized away.
+func parseOutcomeLedger(b []byte) (map[string]string, error) {
+	out := map[string]string{}
+	for n, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		cols := strings.Split(line, "\t")
+		if len(cols) != 3 {
+			return nil, fmt.Errorf("line %d: %d columns, want 3", n+1, len(cols))
+		}
+		if cols[0] == "" || cols[1] == "" {
+			return nil, fmt.Errorf("line %d: empty column", n+1)
+		}
+		if cols[2] != "accept" && cols[2] != "reject" {
+			return nil, fmt.Errorf("line %d: unknown outcome %q", n+1, cols[2])
+		}
+		if _, dup := out[cols[0]]; dup {
+			return nil, fmt.Errorf("line %d: duplicate id %q", n+1, cols[0])
+		}
+		out[cols[0]] = cols[1] + "\t" + cols[2]
+	}
+	return out, nil
+}
+
 func TestCrossHarnessSeedOutcomeAgreement(t *testing.T) {
 	m := mustLoad(t, corpusRoot)
 	derived := map[string]string{}
 	for _, e := range m.Fixtures {
 		derived[e.ID] = e.Format + "\t" + e.Expected.Outcome
 	}
-
 	b, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(crossHarnessLedger)))
 	if err != nil {
 		t.Fatalf("read shared outcome ledger: %v", err)
 	}
-	reported := map[string]string{}
-	for n, line := range strings.Split(string(b), "\n") {
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		cols := strings.Split(line, "\t")
-		if len(cols) != 3 {
-			t.Fatalf("%s:%d: %d columns, want 3", crossHarnessLedger, n+1, len(cols))
-		}
-		if cols[0] == "" || cols[1] == "" || cols[2] == "" {
-			t.Fatalf("%s:%d: empty column", crossHarnessLedger, n+1)
-		}
-		if _, dup := reported[cols[0]]; dup {
-			t.Fatalf("%s:%d: duplicate id %q", crossHarnessLedger, n+1, cols[0])
-		}
-		reported[cols[0]] = cols[1] + "\t" + cols[2]
+	reported, err := parseOutcomeLedger(b)
+	if err != nil {
+		t.Fatalf("%s: %v", crossHarnessLedger, err)
 	}
+	if !reflect.DeepEqual(reported, derived) {
+		t.Errorf("Go harness's outcome set differs from the shared ledger:\n ledger: %v\n manifest: %v", reported, derived)
+	}
+}
 
-	if len(reported) != len(derived) {
-		t.Errorf("ledger reports %d fixtures, manifest has %d", len(reported), len(derived))
+// Minor 3: LF and CRLF ledgers read identically, and the checked-in ledger is
+// pinned to LF (see .gitattributes).
+func TestOutcomeLedgerLineEndings(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(crossHarnessLedger)))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for id, want := range derived {
-		if got, ok := reported[id]; !ok || got != want {
-			t.Errorf("%s: ledger %q, manifest %q", id, got, want)
+	if bytes.Contains(b, []byte("\r")) {
+		t.Fatalf("%s must stay LF-only", crossHarnessLedger)
+	}
+	lf, err := parseOutcomeLedger(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crlf, err := parseOutcomeLedger([]byte(strings.ReplaceAll(string(b), "\n", "\r\n")))
+	if err != nil {
+		t.Fatalf("CRLF ledger: %v", err)
+	}
+	if !reflect.DeepEqual(lf, crlf) {
+		t.Errorf("LF and CRLF ledgers differ:\n LF: %v\n CRLF: %v", lf, crlf)
+	}
+	if _, err := parseOutcomeLedger([]byte("id\tsarif\taccept\rx\n")); err == nil {
+		t.Error("a bare CR inside a column was silently normalized")
+	}
+}
+
+// Minor 1: the Go side of the case rules TASK-0004 documents as diverging from
+// the Rust reader. Go uses EqualFold for reserved corpus names and simple
+// per-rune lowercasing for identity; Rust's stdlib cannot reproduce either
+// exactly (see rust/parsers/tests/golden_selftest.rs).
+func TestManifestCaseRulesGoSide(t *testing.T) {
+	for _, doc := range []string{
+		`{"schema_version":1,"excluded_dirs":[{"dir":"ſarif","reason":"x"}],"fixtures":[]}`,
+		`{"schema_version":1,"excluded_dirs":[{"dir":"SARIF","reason":"x"}],"fixtures":[]}`,
+	} {
+		if _, err := Parse([]byte(doc)); err == nil {
+			t.Errorf("Go EqualFold should reject the reserved-name variant %q", doc)
 		}
 	}
-	for id := range reported {
-		if _, ok := derived[id]; !ok {
-			t.Errorf("%s: in the ledger but not in the manifest", id)
-		}
+	h := strings.Repeat("0", 64)
+	e := func(id, p string) string {
+		return `{"id":"` + id + `","format":"sarif","path":"` + p + `","sha256":"` + h + `","expected":{"outcome":"reject"},"provenance":"x"}`
+	}
+	ids := `{"schema_version":1,"fixtures":[` + e("İ", "sarif/a") + `,` + e("i", "sarif/b") + `]}`
+	if _, err := Parse([]byte(ids)); err == nil {
+		t.Error("Go's simple lowercase should collide the ids İ and i")
 	}
 }
