@@ -182,7 +182,7 @@ if grep -qiF "toolchains are not pinned" "$A/README.md"; then fail "README still
 if grep -qF "different runners" "$A/README.md"; then pass "README keeps the cross-runner limitation"; else fail "README dropped the cross-runner reproducibility limitation"; fi
 
 echo "-- CI workflow wiring"
-check_in "$A" "ci.yml runs the bootstrap eval" 'grep -q "scripts/eval/record-verdict.sh" .github/workflows/ci.yml && grep -q "scripts/eval/bootstrap.sh" scripts/eval/record-verdict.sh'
+check_in "$A" "ci.yml runs the bootstrap eval" 'grep -Fxq "        run: scripts/eval/record-verdict.sh \"\$RUNNER_TEMP/bootstrap-verdict\"" .github/workflows/ci.yml && grep -Fxq "scripts/eval/bootstrap.sh || status=\$?" scripts/eval/record-verdict.sh'
 check_in "$A" "ci.yml runs the commit-subject check" 'grep -q "scripts/ci/commit-subjects.sh" .github/workflows/ci.yml'
 check_in "$A" "ci.yml runs the promotion guard" 'grep -q "promotion" .github/workflows/ci.yml'
 check_in "$A" "ci.yml passes head repo and base repo to promotion guard" 'grep -q "github.event.pull_request.head.repo.full_name" .github/workflows/ci.yml && grep -q "github.repository" .github/workflows/ci.yml'
