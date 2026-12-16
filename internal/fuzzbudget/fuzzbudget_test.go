@@ -507,7 +507,7 @@ func TestRunnerCatchesPlantedFailures(t *testing.T) {
 	r := &Runner{
 		Root: root,
 		Inv:  inv,
-		Run: func(dir string, args []string, env []string, deadline time.Duration) RunResult {
+		Run: func(ctx context.Context, dir string, args []string, env []string, deadline time.Duration) RunResult {
 			if len(args) > 1 && args[1] == "-list" {
 				return RunResult{ExitCode: 0, Output: "FuzzManifestParse\nFuzzSelfTest\nok\n"}
 			}
@@ -518,7 +518,7 @@ func TestRunnerCatchesPlantedFailures(t *testing.T) {
 					return RunResult{ExitCode: 1, Output: "panic: " + MarkerForMode(mode)}
 				}
 			}
-			return RunResult{ExitCode: 0, Output: "fuzz: elapsed: 1s, execs: 10 (10/sec)\nPASS\nok\n"}
+			return fakeCampaign(args)
 		},
 		Out: io.Discard,
 	}

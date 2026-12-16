@@ -745,7 +745,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"matrix: a leg dropped", rep("        os: [ubuntu-latest, macos-latest]", "        os: [ubuntu-latest]"), "strategy must be exactly matrix.os"},
 		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
 		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
-		{"matrix: upload step removed", rep("      - uses: "+uploadPin+" # v4.6.2\n", ""), `job reproducible-build: lacks "actions/upload-artifact@`},
+		{"matrix: upload step removed", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: kernel-sha-${{ matrix.os }}\n          path: ${{ runner.temp }}/repro/kernel.sha256\n          if-no-files-found: error\n"
+			return rep(step, "")(s)
+		}, `job reproducible-build: lacks "actions/upload-artifact@`},
 		{"bootstrap-eval: fuzz crasher artifact upload removed", func(s string) string {
 			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
 			return rep(step, "")(s)
