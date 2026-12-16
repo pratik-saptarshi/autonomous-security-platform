@@ -12,10 +12,14 @@ package evalcorpus
 //
 // It is a static check, not a proof of execution: it never runs the eval or the
 // test, so it cannot show that the test passes, or that a TestMain or t.Skip
-// does not stop it from running. Fail closed: an unreadable
-// input, an empty command set, an unsupported go test flag, an unrecognised
-// runner form, a pattern that matches nothing, or a test file whose build
-// constraints may exclude it from CI's build is a problem, never a pass.
+// does not stop it from running. It also matches command text only: it does not
+// evaluate GitHub Actions job/step `if:` conditions or continue-on-error, so a
+// conditionally skipped command still counts here. internal/ciworkflow pins
+// the shape and conditions of ci.yml separately, including the rust-checks
+// commands. Fail closed: an unreadable input, an empty command set, an
+// unsupported flag, an unrecognised runner form, a pattern that matches
+// nothing, or a test file whose build constraints may exclude it from CI's
+// build is a problem, never a pass.
 
 import (
 	"errors"
