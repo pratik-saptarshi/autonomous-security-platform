@@ -1,8 +1,8 @@
 # Gate evidence and completion records (SDD policy, 2026-12-16)
 
-Status: **working policy established 2026-12-16 under the owner's instruction to fix gaps
-found by adversarial review of the M0→R0→R1 plan.** The owner may amend it; it does not
-change any adopted plan document and is not a platform gate artifact.
+Status: **owner-ratified 2026-12-16 (D3).** Established under the owner's instruction to
+fix gaps found by adversarial review of the M0→R0→R1 plan. The owner may amend it; it does
+not change any adopted plan document and is not a platform gate artifact.
 
 ## 1. Two different things called "receipt"
 
@@ -64,14 +64,15 @@ decision changes scope.
   authorize later ones.
 - Every run count is reported by seat; unknown/unattributed work is written as unknown,
   not zero, and cannot clear a midpoint trigger.
-- Current accounting: 39 reported on `develop` after TASK-0004 (12); with pending PR #22
-  TASK-0005 (12) the reported subtotal is 51, leaving at most 113 conditional runs. See
-  `docs/sdd/run-budget.md`.
-- The owner confirms the working calendar/cutoff and, before the midpoint, records one
-  pre-agreed option: (A) re-scope to a vertical slice, (B) extend the box with a new
-  denominator, or (C) continue with a recorded override. The ledger's provisional
-  Monday–Friday no-holiday date is day 7 = 2026-12-22 (day 8 = 2026-12-23); it is an
-  assumption, not an owner-confirmed cutoff.
+- Current accounting: **51 reported on `develop`** after TASK-0004 (12) and
+  TASK-0005 (12) merged (27 original), leaving **at most 113 conditional runs** before
+  unknown charges. TASK-0004/0005 overruns are accepted as a recorded exception (D2,
+  2026-12-16). See `docs/sdd/run-budget.md`.
+- Owner confirmed the working calendar/cutoff (D2, 2026-12-16): Monday–Friday, no
+  holidays, 2026-12-14 = day 1; day 7 = 2026-12-22, day 8 = 2026-12-23. Before the midpoint
+  the owner records one pre-agreed option: (A) re-scope to a vertical slice, (B) extend the
+  box with a new denominator, or (C) continue with a recorded override; the choice is due by
+  day 6 (2026-12-21).
 - Stop/re-scope triggers: fewer than 21 of 41 core tasks with evidenced GREEN completion
   records, or 124+ core runs consumed with CAP-0 incomplete. Unknown spend does not clear
   either trigger.
