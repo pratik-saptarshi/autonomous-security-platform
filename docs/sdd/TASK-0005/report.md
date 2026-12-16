@@ -30,6 +30,11 @@ seat. That is a process defect; it needs an owner/controller disposition and is
 not repaired by this note. The note establishes the assignments for review, not
 the required prior record or allowlist enforcement. The brief is not edited.
 
+Controller disposition (2026-12-16, recorded without backdating): the late seat
+record is accepted for TASK-0005 as a process defect. Corrective action: future
+task briefs name the implementer and reviewer seats before dispatch. The owner
+may overrule this disposition.
+
 ## Domain-model check
 
 The task introduces no domain term, invariant or context boundary beyond those
@@ -126,6 +131,29 @@ FAIL
 The CLI failure is the defect itself: a controls-only inventory was accepted by
 the parser and reached a run.
 
+### Round-2 RED run (`71495cd`)
+
+Files: `internal/fuzzbudget/exec_test.go`,
+`internal/fuzzbudget/fuzzbudget_test.go`, `cmd/fuzzbudget/main_test.go`,
+`internal/ciworkflow/ciworkflow_test.go`.
+
+```
+$ go test -count=1 ./internal/fuzzbudget ./cmd/fuzzbudget ./internal/ciworkflow
+cmd/fuzzbudget/main_test.go:25:48: too many arguments in call to run
+internal/fuzzbudget/exec_test.go:96:9: res.Canceled undefined (type RunResult has no field or method Canceled)
+internal/fuzzbudget/exec_test.go:116:3: unknown field Ctx in struct literal of type ExecOptions
+internal/fuzzbudget/fuzzbudget_test.go:304:39: too many arguments in call to CampaignEvidence
+...
+--- FAIL: TestRealWorkflowShape (0.00s)
+    ciworkflow_test.go:636: ci.yml: job bootstrap-eval: lacks "actions/upload-artifact@..."
+          job bootstrap-eval: lacks "name: fuzz-crashers"
+          job bootstrap-eval: lacks "path: ${{ runner.temp }}/asp-fuzz-crashers"
+          job bootstrap-eval: lacks "if-no-files-found: ignore"
+```
+
+The failures are the round-2 gaps: no cancellation/descendant handling, no
+completion check, no artifact export.
+
 ## GREEN
 
 ### The eval (final run at `c153969`, full budget)
@@ -192,6 +220,34 @@ test-side corrections (tail marker, symlink wording) were not yet committed;
 the clean clone caught it. After `c153969` it is 76/0. Bootstrap now takes
 about two minutes longer because the fuzz eval runs inside it.
 
+### Round-2 verification (final tree `930620b`)
+
+```
+$ go test -count=1 -race ./internal/fuzzbudget ./cmd/fuzzbudget
+ok  .../internal/fuzzbudget  4.842s
+ok  .../cmd/fuzzbudget       1.133s
+
+$ bash scripts/eval/fuzz-budget.sh
+PASS: FuzzManifestParse: campaign measured 1m1s, 831150 execs, no panic, limit escape or non-contract error
+PASS: FuzzEvalIndexParse: campaign measured 1m2s, 204991 execs, no panic, limit escape or non-contract error
+PASS: FuzzSelfTest: campaign measured 1s, 17480 execs, no panic, limit escape or non-contract error
+PASS: planted panic detected and reported
+PASS: planted limit detected and reported
+PASS: planted noncontract detected and reported
+fuzzbudget: 3 target(s) green; crasher promotion clean
+fuzzbudget: crasher promotion clean
+fuzzbudget: crasher promotion clean
+PASS: crasher-promotion check refused an unpromoted crasher
+standalone eval exit=0
+
+$ bash scripts/eval/bootstrap.sh
+== result: 76 passed, 0 failed ==
+```
+
+The PASS lines now carry the measured elapsed interval and exec count. The
+elapsed time can exceed the budget by a second or two (observed 1m1s/1m2s);
+the completion check accepts the budget within a one-second tolerance.
+
 ## Registry disposition (eval/index.json)
 
 `eval/fuzz/budget-run` is `passing` with its files listed (all 17 TASK-0005
@@ -233,17 +289,22 @@ unchanged.
 - `40529a1` `test(fuzz): isolate the campaign and assert the exact promotion rejection`
 - `f73bf24` `docs(eval): reflect the promoted fuzz eval and its full file set`
 - `c153969` `test(fuzzbudget): align tail and symlink expectations with the bounded executor` (test correction caught by bootstrap)
-- this report update (`docs(sdd): record the TASK-0005 review fix round`)
+- `71495cd` `test(fuzzbudget): pin group reaping, cancellation and completion evidence` (round-2 RED)
+- `c4d286f` `test(fuzzbudget): fix the round-2 fake signatures and matrix upload anchor` (test correction)
+- `4ec87c5` `feat(fuzzbudget): reconcile process groups and require campaign completion` (round-2 GREEN)
+- `782676f` `ci: upload retained fuzz crashers from the bootstrap eval`
+- `930620b` `test(fuzz): whitelist -target and run the campaign from one isolated source`
+- this report update (`docs(sdd): record the TASK-0005 round-2 review fixes`)
 
 ## Fix round 1 dispositions (review at `fe07473`)
 
 | Finding | Disposition |
 |---|---|
 | I1: the budget is not an enforced command deadline | **FIXED.** `ExecBounded` (`internal/fuzzbudget/exec.go`) runs the whole child under a hard parent deadline `FuzzDeadline(budget) = budget + 60 s startup + 15 s teardown`; on expiry it SIGINTs the process group, then SIGKILLs it after a 10 s grace, with `WaitDelay` bounding the output drain. `ClassifyRun` reports a timeout as a failure before anything else, even on exit 0. Output is drained into a 256 KiB tail, never buffered whole. Tests: `TestExecBoundedKillsStuckCommand` (the child ignores SIGINT, so escalation is exercised), `TestExecBoundedBoundsOutput`, `TestExecBoundedRefusesInvalidDeadline`, `TestTailBuffer`, `TestFuzzDeadline`, and the timeout cases of `TestClassifyRun`. |
-| I2: a positive budget can be reported with no active campaign | **FIXED.** `CampaignEvidence` requires at least one `fuzz: elapsed ... execs: N` line with N > 0 and refuses skip, cancellation, hung-worker and backup-timeout markers; empty output (including `F.Skip` before `F.Fuzz`) is refused. `ParseInventory` now requires at least one working row, so a controls-only inventory fails. PASS lines report the measured exec count. Tests: `TestCampaignEvidence`, `TestParseInventoryRejects` (`controls only`), `TestCLIRunRefusesControlsOnlyInventory`, and the no-work/skip cases of `TestRunnerRefusesUndetectedOrUnexpected`. |
+| I2: a positive budget can be reported with no active campaign | **FIXED.** `CampaignEvidence` requires at least one `fuzz: elapsed ... execs: N` line with N > 0 and refuses skip, cancellation, hung-worker and backup-timeout markers; empty output (including `F.Skip` before `F.Fuzz`) is refused. `ParseInventory` now requires at least one working row, so a controls-only inventory fails. PASS lines report the measured exec count (round 1 still printed the configured seconds; round 2 reports the measured elapsed time and exec count). Tests: `TestCampaignEvidence`, `TestParseInventoryRejects` (`controls only`), `TestCLIRunRefusesControlsOnlyInventory`, and the no-work/skip cases of `TestRunnerRefusesUndetectedOrUnexpected`. |
 | I3: the shell promotion probe accepts any nonzero | **FIXED.** The driver builds one binary, reuses it, and requires the probe to exit exactly 1 with the `no manifest entry` diagnostic (usage/build errors are rejected). Witness of the old defect: `check-crashers -root /nonexistent` exits 1 for an infrastructure error, which the old `if ...; then fail; fi` would have accepted as a rejection. |
 | I4: promotion trusts a declared digest | **FIXED.** `CheckCrashers` now requires the matching manifest entry's fixture path to exist (via `lstatUnder`) and streams its sha256: a missing or mismatched fixture is a problem. A symlinked root or a symlinked `testdata`/`fuzz` path is refused instead of silently skipped, and crasher/fixture hashes are streamed, never read whole. Tests: `TestCheckCrashers` (success fixture now creates the file; missing and mismatched fixtures covered), `TestCheckCrashersRefusesSymlinkedCorpus`. |
-| I5: the standalone eval can dirty the worktree; CI discards the repro | **FIXED.** The driver runs the campaign on a disposable clone and keeps a bounded retention path (`<tree>/retained`, 16 files × 1 MiB) only when a crasher was actually retained; the temp tree is kept and printed in that case. The promotion check runs against both the campaign output and the gate source, read-only. End-to-end proof in a throwaway mutated clone (never this branch): a panicking target produced a crasher in the isolated clone, it was retained under `retained/`, and the invoking clone's `git status` stayed clean. ADR-0002 conditions kept: temp dir, local clone, offline read-only Go env, no secrets. |
+| I5: the standalone eval can dirty the worktree; CI discards the repro | **FIXED.** The driver runs the campaign on a disposable clone and keeps a bounded retention path (`<tree>/retained`, 16 files × 1 MiB) only when a crasher was actually retained; the temp tree is kept and printed in that case. The promotion check runs against both the campaign output and the gate source, read-only. End-to-end proof in a throwaway mutated clone (never this branch): a panicking target produced a crasher in the isolated clone, it was retained under the private tree's `retained/`, and the invoking clone's `git status` stayed clean. Round 2 corrects the retention design: on CI it defaults to `$RUNNER_TEMP/asp-fuzz-crashers`, which the bootstrap job uploads as an artifact, and the disposable clone is no longer preserved merely because a crasher was kept. ADR-0002 conditions kept: temp dir, local clone, offline read-only Go env, no secrets. |
 | I6: validation and execution can use different inputs; containment | **FIXED.** The unsupported `-inventory` override is removed: one inventory is validated, seeded and run. `LoadInventoryFile` validates `validRepoRel`, refuses a symlinked root, and reads at most 1 MiB + 1 through a limit reader. Package operands resolve through `lstatUnder` to one real in-root directory (no `...`, no symlink, no escape), and every command runs with that directory as its working directory and `.` as the operand, so no path operand can escape. Tests: `TestLoadInventoryFailsClosed`, `TestLoadInventoryRefusesSymlinkedRoot`, `TestLoadInventoryBoundsRead`, `TestTargetDirIsContained`, `TestFuzzArgs`. |
 | I7: the A5-R1 pre-work seat record is absent | **RECORDED, not repaired.** Dated late disposition in the seat record above, not backdated; the process defect needs an owner/controller disposition. |
 
@@ -258,6 +319,18 @@ Minor dispositions:
 - Report corrections: the `894a0d8` entry now says four calls, the mutation
   results below are labelled implementer observations, and the failure classes
   are described precisely.
+
+## Fix round 2 dispositions (review at `88d9d12`)
+
+| Finding | Disposition |
+|---|---|
+| I1: process-group cleanup after the leader exits; no CLI cancellation | **FIXED.** `ExecBounded` carries a context, reports cancellation separately from a deadline, and reconciles the child's process group after `Wait` (`reapGroup`), so a descendant that outlives the leader and ignores SIGINT is killed. The CLI installs SIGINT/SIGTERM cancellation and treats interruption as a failure. Tests: `TestExecBoundedReapsDescendantAfterLeaderExit` (leader spawns a SIGINT-ignoring heartbeat descendant then exits; the heartbeat stops), `TestExecBoundedCancellationKillsGroup`, the canceled cases of `TestClassifyRun`, and `TestCLICanceledContextIsFailure`. |
+| I2: interrupted campaign with progress can pass | **FIXED.** `CampaignEvidence` returns the measured elapsed interval and exec count, refuses a run whose last elapsed is more than one second short of the budget (an interrupt exits 0 with statistics), and treats `interrupted` as a refusal marker; cancellation is propagated from the executor, not inferred from console text. PASS lines report measured values. Tests: quiet-interrupt-after-progress rejected, one-second tolerance accepted, normal completion accepted, and the runner-level `TestRunnerRejectsInterruptedCampaignWithProgress`. |
+| I5: shell isolation, retention, export | **FIXED.** Only the documented `-target` selector is accepted at the shell boundary (no repeated/overriding `-root`/`-retain` or arbitrary flags); the runner is built from the same disposable clone the campaign runs in; the campaign output and the gate source are both checked on both paths; retained reproducers default to `$RUNNER_TEMP/asp-fuzz-crashers` on CI and are uploaded by the bootstrap-eval job with the pinned upload-artifact action (`if-no-files-found: ignore`, no step-level `if:`), pinned by `internal/ciworkflow` with a removal mutant; the clone is no longer preserved merely because a crasher was kept. |
+| I7: explicit disposition | **RECORDED.** Controller disposition in the seat record above, dated 2026-12-16 and not backdated. |
+| Minor: exact Go pin | **FIXED.** The standalone driver asserts `go version` is exactly go1.27.5 under `GOTOOLCHAIN=local`. |
+| Minor: dropped direct ClassifyRun cases | **FIXED.** The working fatal-runtime and runner-error `-1` cases are restored. |
+| Minor: report overstatements | **CORRECTED in this revision**: measured duration, CI retention/artifact, both-path gate checks, and clone-only source provenance are stated; the `-retain` path is no longer described as only the private tree. |
 
 ## Mutation and negative proofs
 
@@ -298,6 +371,16 @@ mismatched fixture are each refused.
   not with a real fuzz-discovered platform crasher.
 - Process-group cleanup is Unix-only; the non-Unix fallback signals only the
   direct child and is untested there.
+- The reused process-group id leaves a narrow pid-reuse window between `Wait`
+  and the group sweep; the descendant proof uses a heartbeat file, not a
+  formal absence proof.
+- The CLI signal handler is thin: its canceled-context path is unit-tested, but
+  a real terminal SIGINT during a long campaign was not exercised.
+- The CI artifact upload is pinned by the `ciworkflow` text test but has never
+  run on GitHub for this eval; its runtime behaviour is unverified.
+- Campaign completion is judged from Go's console statistics with a
+  one-second tolerance; a future output-format change fails closed as "no
+  campaign evidence" rather than being silently accepted.
 - The reads still lstat then open (a narrow TOCTOU remains); containment comes
   from per-component checks and executing with `.` in the verified directory,
   not from an open file descriptor held across exec.
