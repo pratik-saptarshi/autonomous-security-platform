@@ -66,3 +66,6 @@ Status: **D1–D11 decided 2026-12-16.** D1 was authorized and executed; for D2�
   an owner input before R1 entry.
 - **D11 — adopted 2026-12-16:** create authoritative briefs, ledger rows and board cards
   for TASK-0106–0111 with corrected titles/ledger; sync via `projectsync` after merge.
+  **Executed after PR #25 merged as `c73c421`:** projectsync diff 6 create / 2 update,
+  apply 14 mutations in 26 GraphQL calls, verify 0 to create / 0 to update / 0 untitled;
+  board now 114 task cards (TASK-0106–0111 created; TASK-0001/TASK-0006 Done).
