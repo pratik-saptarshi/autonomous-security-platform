@@ -1,7 +1,7 @@
 // Command fuzzbudget is the TASK-0005 fuzz budget runner.
 //
 //	usage:
-//	  fuzzbudget run [-root DIR] [-inventory FILE] [-target FUZZ]...
+//	  fuzzbudget run [-root DIR] [-target FUZZ]... [-retain DIR]
 //	  fuzzbudget check-crashers [-root DIR]
 //
 // Exit codes: 0 all checks pass, 1 a check failed, 2 usage or flag error. It is
@@ -19,7 +19,7 @@ import (
 )
 
 const usage = `usage:
-  fuzzbudget run [-root DIR] [-inventory FILE] [-target FUZZ]...
+  fuzzbudget run [-root DIR] [-target FUZZ]... [-retain DIR]
   fuzzbudget check-crashers [-root DIR]
 `
 
@@ -41,17 +41,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("run", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		root := fs.String("root", ".", "repository root")
-		inventory := fs.String("inventory", fuzzbudget.InventoryPath, "target inventory, relative to the root")
+		retain := fs.String("retain", "", "on failure, copy found crashers here (bounded)")
 		var targets stringList
 		fs.Var(&targets, "target", "run only this fuzz target (repeatable)")
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
 		}
-		if fs.NArg() != 0 || *root == "" || *inventory == "" {
+		if fs.NArg() != 0 || *root == "" {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		return runBudget(*root, *inventory, targets, stdout, stderr)
+		return runBudget(*root, targets, *retain, stdout, stderr)
 	case "check-crashers":
 		fs := flag.NewFlagSet("check-crashers", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -77,8 +77,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-func runBudget(root, inventory string, targets []string, stdout, stderr io.Writer) int {
-	inv, err := fuzzbudget.LoadInventoryFile(root, inventory)
+func runBudget(root string, targets []string, retain string, stdout, stderr io.Writer) int {
+	inv, err := fuzzbudget.LoadInventory(root)
 	if err != nil {
 		fmt.Fprintf(stderr, "fuzzbudget: %v\n", err)
 		return 1
@@ -94,10 +94,19 @@ func runBudget(root, inventory string, targets []string, stdout, stderr io.Write
 		}
 		return 1
 	}
-	r := &fuzzbudget.Runner{Root: root, Inv: inv, Run: fuzzbudget.GoRun(root), Out: stdout}
+	r := &fuzzbudget.Runner{Root: root, Inv: inv, Run: fuzzbudget.GoRun(), Out: stdout}
 	if problems := r.RunAll(selected); len(problems) > 0 {
 		for _, p := range problems {
 			fmt.Fprintf(stderr, "fuzzbudget: %v\n", p)
+		}
+		if retain != "" {
+			retained, notes := fuzzbudget.RetainCrashers(root, retain, fuzzbudget.MaxRetainedCrashers, fuzzbudget.MaxRetainedCrasherBytes)
+			for _, p := range retained {
+				fmt.Fprintf(stderr, "fuzzbudget: retained %s\n", p)
+			}
+			for _, n := range notes {
+				fmt.Fprintf(stderr, "fuzzbudget: retention: %v\n", n)
+			}
 		}
 		return 1
 	}

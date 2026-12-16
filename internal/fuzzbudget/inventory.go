@@ -12,6 +12,7 @@ package fuzzbudget
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -90,7 +91,7 @@ func ParseInventory(data []byte) (*Inventory, error) {
 	}
 	inv := &Inventory{}
 	seen := map[string]bool{}
-	selftests := 0
+	selftests, workings := 0, 0
 	for n, line := range strings.Split(string(data), "\n") {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -119,6 +120,7 @@ func ParseInventory(data []byte) (*Inventory, error) {
 		switch Kind(kind) {
 		case KindWorking:
 			t.Kind = KindWorking
+			workings++
 		case KindSelfTest:
 			t.Kind = KindSelfTest
 			selftests++
@@ -161,12 +163,24 @@ func ParseInventory(data []byte) (*Inventory, error) {
 	if selftests != 1 {
 		return nil, fmt.Errorf("inventory: %d self-test targets, want exactly 1", selftests)
 	}
+	if workings == 0 {
+		return nil, errors.New("inventory: no working targets (a self-test alone proves nothing)")
+	}
 	return inv, nil
 }
 
-// LoadInventoryFile reads and validates an inventory at rel under root. A
-// symlinked inventory or path component is refused.
+// LoadInventoryFile reads and validates an inventory at rel under root. rel
+// must be a clean repository-relative path, and the root, rel and every parent
+// component must be real (no symlink). The read is bounded before allocation.
 func LoadInventoryFile(root, rel string) (*Inventory, error) {
+	if !validRepoRel(rel) {
+		return nil, fmt.Errorf("inventory path %q is not a clean repo-relative path", rel)
+	}
+	if fi, err := os.Lstat(root); err != nil {
+		return nil, err
+	} else if fi.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("inventory root %s is a symlink", root)
+	}
 	fi, err := lstatUnder(root, rel)
 	if err != nil {
 		return nil, err
@@ -177,9 +191,17 @@ func LoadInventoryFile(root, rel string) (*Inventory, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: not a regular file", rel)
 	}
-	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, MaxInventoryBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > MaxInventoryBytes {
+		return nil, fmt.Errorf("inventory: too large (over %d bytes)", MaxInventoryBytes)
 	}
 	return ParseInventory(b)
 }
