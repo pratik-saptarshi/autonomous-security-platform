@@ -69,7 +69,7 @@ var allowedUses = map[string]bool{
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
 	"boot-gate":       {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
-	"bootstrap-eval":  {"scripts/eval/bootstrap.sh", "bootstrap-verdict", "scripts/eval/apply-verdict.sh", uploadPin, "name: fuzz-crashers", "path: ${{ runner.temp }}/asp-fuzz-crashers", "if-no-files-found: ignore"},
+	"bootstrap-eval":  {"scripts/eval/record-verdict.sh", "bootstrap-verdict", "scripts/eval/apply-verdict.sh", uploadPin, "name: fuzz-crashers", "path: ${{ runner.temp }}/asp-fuzz-crashers", "if-no-files-found: ignore"},
 	"commit-subjects": {"scripts/ci/commit-subjects.sh"},
 	"promotion-guard": {"ciguard promotion"},
 	"eval-promotion": {"fetch-depth: 0", "go build -trimpath -o bin/evalpromote ./cmd/evalpromote",
@@ -209,7 +209,7 @@ func checkBootFiles(body string) []string {
 // condition; without the final step a failed eval could leave the job green.
 func checkBootstrapHandoff(body string) []string {
 	var problems []string
-	record := strings.Index(body, "bootstrap-verdict")
+	record := strings.Index(body, "scripts/eval/record-verdict.sh")
 	upload := strings.Index(body, "name: fuzz-crashers")
 	apply := strings.Index(body, "scripts/eval/apply-verdict.sh")
 	switch {
@@ -221,6 +221,14 @@ func checkBootstrapHandoff(body string) []string {
 		problems = append(problems, "job bootstrap-eval: the recorded bootstrap verdict is not applied")
 	case !(record < upload && upload < apply):
 		problems = append(problems, "job bootstrap-eval: verdict handoff out of order (record, upload, apply)")
+	}
+	for _, s := range []string{
+		`scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`,
+		`scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`,
+	} {
+		if !strings.Contains(body, s) {
+			problems = append(problems, fmt.Sprintf("job bootstrap-eval: lacks the exact invocation %q", s))
+		}
 	}
 	if n := strings.Count(body, "name: fuzz-crashers"); n != 1 {
 		problems = append(problems, fmt.Sprintf("job bootstrap-eval: %d fuzz crasher uploads, want exactly 1", n))
@@ -784,9 +792,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 			return rep(step, "")(s)
 		}, `job bootstrap-eval: lacks "name: fuzz-crashers"`},
 		{"bootstrap-eval: verdict not recorded before the upload", func(s string) string {
-			step := "      - name: bootstrap eval (verdict recorded)\n        run: |\n          if scripts/eval/bootstrap.sh; then\n            printf '0\\n' > \"$RUNNER_TEMP/bootstrap-verdict\"\n          else\n            printf '%s\\n' \"$?\" > \"$RUNNER_TEMP/bootstrap-verdict\"\n          fi\n"
+			step := "      - name: bootstrap eval (verdict recorded)\n        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
 			return rep(step, "      - run: scripts/eval/bootstrap.sh\n")(s)
 		}, "verdict handoff out of order"},
+		{"bootstrap-eval: verdict path dropped from the record step", rep(`scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, "scripts/eval/record-verdict.sh"), "lacks the exact invocation"},
 		{"bootstrap-eval: upload before the verdict", func(s string) string {
 			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
 			s = strings.Replace(s, step, "", 1)
@@ -968,6 +977,8 @@ func TestApplyVerdictScript(t *testing.T) {
 		{"missing verdict", "", true, 1, "missing"},
 		{"empty verdict", "", false, 1, "invalid"},
 		{"not a number", "x\n", false, 1, "invalid"},
+		{"NUL byte after the digit", "0\x00\n", false, 1, "invalid"},
+		{"two records", "0\n0\n", false, 1, "invalid"},
 		{"negative", "-1\n", false, 1, "invalid"},
 		{"out of range", "256\n", false, 1, "out of range"},
 	}
@@ -995,5 +1006,74 @@ func TestApplyVerdictScript(t *testing.T) {
 				t.Fatalf("output %q lacks %q", out, c.wantOut)
 			}
 		})
+	}
+}
+
+// runVerdictChain stages the real record/apply helpers around a synthetic
+// bootstrap exit, so the failed-run export handoff is exercised end to end.
+func runVerdictChain(t *testing.T, bootstrapExit int, mutateRecord func(string) string) (applyCode int, applyOut string) {
+	t.Helper()
+	repo := filepath.Join("..", "..")
+	recordSrc, err := os.ReadFile(filepath.Join(repo, "scripts", "eval", "record-verdict.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	applySrc, err := os.ReadFile(filepath.Join(repo, "scripts", "eval", "apply-verdict.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := string(recordSrc)
+	if mutateRecord != nil {
+		record = mutateRecord(record)
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "scripts", "eval"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"scripts/eval/bootstrap.sh":      fmt.Sprintf("#!/usr/bin/env bash\nexit %d\n", bootstrapExit),
+		"scripts/eval/record-verdict.sh": record,
+		"scripts/eval/apply-verdict.sh":  string(applySrc),
+	} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	verdict := filepath.Join(root, "verdict")
+	rec := exec.Command("bash", "scripts/eval/record-verdict.sh", verdict)
+	rec.Dir = root
+	if out, err := rec.CombinedOutput(); err != nil {
+		t.Fatalf("record failed: %v (%s)", err, out)
+	}
+	app := exec.Command("bash", "scripts/eval/apply-verdict.sh", verdict)
+	app.Dir = root
+	out, err := app.CombinedOutput()
+	if err == nil {
+		return 0, string(out)
+	}
+	ee, ok := err.(*exec.ExitError)
+	if !ok {
+		t.Fatalf("apply: %v", err)
+	}
+	return ee.ExitCode(), string(out)
+}
+
+// TestVerdictHandoffPreservesFailure: a failed bootstrap is recorded exactly,
+// exported (the record step succeeds), and applied so the job stays red. A
+// mutation that records success instead of $? must be observable.
+func TestVerdictHandoffPreservesFailure(t *testing.T) {
+	if code, out := runVerdictChain(t, 7, nil); code != 7 || !strings.Contains(out, "exited 7") {
+		t.Fatalf("failed bootstrap verdict = %d, %q; want 7", code, out)
+	}
+	if code, _ := runVerdictChain(t, 0, nil); code != 0 {
+		t.Fatalf("successful bootstrap verdict = %d, want 0", code)
+	}
+	if code, _ := runVerdictChain(t, 7, func(s string) string {
+		if !strings.Contains(s, "status=$?") {
+			t.Fatalf("record helper no longer captures $?: %q", s)
+		}
+		return strings.Replace(s, "status=$?", "status=0", 1)
+	}); code != 0 {
+		t.Fatalf("mutation was not observable: apply exit %d, want 0", code)
 	}
 }

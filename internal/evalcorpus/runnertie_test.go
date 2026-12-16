@@ -33,20 +33,41 @@ func TestPassingEvalRunnersAreExecutedByCI(t *testing.T) {
 	}
 }
 
-// TestRunsScriptRecognizesConditionalInvocation: recording a verdict requires
-// `if scripts/eval/bootstrap.sh; then`, which is still an invocation. A
-// mention in a comment or as an argument is not.
-func TestRunsScriptRecognizesConditionalInvocation(t *testing.T) {
+// TestRunsScriptDoesNotCountMentions: the matcher stays conservative. A
+// comment, an argument or a conditional wrapper is not counted as an
+// invocation of the script itself; the one-hop helper chain in
+// CheckRunnerTies covers a real helper invocation.
+func TestRunsScriptDoesNotCountMentions(t *testing.T) {
 	cases := map[string]bool{
-		"      - run: scripts/eval/bootstrap.sh\n":                                                         true,
-		"      - run: |\n          if scripts/eval/bootstrap.sh; then\n            echo 0\n          fi\n": true,
-		"      - run: echo scripts/eval/bootstrap.sh\n":                                                    false,
-		"# runs scripts/eval/bootstrap.sh\n":                                                               false,
+		"      - run: scripts/eval/bootstrap.sh\n":      true,
+		"      - run: bash scripts/eval/bootstrap.sh\n": true,
+		"      - run: echo scripts/eval/bootstrap.sh\n": false,
+		"# runs scripts/eval/bootstrap.sh\n":            false,
+		"      - run: |\n          if scripts/eval/bootstrap.sh; then\n            echo 0\n          fi\n": false,
 	}
 	for text, want := range cases {
 		if got := runsScript(text, "scripts/eval/bootstrap.sh"); got != want {
 			t.Errorf("runsScript(%q) = %v, want %v", text, got, want)
 		}
+	}
+}
+
+// TestRunnerTieFollowsOneEvalHelperHop: CI may invoke a scripts/eval helper
+// that invokes the runner, as the bootstrap verdict handoff does. The hop is
+// exact and one level deep; a comment or a quoted mention is not an invocation.
+func TestRunnerTieFollowsOneEvalHelperHop(t *testing.T) {
+	root := runnerFixture(t)
+	writeFile(t, root, "scripts/eval/record-verdict.sh", "scripts/eval/bootstrap.sh || status=$?\n")
+	writeFile(t, root, ".github/workflows/ci.yml",
+		"jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n  go-checks:\n    steps:\n      - run: go test -count=1 ./... ./control-plane/...\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "scripts/eval/bootstrap.sh")); len(problems) != 0 {
+		t.Fatalf("helper chain not followed: %v", problems)
+	}
+	// A mention that is not an invocation must not tie.
+	writeFile(t, root, ".github/workflows/ci.yml",
+		"jobs:\n  bootstrap-eval:\n    steps:\n      # scripts/eval/record-verdict.sh\n      - run: echo scripts/eval/record-verdict.sh\n  go-checks:\n    steps:\n      - run: go test -count=1 ./... ./control-plane/...\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "scripts/eval/bootstrap.sh")); len(problems) == 0 {
+		t.Fatal("a comment or argument mention was accepted as an invocation")
 	}
 }
 

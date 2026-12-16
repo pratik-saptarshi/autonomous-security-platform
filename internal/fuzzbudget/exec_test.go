@@ -166,6 +166,66 @@ func TestExecBoundedRefusesInvalidDeadline(t *testing.T) {
 	}
 }
 
+// countingContext wraps a context and counts Err reads: the publication point
+// must take exactly one snapshot.
+type countingContext struct {
+	context.Context
+	calls int
+}
+
+func (c *countingContext) Err() error {
+	c.calls++
+	return c.Context.Err()
+}
+
+func TestPublicationStateSingleSnapshot(t *testing.T) {
+	ctx := &countingContext{Context: context.Background()}
+	if timedOut, canceled := publicationState(ctx, false); timedOut || canceled {
+		t.Fatalf("live context classified done: %v %v", timedOut, canceled)
+	}
+	if ctx.calls != 1 {
+		t.Fatalf("context Err read %d times, want exactly 1", ctx.calls)
+	}
+
+	// A fired deadline wins over any parent state.
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if timedOut, canceled := publicationState(canceledCtx, true); !timedOut || canceled {
+		t.Fatalf("deadline precedence lost: %v %v", timedOut, canceled)
+	}
+	// A parent deadline is a timeout...
+	deadlineCtx, deadlineCancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer deadlineCancel()
+	time.Sleep(time.Millisecond)
+	if timedOut, canceled := publicationState(deadlineCtx, false); !timedOut || canceled {
+		t.Fatalf("parent deadline misclassified: %v %v", timedOut, canceled)
+	}
+	// ...and a parent cancellation is not.
+	if timedOut, canceled := publicationState(canceledCtx, false); timedOut || !canceled {
+		t.Fatalf("cancellation misclassified: %v %v", timedOut, canceled)
+	}
+}
+
+// A successful wait result is still published as done when the context is
+// already canceled: the classification is a single snapshot at that point.
+func TestExecBoundedSingleContextSnapshot(t *testing.T) {
+	ctx := &countingContext{Context: context.Background()}
+	res := ExecBounded(ExecOptions{
+		Ctx:            ctx,
+		Name:           os.Args[0],
+		Args:           []string{"-test.run=^$"},
+		Deadline:       time.Minute,
+		GracePeriod:    500 * time.Millisecond,
+		MaxOutputBytes: 4096,
+	})
+	if res.TimedOut || res.Canceled || res.ExitCode != 0 {
+		t.Fatalf("clean child misclassified: %+v", res)
+	}
+	if ctx.calls != 1 {
+		t.Fatalf("context Err read %d times, want exactly 1", ctx.calls)
+	}
+}
+
 func TestTailBuffer(t *testing.T) {
 	b := newTailBuffer(8)
 	_, _ = b.Write([]byte("abc"))
