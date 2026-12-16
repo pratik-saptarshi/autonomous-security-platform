@@ -1,4 +1,4 @@
-# R0 core task budget reconciliation (A5-R5, 2026-12-16)
+# R0 core task budget reconciliation (A5-R5, 2026-12-16; panel revision 2026-12-16)
 
 Status: **advisory ledger record; owner confirmation pending for unknown charges.** This
 file reconstructs the 41-task R0 denominator ruled in A4-R2 and reaffirmed in Amendment
@@ -23,8 +23,8 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 | TASK-0001 | in progress | 4 (implementer, reviewer, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0002 | complete | 4 — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0003 | complete | 6 (3 implementer rounds + 3 independent reviews; overrun accepted retrospectively) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
-| TASK-0004 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
-| TASK-0005 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0004 | complete (merged #21) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap; owner disposition pending) | `docs/sdd/progress.md` TASK-0004 row; `docs/sdd/REVIEWS.md`; merged develop |
+| TASK-0005 | complete on PR #22 (conflicting; not yet merged to develop) | 12 reported on PR #22 (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap; owner disposition pending); excluded from develop baseline until merged | `feat/task-0005-fuzz-infrastructure` report, 304a04a/docs/sdd/progress.md and REVIEWS; PR #22 pending |
 | TASK-0006 | in progress | 7 reported later (3 implementer rounds + 4 independent reviews); early row implied 4 and is not added again; 7-vs-8 counting question unresolved | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0007 | in progress | 2 (1 implementer + 1 independent review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0008 | in progress | 4 (2 implementer runs + 2 independent reviews) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
@@ -64,19 +64,39 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 
 ## Totals and remaining capacity
 
-- Reported charges on six tasks: `TASK-0001` 4 + `TASK-0002` 4 + `TASK-0003` 6 +
+- Reported charges on six original tasks: `TASK-0001` 4 + `TASK-0002` 4 + `TASK-0003` 6 +
   `TASK-0006` 7 + `TASK-0007` 2 + `TASK-0008` 4 = **27 reported**.
-- Remaining against the 164 ceiling: **at most 137** before other charges, conditional on
-  those 27 being complete and correct. `TASK-0006`'s earlier row implied 4; the later
-  tally of 7 supersedes it and is not added again. The exact count (7 vs 8) is unresolved
-  because the review hand-backs are summaries (`docs/sdd/REVIEWS.md`).
+- **Develop baseline (post-#21):** add `TASK-0004` 12 = **39 reported**; remaining against
+  the 164 ceiling: **at most 125** before unknown charges, conditional on those reports.
+- **Including PR #22 (`TASK-0005` 12, not yet merged):** **51 reported**, leaving **at most
+  113** before unknown charges. This is an exposure count, not a guaranteed minimum; both
+  recent tasks blew the ≤4-run cap by 3× and await dated owner disposition.
 - Unattributed: follow-up panel/CI work, briefs, review/reconciliation work and other
   execution after the original task records are not fully instrumented. They are
   unknown charges, not zero. A passing eval, mutation count, commit or summary does not
-  establish a run or a GREEN-with-receipt.
+  establish a run or evidenced completion.
 - TASK-0001, `TASK-0006`, `TASK-0007` and `TASK-0008` remain `in progress` per the
-  2026-12-13 owner ruling; `TASK-0002` and `TASK-0003` are complete. All other core tasks
-  are not started. TASK-0004/0005 and CAP-10 M0 scheduling is recorded in A5-R1/R2.
+  2026-12-13 owner ruling; `TASK-0002`, `TASK-0003` and `TASK-0004` are complete; TASK-0005
+  is complete on PR #22 pending merge. All other core tasks are not started. TASK-0004/0005
+  and CAP-10 M0 scheduling is recorded in A5-R1/R2.
+
+## Run-cap and midpoint controls (2026-12-16 panel fixes)
+
+- The ≤4 agent-runs/task cap is a stop/escalate budget, not a target. **No fifth run of a
+  task may be dispatched without a dated owner ruling recorded before dispatch.** Every
+  overrun is reported with the actual count and disposition; prior overruns do not
+  authorize later ones.
+- Before Stage 0 implementation resumes, the owner reconciles TASK-0004/0005 overruns and
+  confirms or replaces the midpoint calendar/cutoff. Under the Monday–Friday, no-holiday
+  assumption with 2026-12-14 as day 1, day 7 is 2026-12-22 (day 8: 2026-12-23). By day 6
+  (assumed 2026-12-21) the owner should pre-record one of: (A) re-scope R0 to a vertical
+  slice, (B) extend the time-box with a new denominator, or (C) continue with a recorded
+  override.
+- Perform the midpoint check on time; credit only evidenced GREEN-with-receipts as
+  defined in `docs/sdd/evidence-and-gates.md`; never treat unknown spend as clearance. The
+  owner re-scopes if **fewer than 21 of 41** core tasks have evidenced completion records,
+  or if **124 or more core agent-runs** (75% of 164) are consumed with CAP-0 incomplete
+  (exactly 123 is 75%). Unknown spend cannot clear the midpoint.
 
 ## Midpoint checkpoint rules
 
