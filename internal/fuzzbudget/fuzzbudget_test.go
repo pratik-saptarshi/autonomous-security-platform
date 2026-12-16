@@ -397,7 +397,7 @@ func TestCheckCrashers(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "elsewhere"), filepath.Join(root, "internal", "x", "testdata", "fuzz", "FuzzX", "cafe")); err != nil {
 		t.Skip("symlink unsupported")
 	}
-	expectProblem(t, CheckCrashers(root), "regular file")
+	expectProblem(t, CheckCrashers(root), "symlink")
 }
 
 func TestCheckCrashersRefusesSymlinkedCorpus(t *testing.T) {

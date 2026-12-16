@@ -89,8 +89,8 @@ func TestTailBuffer(t *testing.T) {
 	b := newTailBuffer(8)
 	_, _ = b.Write([]byte("abc"))
 	_, _ = b.Write([]byte("defghij"))
-	if got := b.String(); got != "cdefghij" {
-		t.Fatalf("tail = %q, want cdefghij", got)
+	if got := b.String(); !strings.HasPrefix(got, "[...") || !strings.HasSuffix(got, "cdefghij") {
+		t.Fatalf("tail = %q, want a truncation marker and cdefghij", got)
 	}
 	b = newTailBuffer(8)
 	_, _ = b.Write([]byte("0123456789abcdef"))
