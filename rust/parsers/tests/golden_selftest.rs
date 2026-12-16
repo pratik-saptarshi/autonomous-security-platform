@@ -83,7 +83,10 @@ fn golden_selftest_recorded_output_matches_pinned_golden() {
     let m = seed_manifest();
     let f = fixture(&m, "sarif-valid");
     let recorded = recorded_normalized(f);
-    assert!(!recorded.is_empty(), "the recorded output must not be empty");
+    assert!(
+        !recorded.is_empty(),
+        "the recorded output must not be empty"
+    );
     let golden_path = corpus_root().join(
         f.expected
             .normalized
@@ -261,16 +264,36 @@ fn golden_selftest_manifest_rejects_like_the_go_loader() {
         )
     };
     let cases: Vec<(&str, String)> = vec![
-        ("wrong schema version", r#"{"schema_version":2,"fixtures":[]}"#.to_string()),
+        (
+            "wrong schema version",
+            r#"{"schema_version":2,"fixtures":[]}"#.to_string(),
+        ),
         ("missing fixtures", r#"{"schema_version":1}"#.to_string()),
-        ("fixtures not an array", r#"{"schema_version":1,"fixtures":1}"#.to_string()),
+        (
+            "fixtures not an array",
+            r#"{"schema_version":1,"fixtures":1}"#.to_string(),
+        ),
         (
             "bad outcome",
-            one(&entry("a", "sarif", "sarif/a", &h, r#"{"outcome":"maybe"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "sarif/a",
+                &h,
+                r#"{"outcome":"maybe"}"#,
+                "x",
+            )),
         ),
         (
             "accept without pinned output",
-            one(&entry("a", "sarif", "sarif/a", &h, r#"{"outcome":"accept"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "sarif/a",
+                &h,
+                r#"{"outcome":"accept"}"#,
+                "x",
+            )),
         ),
         (
             "reject with pinned output",
@@ -279,33 +302,77 @@ fn golden_selftest_manifest_rejects_like_the_go_loader() {
                 "sarif",
                 "sarif/a",
                 &h,
-                &format!(r#"{{"outcome":"reject","normalized":"normalized/a.json","normalized_sha256":"{h}"}}"#),
+                &format!(
+                    r#"{{"outcome":"reject","normalized":"normalized/a.json","normalized_sha256":"{h}"}}"#
+                ),
                 "x",
             )),
         ),
         (
             "path escape",
-            one(&entry("a", "sarif", "../x", &h, r#"{"outcome":"reject"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "../x",
+                &h,
+                r#"{"outcome":"reject"}"#,
+                "x",
+            )),
         ),
         (
             "path outside its format dir",
-            one(&entry("a", "sarif", "vex/a", &h, r#"{"outcome":"reject"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "vex/a",
+                &h,
+                r#"{"outcome":"reject"}"#,
+                "x",
+            )),
         ),
         (
             "unclean path",
-            one(&entry("a", "sarif", "sarif/./a", &h, r#"{"outcome":"reject"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "sarif/./a",
+                &h,
+                r#"{"outcome":"reject"}"#,
+                "x",
+            )),
         ),
         (
             "bad sha256",
-            one(&entry("a", "sarif", "sarif/a", "abc", r#"{"outcome":"reject"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "sarif/a",
+                "abc",
+                r#"{"outcome":"reject"}"#,
+                "x",
+            )),
         ),
         (
             "uppercase sha256",
-            one(&entry("a", "sarif", "sarif/a", &h.to_uppercase(), r#"{"outcome":"reject"}"#, "x")),
+            one(&entry(
+                "a",
+                "sarif",
+                "sarif/a",
+                &"A".repeat(64),
+                r#"{"outcome":"reject"}"#,
+                "x",
+            )),
         ),
         (
             "empty provenance",
-            one(&entry("a", "sarif", "sarif/a", &h, r#"{"outcome":"reject"}"#, "")),
+            one(&entry(
+                "a",
+                "sarif",
+                "sarif/a",
+                &h,
+                r#"{"outcome":"reject"}"#,
+                "",
+            )),
         ),
         (
             "duplicate id",
@@ -317,7 +384,8 @@ fn golden_selftest_manifest_rejects_like_the_go_loader() {
         ),
         (
             "excluded dir shadows a format dir",
-            r#"{"schema_version":1,"excluded_dirs":[{"dir":"SARIF","reason":"x"}],"fixtures":[]}"#.to_string(),
+            r#"{"schema_version":1,"excluded_dirs":[{"dir":"SARIF","reason":"x"}],"fixtures":[]}"#
+                .to_string(),
         ),
     ];
     for (name, doc) in cases {
