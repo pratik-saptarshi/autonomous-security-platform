@@ -59,6 +59,9 @@ func CheckPromotion(base, head *Index, changed []string) []error {
 		}
 		touched := false
 		for _, f := range h.Files {
+			if f == IndexFile {
+				continue // the registry is not implementation evidence
+			}
 			if inDiff[f] {
 				touched = true
 				break
