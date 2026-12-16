@@ -17,8 +17,8 @@ Fixtures live in `testdata/commit-subjects/`. Merge commits are excluded from th
 
 | Rule | Enforcement in this repository | Status |
 |---|---|---|
-| Non-Conventional subject rejected | `ciguard subjects` via `scripts/ci/commit-subjects.sh`, CI job `commit-subjects` (pull requests) | Defined in `.github/workflows/ci.yml`; not yet executed on GitHub |
-| `main` only from `develop` | `ciguard promotion BASE HEAD BASE_REPO HEAD_REPO`, CI job `promotion-guard` (pull requests); also requires head repository == base repository, so a fork branch named `develop` is rejected | Defined; not yet executed on GitHub |
-| Both checks block merging | GitHub branch protection / required status checks | **Repository settings, not verifiable from the repo.** The owner must configure `develop` as default and mark the CI jobs required on `develop` and `main`. |
+| Non-Conventional subject rejected | `ciguard subjects` via `scripts/ci/commit-subjects.sh`, CI job `commit-subjects` (pull requests) | In `ci-required`; CI has passed on GitHub (PR #24, 2026-12-16) |
+| `main` only from `develop` | `ciguard promotion BASE HEAD BASE_REPO HEAD_REPO`, CI job `promotion-guard` (pull requests); also requires head repository == base repository, so a fork branch named `develop` is rejected | In `ci-required`; CI has passed on GitHub |
+| Both checks block merging | GitHub branch protection: `develop` and `main` each require `ci-required` (GitHub Actions app, admin enforcement, no required review; applied 2026-12-16 under D4) | Applied and read back on 2026-12-16; live evidence in `docs/sdd/progress.md` |
 
-Nothing here claims branch protection is configured. CI workflow actions are pinned by tag, not by commit SHA (open hardening item).
+Branch protection is repository settings, not verifiable from the repository alone; the readback evidence is recorded in the SDD ledger. `main` protection requires `ci-required` and blocks force pushes and deletions; no required code-owner review is configured because GitHub cannot accept an author's approval on a sole maintainer's own PRs (D4 bound recorded in `docs/deps/REQUIRED-CHECKS.md`).

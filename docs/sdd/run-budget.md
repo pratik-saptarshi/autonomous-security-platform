@@ -23,8 +23,8 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 | TASK-0001 | in progress | 4 (implementer, reviewer, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0002 | complete | 4 — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0003 | complete | 6 (3 implementer rounds + 3 independent reviews; overrun accepted retrospectively) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
-| TASK-0004 | complete (merged #21) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap; owner disposition pending) | `docs/sdd/progress.md` TASK-0004 row; `docs/sdd/REVIEWS.md`; merged develop |
-| TASK-0005 | complete (merged #22 as `bde310e`) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap; owner disposition pending) | `docs/sdd/progress.md` TASK-0005 row; `docs/sdd/REVIEWS.md`; `docs/sdd/TASK-0005/report.md`; merged develop |
+| TASK-0004 | complete (merged #21) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap accepted as recorded exception by D2, 2026-12-16) | `docs/sdd/progress.md` TASK-0004 row; `docs/sdd/REVIEWS.md`; merged develop |
+| TASK-0005 | complete (merged #22 as `bde310e`) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap accepted as recorded exception by D2, 2026-12-16) | `docs/sdd/progress.md` TASK-0005 row; `docs/sdd/REVIEWS.md`; `docs/sdd/TASK-0005/report.md`; merged develop |
 | TASK-0006 | in progress | 7 reported later (3 implementer rounds + 4 independent reviews); early row implied 4 and is not added again; 7-vs-8 counting question unresolved | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0007 | in progress | 2 (1 implementer + 1 independent review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0008 | in progress | 4 (2 implementer runs + 2 independent reviews) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
@@ -85,13 +85,14 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 - The ≤4 agent-runs/task cap is a stop/escalate budget, not a target. **No fifth run of a
   task may be dispatched without a dated owner ruling recorded before dispatch.** Every
   overrun is reported with the actual count and disposition; prior overruns do not
-  authorize later ones.
+  authorize later ones. TASK-0004/0005 overruns were accepted as a recorded exception by
+  owner D2 on 2026-12-16; the tripwire remains in force for all future runs.
 - Before Stage 0 implementation resumes, the owner reconciles TASK-0004/0005 overruns and
-  confirms or replaces the midpoint calendar/cutoff. Under the Monday–Friday, no-holiday
-  assumption with 2026-12-14 as day 1, day 7 is 2026-12-22 (day 8: 2026-12-23). By day 6
-  (assumed 2026-12-21) the owner should pre-record one of: (A) re-scope R0 to a vertical
-  slice, (B) extend the time-box with a new denominator, or (C) continue with a recorded
-  override.
+  confirms or replaces the midpoint calendar/cutoff. D2 (2026-12-16) accepted the overruns
+  and confirmed the Monday–Friday, no-holiday calendar with 2026-12-14 as day 1: day 7 is
+  2026-12-22 and day 8 is 2026-12-23. By day 6 (2026-12-21) the owner pre-records one of:
+  (A) re-scope R0 to a vertical slice, (B) extend the time-box with a new denominator, or
+  (C) continue with a recorded override.
 - Perform the midpoint check on time; credit only evidenced GREEN-with-receipts as
   defined in `docs/sdd/evidence-and-gates.md`; never treat unknown spend as clearance. The
   owner re-scopes if **fewer than 21 of 41** core tasks have evidenced completion records,

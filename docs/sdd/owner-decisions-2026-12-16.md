@@ -1,8 +1,6 @@
 # Batched owner decisions for M0 → R0 → R1 (2026-12-16)
 
-Status: **requested rulings; none is decided here.** These were exposed by the five-seat
-adversarial review of the draft M0→R0→R1 plan. Each item names the gate it blocks and a
-recommended option; the owner can answer by item ID in one batch.
+Status: **D1–D11 decided 2026-12-16.** D1 was authorized and executed; for D2–D11 the owner adopted the recommended options (resolution log below; D10's OD-1 pilot-repo naming remains an owner input before R1 entry). The original request table is retained.
 
 | ID | Blocks | Decision / options | Recommendation |
 |---|---|---|---|
@@ -33,5 +31,38 @@ recommended option; the owner can answer by item ID in one batch.
   `f62e79e` (`bcafaed`; same 33 TASK-0005 paths, no `rust/` diff), independent scoped review
   APPROVE WITH NOTES, force-with-lease pushed, merged as `bde310e`; Project #6 synced
   (TASK-0004/TASK-0005 Done, verify clean). Evidence: `docs/sdd/progress.md` Stage 0 entry
-  and `docs/sdd/TASK-0005/report.md`. D2–D11 remain pending (the board still lacks
-  TASK-0106–0111 cards under D11).
+  and `docs/sdd/TASK-0005/report.md`. D2–D11 remained pending at that time.
+- **D2 — adopted 2026-12-16:** TASK-0004 and TASK-0005 12-run overruns accepted as a
+  recorded exception; fifth-run tripwire enforced (no fifth run of any task without a prior
+  dated owner ruling in the ledger; earlier overruns do not authorize later ones); working
+  calendar confirmed as Monday–Friday, no holidays, 2026-12-14 = day 1 (day 7 =
+  2026-12-22, day 8 = 2026-12-23); midpoint option A/B/C to be pre-recorded by day 6
+  (2026-12-21).
+- **D3 — adopted 2026-12-16:** `docs/sdd/evidence-and-gates.md` ratified as written.
+- **D4 — adopted and applied 2026-12-16:** `develop` keeps `ci-required` required; `main`
+  branch protection applied requiring `ci-required` (GitHub Actions app 15368), admin
+  enforcement on, no required review, force pushes/deletions blocked. Single-maintainer
+  review constraint recorded: branch protection cannot require code-owner review on the
+  maintainer's own PRs; bounded risk accepted, with an independent recorded review required
+  for gate-touching PRs as the procedural control.
+- **D5 — adopted 2026-12-16:** bootstrap-only `policy-delta` SKIP accepted as a dated,
+  scope-limited deferral while no executable policy bundle exists; activation gate is
+  TASK-0023; no production policy/bundle path or signing workflow without the real check.
+- **D6 — adopted 2026-12-16:** TASK-0001 closes only on fresh clean-clone offline build
+  evidence plus a recorded runner/hash comparable run (or an explicit dated waiver);
+  closure evidence is recorded against the current tree.
+- **D7 — adopted 2026-12-16:** SUB-0006.2 closed by the boot-gate wiring evidence;
+  bootstrap-eval's documented overlap with `go-checks`/other jobs is accepted with a ban on
+  redundant-only failure, and `policy-delta` is recorded separately from required checks
+  consistent with D5.
+- **D8 — adopted 2026-12-16:** use a genuine second real pin after TASK-0097 if available;
+  preserve TASK-0008 history with a dated exception and the validator; do not present
+  re-registration as historical proof.
+- **D9 — adopted 2026-12-16:** schedule TASK-0082 design-only early, before R1, outside the
+  41-task denominator; do not enter R1 with unresolved modeling evidence.
+- **D10 — adopted 2026-12-16:** keep R1 scoped to local/fixture control-plane proof unless
+  A2/A4 prerequisites are explicitly scheduled; require the four-week ≤3 h/week operator
+  trial and restore drill (RPO ≤24 h/RTO ≤4 h) for R1 exit. OD-1 pilot repo naming remains
+  an owner input before R1 entry.
+- **D11 — adopted 2026-12-16:** create authoritative briefs, ledger rows and board cards
+  for TASK-0106–0111 with corrected titles/ledger; sync via `projectsync` after merge.
