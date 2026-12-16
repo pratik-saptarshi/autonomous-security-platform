@@ -14,14 +14,17 @@ Private Vulnerability Reporting on this repository:
 
 <https://github.com/pratik-saptarshi/autonomous-security-platform/security/advisories/new>
 
-Please do **not** open a public issue for a suspected vulnerability. There is no
-email address for security reports; the private advisory is the only reporting
-channel for this repository.
+Please do **not** open a public issue for a suspected vulnerability.
 
-Private Vulnerability Reporting is a repository setting the maintainer has to enable.
-If the link above does not accept a report, open a public issue that asks for the
-private channel to be enabled, and put no detail about the suspected vulnerability
-in it.
+If you cannot use GitHub, or the link above does not accept a report, email
+pratiksaptarshi@gmail.com with `SECURITY` in the subject line. Say only that you have
+a suspected vulnerability and which part of the repository it concerns, with no
+technical detail in the first message; the maintainer will reply with how to send the
+rest. Plain email is not encrypted and there is no PGP key, so the private advisory is
+the preferred route.
+
+If neither route works, open a public issue that asks for a private channel and put no
+detail about the suspected vulnerability in it.
 
 ## What to expect
 
