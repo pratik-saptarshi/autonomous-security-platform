@@ -680,3 +680,28 @@ fn test_temp_dir() -> PathBuf {
     fs::create_dir_all(&d).unwrap();
     d
 }
+
+// A pre-existing directory is never adopted, overwritten or removed: the helper
+// only ever creates a new directory exclusively.
+#[test]
+fn golden_selftest_temp_dir_is_exclusive() {
+    let base = std::env::temp_dir().join(format!(
+        "asp-parsers-selftest-collision-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join("sentinel"), b"keep").unwrap();
+
+    let d = create_exclusive_dir(&base);
+    assert_ne!(d, base, "an existing directory must never be reused");
+    assert!(d.is_dir());
+    fs::write(d.join("mine"), b"x").unwrap();
+    fs::remove_dir_all(&d).unwrap();
+
+    assert_eq!(
+        fs::read(base.join("sentinel")).unwrap(),
+        b"keep",
+        "the pre-existing directory and its contents must survive"
+    );
+    fs::remove_dir_all(&base).unwrap();
+}
