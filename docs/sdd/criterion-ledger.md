@@ -132,3 +132,7 @@ Owner proposals only, relative to `d8b734c`. No status or board changes applied.
 ## Panel follow-ups
 
 See [Panel follow-ups](panel-followups.md) for the R0 midpoint denominator (J13, [A4-R2](../plans/2026-12-12-plan-amendment-a4.md), lines 41–56), the seven tasks’ recorded review heads and chronology gaps (J14), and the later TASK-0113 and TASK-0114 briefs merged in `3f6c75c`.
+
+## Dispositions recorded 2026-12-16 (Amendment A5-R6)
+
+Owner adopted the dispositions in `docs/plans/2026-12-16-plan-amendment-a5.md`: TASK-0112 remains **complete** on its A3:83 technical criteria with an explicit dated process exception for late/direct registration (work `61ea25a`; eval registered directly passing in `6377762`; no pre-registered planned state); its scoped symlink-fix review SHA `f387ec1` is not a whole-tool approval. TASK-0113 is reopened to **in progress** pending an independent real-pin rebuild comparison against upstream pin `d7ee79f2b696fb1880ecf71e8887e7c3479734ff` (`6da95c3` is an ASP revision, not the pin). TASK-0114 is reopened to **in progress** pending a named, dated independent routing review against A3 §4 at the final SHA. Prior completion history and the proposals above are retained unchanged.

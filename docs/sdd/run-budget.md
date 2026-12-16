@@ -1,0 +1,95 @@
+# R0 core task budget reconciliation (A5-R5, 2026-12-16)
+
+Status: **advisory ledger record; owner confirmation pending for unknown charges.** This
+file reconstructs the 41-task R0 denominator ruled in A4-R2 and reaffirmed in Amendment
+A5-R5. It does not replace the SDD ledger (`docs/sdd/progress.md`) and does not assert
+the midpoint verdict.
+
+## Denominator
+
+A4-R2 sets the R0 core denominator at **41 tasks and 164 agent-runs** (41 × 4). The
+41 IDs are `TASK-0001`–`TASK-0030`, plus `TASK-0079`, `TASK-0080`, `TASK-0081`,
+`TASK-0084`, `TASK-0085`, `TASK-0086`, `TASK-0091`, `TASK-0093`, `TASK-0094`,
+`TASK-0096` and `TASK-0097`. `TASK-0103` is excluded; `TASK-0106`–`TASK-0114` are
+build-lane work tracked separately.
+
+## Reconciled inventory (as of 2026-12-16)
+
+Recorded charges below are **reported** charges from the SDD ledger; they are not fully
+authenticated run receipts. Missing rows mean unknown, not zero.
+
+| Task | Status | Reported runs | Source / uncertainty |
+|---|---|---|---|
+| TASK-0001 | in progress | 4 (implementer, reviewer, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0002 | complete | 4 — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0003 | complete | 6 (3 implementer rounds + 3 independent reviews; overrun accepted retrospectively) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0004 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0005 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0006 | in progress | 7 reported later (3 implementer rounds + 4 independent reviews); early row implied 4 and is not added again; 7-vs-8 counting question unresolved | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0007 | in progress | 2 (1 implementer + 1 independent review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0008 | in progress | 4 (2 implementer runs + 2 independent reviews) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0009 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0010 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0011 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0012 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0013 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0014 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0015 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0016 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0017 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0018 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0019 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0020 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0021 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0022 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0023 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0024 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0025 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0026 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0027 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0028 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0029 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0030 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0079 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0080 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0081 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0084 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0085 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0086 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0091 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0093 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0094 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0096 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0097 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+
+## Totals and remaining capacity
+
+- Reported charges on six tasks: `TASK-0001` 4 + `TASK-0002` 4 + `TASK-0003` 6 +
+  `TASK-0006` 7 + `TASK-0007` 2 + `TASK-0008` 4 = **27 reported**.
+- Remaining against the 164 ceiling: **at most 137** before other charges, conditional on
+  those 27 being complete and correct. `TASK-0006`'s earlier row implied 4; the later
+  tally of 7 supersedes it and is not added again. The exact count (7 vs 8) is unresolved
+  because the review hand-backs are summaries (`docs/sdd/REVIEWS.md`).
+- Unattributed: follow-up panel/CI work, briefs, review/reconciliation work and other
+  execution after the original task records are not fully instrumented. They are
+  unknown charges, not zero. A passing eval, mutation count, commit or summary does not
+  establish a run or a GREEN-with-receipt.
+- TASK-0001, `TASK-0006`, `TASK-0007` and `TASK-0008` remain `in progress` per the
+  2026-12-13 owner ruling; `TASK-0002` and `TASK-0003` are complete. All other core tasks
+  are not started. TASK-0004/0005 and CAP-10 M0 scheduling is recorded in A5-R1/R2.
+
+## Midpoint checkpoint rules
+
+The R0 time-box is 15 working days from the 2026-12-12 entry; the ledger's old "day ~7"
+note is not an exact civil date. The owner must confirm the working calendar, day-one
+convention, and any authorized pause or extension. Under a Monday–Friday, no-holiday
+assumption with 2026-12-14 as day 1, day 7 is 2026-12-22 and day 8 is 2026-12-23.
+
+Perform the midpoint check on time; credit only evidenced GREEN-with-receipts; never
+treat unknown spend as clearance. The owner re-scopes if **fewer than 21 of 41** core
+tasks have evidenced GREEN-with-receipts, or if **124 or more core agent-runs** (75% of
+164) are consumed with CAP-0 incomplete (exactly 123 is 75%).
+
+The printed 30/120 checkpoints in execution plan v2:335, the breakdown:55 and the
+amendments summary:115 remain historical text; active records cite A4-R2/A5-R5 rather
+than editing adopted plans in place.
