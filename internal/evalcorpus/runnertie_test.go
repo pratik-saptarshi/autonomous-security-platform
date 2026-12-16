@@ -33,6 +33,23 @@ func TestPassingEvalRunnersAreExecutedByCI(t *testing.T) {
 	}
 }
 
+// TestRunsScriptRecognizesConditionalInvocation: recording a verdict requires
+// `if scripts/eval/bootstrap.sh; then`, which is still an invocation. A
+// mention in a comment or as an argument is not.
+func TestRunsScriptRecognizesConditionalInvocation(t *testing.T) {
+	cases := map[string]bool{
+		"      - run: scripts/eval/bootstrap.sh\n":                                                         true,
+		"      - run: |\n          if scripts/eval/bootstrap.sh; then\n            echo 0\n          fi\n": true,
+		"      - run: echo scripts/eval/bootstrap.sh\n":                                                    false,
+		"# runs scripts/eval/bootstrap.sh\n":                                                               false,
+	}
+	for text, want := range cases {
+		if got := runsScript(text, "scripts/eval/bootstrap.sh"); got != want {
+			t.Errorf("runsScript(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
 // runnerIndex is a one-entry index with a passing eval and the given runner.
 func runnerIndex(t *testing.T, runner string) *Index {
 	t.Helper()
