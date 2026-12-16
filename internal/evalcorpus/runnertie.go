@@ -780,21 +780,6 @@ func tomlSectionValue(text, section, key string) (string, bool) {
 	return "", false
 }
 
-// tomlHasSection reports whether text has the bare [section] header.
-func tomlHasSection(text, section string) bool {
-	for _, line := range strings.Split(text, "\n") {
-		l := strings.TrimSpace(line)
-		if i := strings.IndexByte(l, '#'); i >= 0 {
-			l = strings.TrimSpace(l[:i])
-		}
-		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") &&
-			strings.TrimSpace(strings.Trim(l, "[]")) == section {
-			return true
-		}
-	}
-	return false
-}
-
 // tomlStringArray parses a single-line TOML string array value.
 func tomlStringArray(raw, key string) ([]string, error) {
 	if !strings.HasPrefix(raw, "[") || !strings.HasSuffix(raw, "]") {
@@ -888,7 +873,7 @@ func readRustPackage(root, dir string) (rustPackage, error) {
 			return pkg, fmt.Errorf("%s:%d: quoted TOML key %q is not supported (extend the guard deliberately)", manifest, n+1, k)
 		}
 		switch {
-		case section == "package" && (k == "autobins" || k == "autoexamples" || k == "autobenches" || k == "default-run"):
+		case section == "package" && (k == "autolib" || k == "autobins" || k == "autoexamples" || k == "autobenches" || k == "default-run"):
 			return pkg, fmt.Errorf("%s:%d: unsupported key %q (target selection is not modeled)", manifest, n+1, k)
 		case k == "harness" || k == "required-features":
 			return pkg, fmt.Errorf("%s:%d: unsupported key %q (target selection is not modeled)", manifest, n+1, k)
@@ -935,12 +920,10 @@ func cargoWorkspace(root string) (*rustWorkspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	if tomlHasSection(wsText, "package") {
-		return nil, fmt.Errorf("%s: a root [package] combined with [workspace] is not a virtual workspace; the guard models a virtual workspace only (extend the guard deliberately)", CargoWorkspace)
-	}
-	// Only the selection-relevant workspace keys are modeled, and only in
-	// their bare TOML spelling: a quoted equivalent must not be silently
-	// ignored.
+	// The guard models a virtual workspace manifest with a single bare
+	// [workspace] table and bare selection keys. Any other table header (a root
+	// package, a quoted ["package"], a [[bin]], a [workspace.metadata]) or a
+	// top-level assignment is refused rather than read as "virtual".
 	section := ""
 	for n, line := range strings.Split(wsText, "\n") {
 		l := strings.TrimSpace(line)
@@ -950,12 +933,19 @@ func cargoWorkspace(root string) (*rustWorkspace, error) {
 		if l == "" {
 			continue
 		}
-		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
-			section = strings.TrimSpace(strings.Trim(l, "[]"))
+		if strings.HasPrefix(l, "[") {
+			if !strings.HasSuffix(l, "]") || strings.HasPrefix(l, "[[") {
+				return nil, fmt.Errorf("%s:%d: unsupported table header %q (extend the guard deliberately)", CargoWorkspace, n+1, l)
+			}
+			header := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(l, "["), "]"))
+			if header != "workspace" {
+				return nil, fmt.Errorf("%s:%d: unsupported root table %q (the guard models a virtual workspace with only [workspace])", CargoWorkspace, n+1, header)
+			}
+			section = header
 			continue
 		}
-		if section != "workspace" {
-			continue
+		if section == "" {
+			return nil, fmt.Errorf("%s:%d: top-level assignment %q is not supported (the guard models a virtual workspace with only [workspace])", CargoWorkspace, n+1, l)
 		}
 		k, _, ok := strings.Cut(l, "=")
 		if !ok {
