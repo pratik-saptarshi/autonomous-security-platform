@@ -301,6 +301,69 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, "rust/parsers/tests/extra.rs", "/*\n#[test]\nfn commented_out() {}\n*/\n")
 			},
 			"matches no runnable"},
+
+		// Round three: only recognized compiled targets, supported TOML
+		// spellings, and provably runnable selected tests are evidence.
+		{"cargo quoted default-members is not modeled", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/Cargo.toml", "[workspace]\nresolver = \"2\"\nmembers = [\"parsers\", \"worker-runner\"]\n\"default-members\" = [\"worker-runner\"]\n")
+			},
+			"quoted TOML key"},
+		{"cargo quoted autotests is not modeled", "cargo test -p parsers golden_selftest_integration",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/Cargo.toml", "[package]\nname = \"parsers\"\nversion = \"0.0.0\"\n\"autotests\" = false\n")
+			},
+			"quoted TOML key"},
+		{"cargo test in an unreferenced source file is not evidence", "cargo test -p parsers golden_selftest_unused",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/src/unused.rs", "#[test]\nfn golden_selftest_unused() {}\n")
+			},
+			"matches no runnable"},
+		{"cargo nested tests dir is not modeled", "cargo test -p parsers golden_selftest_helper",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/support/helpers.rs", "#[test]\nfn golden_selftest_helper() {}\n")
+			},
+			"under tests/"},
+		{"cargo crate-level cfg is not runnable", "cargo test -p parsers golden_selftest_crate_cfg",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#![cfg(any())]\n#[test]\nfn golden_selftest_crate_cfg() {}\n")
+			},
+			"crate-level"},
+		{"cargo ignore without spaces is still ignored", "cargo test -p parsers golden_selftest_ignored",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[test]\n#[ignore=\"slow\"]\nfn golden_selftest_ignored() {}\n")
+			},
+			"ignored test"},
+		{"cargo one gated test among matches rejects", "cargo test -p parsers golden_selftest_",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[test]\nfn golden_selftest_active() {}\n#[cfg(any())]\n#[test]\nfn golden_selftest_gated() {}\n")
+			},
+			"may not run"},
+		{"cargo test in a multiline string is not a test", "cargo test -p parsers golden_selftest_in_string",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "const S: &str = \"\n#[test]\nfn golden_selftest_in_string() {}\n\";\n")
+			},
+			"matches no runnable"},
+		{"cargo raw string is unsupported", "cargo test -p parsers golden_selftest_integration",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "const S: &str = r#\"\n#[test]\nfn golden_selftest_raw() {}\n\"#;\n")
+			},
+			"raw string"},
+		{"cargo nested block comment is not a test", "cargo test -p parsers golden_selftest_nested_comment",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "/* outer\n/* inner */\n#[test]\nfn golden_selftest_nested_comment() {}\n*/\n")
+			},
+			"matches no runnable"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -385,11 +448,16 @@ func TestRunnerTieCheckerAcceptsPermittedForms(t *testing.T) {
 // the Cargo mutants above are not satisfied by blanket rejection.
 func TestRunnerTieAcceptsCargoForms(t *testing.T) {
 	root := rustRunnerFixture(t)
+	// A real test after a nested block comment is still found; the commented
+	// one is not.
+	writeFile(t, root, "rust/parsers/tests/extra.rs",
+		"/* outer\n/* inner */\n#[test]\nfn golden_selftest_fake() {}\n*/\n#[test]\nfn golden_selftest_after_comment() {}\n")
 	for _, runner := range []string{
 		"cargo test -p parsers golden_selftest",
 		"cargo test --locked --offline -p parsers golden_selftest",
 		"cargo test --manifest-path rust/Cargo.toml -p parsers golden_selftest_unit",
 		"cargo test -p parsers golden_selftest_integration",
+		"cargo test -p parsers golden_selftest_after_comment",
 	} {
 		if problems := CheckRunnerTies(root, runnerIndex(t, runner)); len(problems) != 0 {
 			t.Errorf("%q: wrongly rejected: %v", runner, problems)
