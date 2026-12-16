@@ -180,6 +180,32 @@ The precedence case failed exactly as the review described (a fired deadline
 was published as cancellation), and the upload handoff and verdict helper did
 not exist.
 
+### Round-4 RED run (`e305384`)
+
+Files: `internal/fuzzbudget/exec_test.go`,
+`internal/fuzzbudget/exec_unix_test.go`,
+`internal/evalcorpus/runnertie_test.go`,
+`internal/ciworkflow/ciworkflow_test.go`.
+
+```
+$ go test -count=1 ./internal/fuzzbudget ./internal/evalcorpus ./internal/ciworkflow
+internal/fuzzbudget/exec_test.go:183:27: undefined: publicationState
+...
+--- FAIL: TestRunsScriptDoesNotCountMentions (0.00s)
+    runnertie_test.go:50: runsScript("      - run: |\n          if scripts/eval/bootstrap.sh; then\n            echo 0\n          fi\n") = true, want false
+--- FAIL: TestRunnerTieFollowsOneEvalHelperHop (0.01s)
+    runnertie_test.go:64: helper chain not followed: [runner ties: ci.yml: does not invoke scripts/eval/bootstrap.sh ...]
+--- FAIL: TestRealWorkflowShape (0.00s)
+    ciworkflow_test.go:674: ci.yml: job bootstrap-eval: lacks "scripts/eval/record-verdict.sh"
+          job bootstrap-eval: lacks the exact invocation "scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\""
+--- FAIL: TestApplyVerdictScript (0.06s)
+    --- FAIL: TestApplyVerdictScript/NUL_byte_after_the_digit (0.01s)
+        ciworkflow_test.go:1003: exit 0, want 1 (output "")
+```
+
+The NUL case is the review's malformed-verdict control reproduced (exit 0
+before the fix).
+
 ## GREEN
 
 ### The eval (final run at `c153969`, full budget)
@@ -316,6 +342,47 @@ The full-inventory 60 s campaigns were last run green at `930620b`
 one-second self-test selector plus the full bootstrap, which runs the full
 registered eval.
 
+### Round-4 verification (final tree `3b8f11b` plus the bootstrap-check fix)
+
+```
+$ go vet ./... && go test -count=1 ./...
+VET OK
+ok  .../cmd/fuzzbudget        0.114s
+ok  .../internal/ciworkflow   0.601s
+ok  .../internal/evalcorpus   2.401s
+ok  .../internal/fuzzbudget   2.794s
+(all packages ok)
+
+$ go test -count=1 -race ./internal/fuzzbudget ./cmd/fuzzbudget
+ok  .../internal/fuzzbudget  6.982s
+ok  .../cmd/fuzzbudget       1.128s
+
+$ go run ./cmd/doclint
+doclint: ok
+$ go run ./cmd/evalpromote audit eb146c1 HEAD
+evalpromote: ok
+$ shellcheck -S warning scripts/eval/*.sh
+(clean)
+$ go test -count=1 ./internal/ciworkflow
+ok  .../internal/ciworkflow  0.688s
+
+$ bash scripts/eval/fuzz-budget.sh -target FuzzSelfTest
+PASS: FuzzSelfTest: campaign measured 1s, 18825 execs, no panic, limit escape or non-contract error
+PASS: planted panic detected and reported
+PASS: planted limit detected and reported
+PASS: planted noncontract detected and reported
+fuzzbudget: 1 target(s) green; crasher promotion clean
+PASS: crasher-promotion check refused an unpromoted crasher
+standalone selftest exit=0
+
+$ bash scripts/eval/bootstrap.sh
+== result: 76 passed, 0 failed ==
+```
+
+The first bootstrap of this round was `75 passed, 1 failed`: the TASK-0001
+driver still grepped ci.yml for a direct `scripts/eval/bootstrap.sh`. The check
+now follows the one-hop verdict helper; the final run is 76/0.
+
 ## Registry disposition (eval/index.json)
 
 `eval/fuzz/budget-run` is `passing` with its files listed (all 17 TASK-0005
@@ -370,7 +437,13 @@ unchanged.
 - `bfcb70a` `ci: export fuzz crashers before applying the bootstrap verdict`
 - `ae731f3` `test(evalcorpus): recognize a conditional eval invocation` (RED)
 - `3717456` `feat(evalcorpus): recognize a conditional eval invocation` (GREEN)
-- this report update (`docs(sdd): record the TASK-0005 round-3 review fixes`)
+- `e305384` `test(fuzzbudget): pin survivor teardown, one publication snapshot and byte verdicts` (round-4 RED)
+- `21e4f8a` `test(fuzzbudget): align round-4 expectations after RED` (test correction)
+- `2a1114f` `feat(fuzzbudget): reconcile group survivors and classify one snapshot` (round-4 GREEN)
+- `51ea57e` `feat(evalcorpus): follow one eval helper hop for the CI tie`
+- `3b8f11b` `test(eval): record the bootstrap verdict byte-preservingly`
+- `8ce99c0` `test(bootstrap): check the bootstrap eval through its verdict helper`
+- this report update (`docs(sdd): record the TASK-0005 round-4 review fixes`)
 
 ## Fix round 1 dispositions (review at `fe07473`)
 
@@ -412,16 +485,30 @@ Minor dispositions:
 
 | Finding | Disposition |
 |---|---|
-| I1: process-group ownership after `Wait` | **FIXED.** The executor starts a sentinel that leads the child's group and stays unreaped until teardown, so the group id cannot be reused while it can still be signalled; the watchdog is ours and a group kill happens only while that ownership is held. Normal completion signals no group. Tests: `TestExecBoundedCancellationKillsDescendantAfterLeaderExit` (Unix only) and `TestExecBoundedCancellationPrecedence`. |
-| I2: cancellation/deadline precedence | **FIXED.** `ctx.Err()` is checked at publication after the wait: a done context forces `Canceled`/`TimedOut` and a non-success code even when the child exited 0. The regression passes an already-canceled and an already-expired context to a child that exits successfully. |
-| I5: failed-run export | **FIXED.** bootstrap-eval records the eval verdict (that step always succeeds), uploads the bounded artifact (pinned action, `if-no-files-found: ignore`), then applies the verdict in a mandatory final step (`scripts/eval/apply-verdict.sh`, tested for success, propagated failure, missing, empty, non-numeric and out-of-range). The shape test pins the ordered handoff, and mutants cover removed upload, reordered upload, removed verdict record, removed final step, changed no-files policy and a swallowed verdict. |
+| I1: process-group ownership after `Wait` | **FIXED.** The executor starts a sentinel that leads the child's group and stays unreaped until teardown, so the group id cannot be reused while it can still be signalled; the watchdog is ours and a group kill happens only while that ownership is held. Tests: `TestExecBoundedCancellationKillsDescendantAfterLeaderExit` (Unix only) and `TestExecBoundedCancellationPrecedence`. **Round-4 correction:** the claim that normal completion signals no group was true then but left same-group survivors alive; round 4 reconciles the group on every path. The pre-canceled/pre-expired regression does not establish a successful child exit (the child may be killed first); round 4 adds a single-snapshot count test around a genuinely successful wait. |
+| I2: cancellation/deadline precedence | **FIXED.** `ctx.Err()` is checked at publication after the wait: a done context forces `Canceled`/`TimedOut` and a non-success code even when the child exited 0. **Round-4 correction:** it read `ctx.Err()` twice, so an expiry between the reads could still publish a clean result; round 4 takes exactly one snapshot. |
+| I5: failed-run export | **FIXED.** bootstrap-eval records the eval verdict (that step always succeeds), uploads the bounded artifact (pinned action, `if-no-files-found: ignore`), then applies the verdict in a mandatory final step (`scripts/eval/apply-verdict.sh`, tested for success, propagated failure, missing, empty, non-numeric and out-of-range). The shape test pins the ordered handoff, and mutants cover removed upload, reordered upload, removed verdict record, removed final step, changed no-files policy and a swallowed verdict. **Round-4 correction:** those text pins did not verify the failure status itself was recorded (`$?`); the recording now lives in `scripts/eval/record-verdict.sh`, whose failed-bootstrap path and a `status=0` mutation are tested functionally, and the inline shell was removed from the workflow. |
 | I7 | **CLOSED** by the round-2 controller disposition; no action. |
 | Minor: report claims | **CORRECTED** above: the failed-run upload claim, the local fallback, the seat disposition, measured elapsed/execs and provenance. |
 | Minor: Unix descendant test | Moved to `exec_unix_test.go` with `//go:build unix`; the heartbeat helper has a 30-second self-terminating backstop and the heartbeat-size reads no longer dereference a nil `FileInfo`. |
 
 Shared change: `internal/evalcorpus/runnertie.go` now recognizes `if <script>;`
 as an eval invocation. It is strictly required by the verdict handoff and was
-made test-first (`ae731f3` RED, `3717456` GREEN).
+made test-first (`ae731f3` RED, `3717456` GREEN). **Round-4 correction:** that
+matcher was too broad and has been reverted; the tie now follows one exact
+helper hop instead (below).
+
+## Fix round 4 dispositions (review at `eee5bc6`)
+
+| Finding | Disposition |
+|---|---|
+| I1: same-group survivors on early return | **FIXED.** Teardown kills the owned group on every path (early success, early failure, deadline, cancellation) while the sentinel is unreaped, then reaps the sentinel. Tests: early success, early failure (exit 3) and the pipe-holding timeout each prove the descendant's heartbeat stops. |
+| I2: publication precedence | **FIXED.** `publicationState` takes exactly one snapshot; a fired deadline (established with `timer.Stop`) wins over a parent cancellation, and a parent deadline is a timeout. Tests count `Err` reads (exactly one) around a successful wait and pin deadline-over-cancel. The existing pre-canceled/pre-expired tests remain. |
+| I5.1: malformed verdict bytes | **FIXED.** `apply-verdict.sh` validates the writer's exact record with `od` (one to three ASCII digits and one newline) before any lossy conversion; a NUL byte and a second record are refused. |
+| I5.2: status recording not pinned | **FIXED.** Recording moved to `scripts/eval/record-verdict.sh`; `TestVerdictHandoffPreservesFailure` runs the real record/apply helpers around a synthetic failing bootstrap (7 → apply 7) and a success (0 → 0), and shows that a `status=0` mutation is observable. |
+| I5.3: matcher breadth and inline logic | **FIXED.** The inline conditional is gone from ci.yml; `runsScript` is back to its conservative prefixes; `CheckRunnerTies` follows one exact helper hop (an invocation regex, with the helper's content read from the repository). Tests cover the hop and reject comment/argument mentions. |
+| I7 | Closed; no action. |
+| Report accuracy | **CORRECTED:** the stale pid-reuse-window line is removed, and the round-3 claims about a successful-exit regression, shape pins and normal-completion teardown are annotated with the round-4 corrections. |
 
 ## Mutation and negative proofs
 
@@ -462,9 +549,6 @@ mismatched fixture are each refused.
   not with a real fuzz-discovered platform crasher.
 - Process-group cleanup is Unix-only; the non-Unix fallback signals only the
   direct child and is untested there.
-- The reused process-group id leaves a narrow pid-reuse window between `Wait`
-  and the group sweep; the descendant proof uses a heartbeat file, not a
-  formal absence proof.
 - The CLI signal handler is thin: its canceled-context path is unit-tested, but
   a real terminal SIGINT during a long campaign was not exercised.
 - The CI artifact upload is pinned by the `ciworkflow` text test but has never
@@ -480,9 +564,16 @@ mismatched fixture are each refused.
 - The added bootstrap time was not measured on CI.
 - Rust `fmt`/`clippy` were not run separately (no Rust file changed);
   `bootstrap.sh` ran the Rust build and tests in the clone.
-- The CI failure-path export is structurally pinned and the verdict helper is
-  tested locally, but the workflow has never run on GitHub; a real failed run
+- The CI failure-path export is tested locally through the real record/apply
+  helpers (a synthetic exit 7 is recorded, then applied as 7) and structurally
+  pinned, but the workflow has never run on GitHub; a real failed run
   exporting the artifact and staying red is unverified.
+- The byte-preserving verdict validation depends on POSIX `od`; it is tested
+  for NUL and two-record inputs but not for every malformed byte sequence.
+- The single-snapshot test counts `Err` reads on a context double around a
+  successful wait; it does not reproduce a real timer race.
+- The helper-hop runner tie is a text-level check with repository reads; it
+  does not prove the helper executes or that its own run is reached.
 - Process-group ownership depends on the `sleep` sentinel being startable; if
   it is missing on a Unix host every command fails closed. The non-Unix
   fallback has no group and is untested.
