@@ -64,6 +64,36 @@ func runnerFixture(t *testing.T) string {
 	return root
 }
 
+// rustFixtureCI is fixtureCI plus a rust-checks job that runs the whole Rust
+// workspace, the form ci.yml uses today.
+const rustFixtureCI = fixtureCI +
+	"  rust-checks:\n" +
+	"    steps:\n" +
+	"      - run: cargo test --locked --manifest-path rust/Cargo.toml\n"
+
+// makeRustWorkspace writes, under root, a two-member Rust workspace with a
+// tested parsers package (one ignored test) and an untested worker-runner, plus
+// the CI job above.
+func makeRustWorkspace(t *testing.T, root string) {
+	t.Helper()
+	writeFile(t, root, ".github/workflows/ci.yml", rustFixtureCI)
+	writeFile(t, root, "rust/Cargo.toml", "[workspace]\nresolver = \"2\"\nmembers = [\"parsers\", \"worker-runner\"]\n")
+	writeFile(t, root, "rust/parsers/Cargo.toml", "[package]\nname = \"parsers\"\nversion = \"0.0.0\"\n")
+	writeFile(t, root, "rust/parsers/src/lib.rs",
+		"#[cfg(test)]\nmod tests {\n    #[test]\n    fn golden_selftest_unit() {}\n\n    #[test]\n    #[ignore = \"slow\"]\n    fn ignored_slow() {}\n}\n")
+	writeFile(t, root, "rust/parsers/tests/golden_selftest.rs", "#[test]\nfn golden_selftest_integration() {}\n")
+	writeFile(t, root, "rust/worker-runner/Cargo.toml", "[package]\nname = \"worker-runner\"\nversion = \"0.0.0\"\n")
+	writeFile(t, root, "rust/worker-runner/src/main.rs", "fn main() {}\n")
+}
+
+// rustRunnerFixture is runnerFixture plus makeRustWorkspace.
+func rustRunnerFixture(t *testing.T) string {
+	t.Helper()
+	root := runnerFixture(t)
+	makeRustWorkspace(t, root)
+	return root
+}
+
 func hasProblem(problems []string, want string) bool {
 	for _, p := range problems {
 		if strings.Contains(p, want) {
@@ -103,7 +133,7 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, ".github/workflows/ci.yml", "jobs:\n  bootstrap-eval:\n    steps:\n      - run: scripts/eval/bootstrap.sh\n")
 			},
 			"no go test invocation"},
-		{"unrecognised runner form", "cargo test -p x",
+		{"unrecognised runner form", "cargo fmt --check",
 			func(t *testing.T, root string) {},
 			"not a form this guard can tie to CI"},
 		{"runner escapes scripts/eval", "scripts/eval/../../ci/x.sh",
@@ -185,6 +215,54 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, "internal/evalcorpus/x_test.go", "package evalcorpus\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
 			},
 			"needs a pattern"},
+
+		// Cargo runners are tied to the Rust workspace, the CI cargo test
+		// invocation of it, and the tests the filter actually selects.
+		{"cargo runner without a CI cargo invocation", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, ".github/workflows/ci.yml", fixtureCI)
+			},
+			"no ci.yml cargo test invocation of rust/Cargo.toml"},
+		{"cargo runner names a package outside the workspace", "cargo test -p ghost golden_selftest",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"not a member of the Rust workspace"},
+		{"cargo runner filter matches no test", "cargo test -p parsers no_such_test",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"matches no #[test] function"},
+		{"cargo runner filter matches only an ignored test", "cargo test -p parsers ignored_slow",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"selects the ignored test"},
+		{"cargo runner package not run by CI", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, ".github/workflows/ci.yml", fixtureCI+
+					"  rust-checks:\n    steps:\n      - run: cargo test --locked --manifest-path rust/Cargo.toml -p worker-runner\n")
+			},
+			"not covered by any ci.yml cargo test invocation"},
+		{"cargo CI filter excludes the eval's tests", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, ".github/workflows/ci.yml", fixtureCI+
+					"  rust-checks:\n    steps:\n      - run: cargo test --locked --manifest-path rust/Cargo.toml other_filter\n")
+			},
+			"filter that does not select"},
+		{"cargo runner has an unsupported flag", "cargo test -p parsers --no-run golden_selftest",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"unsupported cargo test flag"},
+		{"cargo runner has two filters", "cargo test -p parsers a b",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"at most one filter"},
+		{"cargo runner has an empty filter", "cargo test -p parsers ''",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"filter is empty"},
+		{"cargo CI invocation names another workspace", "cargo test -p parsers golden_selftest",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, ".github/workflows/ci.yml", fixtureCI+
+					"  rust-checks:\n    steps:\n      - run: cargo test --locked --manifest-path kernel/Cargo.toml\n")
+			},
+			"no ci.yml cargo test invocation of rust/Cargo.toml"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -262,5 +340,21 @@ func TestRunnerTieCheckerAcceptsPermittedForms(t *testing.T) {
 	planned := mustIndex(t, validDoc(func(e map[string]any) { e["runner"] = "cargo test" }))
 	if problems := CheckRunnerTies(root, planned); len(problems) != 0 {
 		t.Errorf("planned entry: wrongly rejected: %v", problems)
+	}
+}
+
+// TestRunnerTieAcceptsCargoForms: the Cargo support must accept real forms, so
+// the Cargo mutants above are not satisfied by blanket rejection.
+func TestRunnerTieAcceptsCargoForms(t *testing.T) {
+	root := rustRunnerFixture(t)
+	for _, runner := range []string{
+		"cargo test -p parsers golden_selftest",
+		"cargo test --locked --offline -p parsers golden_selftest",
+		"cargo test --manifest-path rust/Cargo.toml -p parsers golden_selftest_unit",
+		"cargo test -p parsers golden_selftest_integration",
+	} {
+		if problems := CheckRunnerTies(root, runnerIndex(t, runner)); len(problems) != 0 {
+			t.Errorf("%q: wrongly rejected: %v", runner, problems)
+		}
 	}
 }
