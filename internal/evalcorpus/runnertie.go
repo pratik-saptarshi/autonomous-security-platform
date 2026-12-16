@@ -69,18 +69,42 @@ func readRepoText(root, rel string) (string, error) {
 }
 
 // runsScript reports whether text invokes script, rather than only mentioning
-// it: "bash <script>", "sh <script>", "run: <script>", "if <script>;" (a step
-// that records the eval's verdict instead of failing in place), or a line whose
-// first word is <script> / ./<script>. It is still a text check: a comment
-// written exactly like an invocation would count.
+// it: "bash <script>", "sh <script>", "run: <script>", or a line whose first
+// word is <script> / ./<script>. It is still a text check: a comment written
+// exactly like an invocation would count.
 func runsScript(text, script string) bool {
-	for _, prefix := range []string{"bash ", "sh ", "run: ", "if "} {
+	for _, prefix := range []string{"bash ", "sh ", "run: "} {
 		if strings.Contains(text, prefix+script) {
 			return true
 		}
 	}
 	for _, l := range strings.Split(text, "\n") {
 		if f := strings.Fields(l); len(f) > 0 && (f[0] == script || f[0] == "./"+script) {
+			return true
+		}
+	}
+	return false
+}
+
+// evalInvocation matches a line that invokes a scripts/eval script as the
+// command (optionally a workflow step, through bash/sh), not a mention in a
+// comment, an argument or a quoted string.
+var evalInvocation = regexp.MustCompile(`(?m)^\s*(?:-\s*)?(?:run:\s*)?(?:bash\s+|sh\s+)?(scripts/eval/[A-Za-z0-9_.-]+\.sh)(?:\s|$)`)
+
+// runsEvalHelperChain reports whether ci.yml invokes a scripts/eval helper
+// that itself invokes script. One hop only; the helper's content is read from
+// the repository and must invoke script, not mention it.
+func runsEvalHelperChain(root, ciText, script string) bool {
+	for _, m := range evalInvocation.FindAllStringSubmatch(ciText, -1) {
+		helper := m[1]
+		if helper == script {
+			continue
+		}
+		text, err := readRepoText(root, helper)
+		if err != nil {
+			continue
+		}
+		if runsScript(text, script) {
 			return true
 		}
 	}
@@ -128,7 +152,7 @@ func CheckRunnerTies(root string, idx *Index) []error {
 		}
 		ciCargoInvs = append(ciCargoInvs, inv)
 	}
-	if !runsScript(wf, BootstrapEval) {
+	if !runsScript(wf, BootstrapEval) && !runsEvalHelperChain(root, wf, BootstrapEval) {
 		addf("runner ties: ci.yml: does not invoke %s (the eval chain is broken)", BootstrapEval)
 	}
 	for _, e := range idx.Entries {
@@ -212,7 +236,7 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestI
 			return addf("runner %q carries arguments this guard does not parse", e.Runner)
 		}
 		if script == BootstrapEval {
-			if !runsScript(wf, script) {
+			if !runsScript(wf, script) && !runsEvalHelperChain(root, wf, script) {
 				return addf("ci.yml does not invoke %s", script)
 			}
 			return nil
