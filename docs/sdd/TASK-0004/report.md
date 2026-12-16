@@ -211,7 +211,13 @@ registered, so `CheckIndex` stays consistent.
 - `3500577` `fix(parsers): create test temp directories exclusively` (round-2 GREEN)
 - `65f35d1` `test(evalcorpus): pin Go manifest zero-value acceptance`
 - `210416d` `docs: drop the volatile Rust test count`
-- `docs(sdd): record the TASK-0004 round-two fixes` (this report update)
+- `6683c6c` `docs(evalcorpus): state the runner-tie condition limit`
+- `783a8df` `docs(sdd): record the TASK-0004 round-two fixes`
+- `b9fb080` `test(evalcorpus): restrict Cargo evidence to compiled runnable tests` (round-3 RED)
+- `0d8a5b9` `feat(evalcorpus): narrow Cargo evidence to compiled, runnable tests` (round-3 GREEN)
+- `05fbe3b` `test(evalcorpus): assert raw-string masking and a post-comment test`
+- `f277483` `test(parsers): stage the temp-dir collision in an owned directory`
+- `docs(sdd): record the TASK-0004 round-three fixes` (this report update)
 
 ## Mutation and negative proofs
 
@@ -302,14 +308,15 @@ Final battery on the committed tree: `cargo test --locked --offline` (from
 
 | Finding | Disposition |
 |---|---|
-| Important 1: registry selector/promotion | FIXED. Registry promoted with files; A5-R1 substitution applied narrowly in both source comparisons (`TestA5R1RunnerSubstitutionIsNarrow`); seed status updated; Cargo support added to `runnertie.go` with workspace/package identity, a CI invocation of the workspace, selected non-ignored tests, and refusals for missing/filtered-out CI invocations, wrong workspace/package, unknown or empty filters, ignored-only matches, unsupported flags and multiple filters. The Go agreement test stays covered: `go-checks` runs the whole `internal/evalcorpus` package with no `-run` filter. |
-| Important 2: seat record | RECORDED above, without backdating; the missing brief assignment is flagged as a process defect for owner/controller disposition. |
-| Important 3: stale docs | FIXED. `README.md` (status table, building section, verification comment) and `AGENTS.md` (§1 Rust line, eval counts, §9 command comment) now state the harness support and 10 passing / 107 planned while keeping parsers unimplemented and planned. |
-| Important 4: Clippy dead code | FIXED. `Json::Bool` is a unit variant; the `cargo test` build emits no dead-code warning. Clippy itself still cannot run locally (below); CI's `rust-checks` runs it with `-D warnings`. |
-| Important 5: resource limits | FIXED. `load_manifest` reads through `read_capped` (limit + 1) after the regular-file check; `object()` detects duplicates with a `HashSet`; tests cover the cap+1 read, a real oversize file, a file exactly at the cap, a symlinked manifest and a 10k-key wide object. The Go loader has the same whole-file-read limit as before; it is recorded below, not changed here. |
-| Minor 1: contract differences | DOCUMENTED and PINNED. Rust's stricter treatment of absent/null fixtures and exclusions and of present-but-empty reject pins is intentional (the schema says arrays and forbids reject pins); it is pinned in the Rust tests and the Go behavior is pinned in `TestManifestCaseRulesGoSide` and `TestManifestZeroValueAcceptanceGoSide`. Unicode case divergence (Go's `EqualFold`, which is simple Unicode case folding, and simple lowercase vs Rust ASCII matching and Unicode lowercase) is documented, pinned on both sides, and cannot be aligned with Rust's stdlib. |
+| Important 1: registry selector/promotion | FIXED in round 2, then RE-OPENED by the round-three review (guard false positives) and closed in round 3 (see below). Registry promoted with files; A5-R1 substitution applied narrowly in both source comparisons (`TestA5R1RunnerSubstitutionIsNarrow`); seed status updated; Cargo support added to `runnertie.go` with workspace/package identity, a CI invocation of the workspace, selected non-ignored tests, and refusals for missing/filtered-out CI invocations, wrong workspace/package, unknown or empty filters, ignored-only matches, unsupported flags and multiple filters. The Go agreement test stays covered: `go-checks` runs the whole `internal/evalcorpus` package with no `-run` filter. |
+| Important 2: seat record | RECORDED above, without backdating; the missing brief assignment is flagged as a process defect for owner/controller disposition. The round-three review records this as closed for the requested late record. |
+| Important 3: stale docs | FIXED. `README.md` (status table, building section, verification comment) and `AGENTS.md` (§1 Rust line, eval counts, §9 command comment) now state the harness support and 10 passing / 107 planned while keeping parsers unimplemented and planned. The round-three review closed the remaining count issue after `210416d` removed the volatile test counts. |
+| Important 4: Clippy dead code | FIXED. `Json::Bool` is a unit variant; the `cargo test` build emits no dead-code warning. Clippy itself still cannot run locally (below); CI's `rust-checks` runs it with `-D warnings`. Closed by the round-two review for this warning. |
+| Important 5: resource limits | FIXED. `load_manifest` reads through `read_capped` (limit + 1) after the regular-file check; `object()` detects duplicates with a `HashSet`; tests cover the cap+1 read, a real oversize file, a file exactly at the cap, a symlinked manifest and a 10k-key wide object. The Go loader has the same whole-file-read limit as before; it is recorded below, not changed here. Closed by the round-two review. |
+| Minor 1: contract differences | DOCUMENTED and PINNED. Rust's stricter treatment of absent/null fixtures and exclusions and of present-but-empty reject pins is intentional (the schema says arrays and forbids reject pins); it is pinned in the Rust tests and the Go behavior is pinned in `TestManifestCaseRulesGoSide` and `TestManifestZeroValueAcceptanceGoSide`. Unicode case divergence (Go's `EqualFold`, which is simple Unicode case folding, and simple lowercase vs Rust ASCII matching and Unicode lowercase) is documented, pinned on both sides, and cannot be aligned with Rust's stdlib. Closed by the round-three review. |
 | Minor 2: scanner coverage | FIXED. Tests added for escape-equivalent duplicate keys, valid and lone surrogate pairs, malformed UTF-8 (including an overlong encoding), the exact depth boundary (126 accepted / 127 rejected), fractional/exponent/string/bool/null schema versions, nested case variants, and positive controls. |
 | Minor 3: ledger line endings | FIXED. Both readers accept CRLF and preserve a bare CR inside a column (which then fails the outcome check); the ledger is pinned to LF in `.gitattributes` and both tests assert the checked-in file has no CR. |
+| New Important: temp-dir ownership (round 2) | FIXED for the loader helper in round 2, then RE-OPENED because the sentinel test itself still adopted a predictable path; closed in round 3 (see below). |
 
 Also done from the review's body: the seed SARIF golden path is now asserted
 explicitly (`normalized/sarif-valid.json`) in the recorded-bytes test.
@@ -375,6 +382,65 @@ Five for five killed.
 - `go run ./cmd/evalpromote audit d3666ae HEAD`: `evalpromote: ok`.
 - `bash scripts/eval/bootstrap.sh`: `== result: 74 passed, 0 failed ==`.
 
+## Fix round 3 (re-review: REQUEST CHANGES)
+
+0 Critical. Open: Important 1 (Cargo tie false positives), a new Important
+(the temp-dir sentinel test, re-opened) and a Minor report omission.
+
+### RED / GREEN commits
+
+- `b9fb080` (RED, tests only): ten new Cargo cases; nine fail against the
+  round-two guard (quoted TOML keys, an unreferenced `src/unused.rs`, a nested
+  `tests/support/` directory, crate-level `cfg`, `#[ignore="slow"]` without
+  spaces, one gated test among active matches, test-looking lines in a
+  multiline string, and the raw-string case as then worded). The nested-block
+  comment pin passes from the start (the round-two mask already nested).
+- `0d8a5b9` (GREEN): the narrow model described below.
+- `05fbe3b`: raw strings are masked, not refused, so the raw-string case
+  asserts masking (same rejection intent) and a post-nested-comment positive
+  control is added.
+- `f277483`: the sentinel test stages its collision inside an exclusively
+  owned parent and removes only directories it created.
+
+### Mutation re-runs (round 3; applied by hand to the committed guard, run,
+reverted)
+
+| Mutation | Killed by |
+|---|---|
+| Quoted-key refusal removed | `cargo_quoted_default-members_is_not_modeled` |
+| An extra source root scanned | `cargo_test_in_an_unreferenced_source_file_is_not_evidence` |
+| Crate-level cfg check removed | `cargo_crate-level_cfg_is_not_runnable` |
+| Ignore spelling narrowed back | `cargo_ignore_without_spaces_is_still_ignored` |
+| Gated-selected rule weakened | `cargo_one_gated_test_among_matches_rejects` |
+| String masking removed | `cargo_test_in_a_multiline_string_is_not_a_test` |
+
+Six for six killed.
+
+### Finding dispositions
+
+| Finding | Disposition |
+|---|---|
+| Important 1: remaining false positives | FIXED by narrowing, not by broadening parsing. Manifests: quoted TOML keys are refused in both the workspace and member manifests, and `[workspace]` accepts only `resolver`, `members` and `default-members`; member target tables, `harness`, `required-features` and non-`test` `[lib]` keys stay refused. Targets: evidence comes only from the recognized compiled roots `src/lib.rs`, `src/main.rs` and direct `tests/*.rs`; any directory under `tests/` is refused, and files in unreferenced source trees are never scanned. Eligibility: crate-level `#![cfg(...)]`/`#![cfg_attr(...)]` is refused, every selected test must be provably runnable and non-ignored (so one gated or ignored match among active ones rejects the tie), and every `#[ignore...]` spelling is recognized. Masking: line comments, nested block comments, strings (including multiline), raw strings and char literals are blanked before the scan; nested-comment and multiline-string controls are added. The CI text-vs-`ciworkflow` distinction stays documented in the guard header; `internal/ciworkflow` and ci.yml are unchanged. |
+| New Important: temp-dir sentinel test | FIXED. The test now takes an exclusively created parent from `test_temp_dir`, creates the colliding child inside it, and removes only those owned directories; a pre-existing directory with a sentinel still survives the helper call. |
+| Minor: report inventory | FIXED. `6683c6c` is added to the commit inventory, and the re-opened closure claims above are revised. |
+
+The tie remains deliberately narrow: tests in submodules are not followed
+(under-count), GitHub Actions conditions are not evaluated (`ciworkflow` pins
+them), and a required test deleted outright is not detectable from a filter
+that still matches another test. Under-counting rejects a tie; it never proves
+that every selected test runs.
+
+### Final battery (round 3, committed tree)
+
+- `cargo test --locked --offline` (from `rust/`): 19 passed, 0 failed (empty
+  unit and doc-test targets ok).
+- `rustfmt --check` on the four Rust files: clean.
+- `go vet ./...`: ok.
+- `go test -count=1 ./...`: every package ok.
+- `go run ./cmd/doclint`: `doclint: ok`.
+- `go run ./cmd/evalpromote audit d3666ae HEAD`: `evalpromote: ok`.
+- `bash scripts/eval/bootstrap.sh`: `== result: 74 passed, 0 failed ==`.
+
 ## Not verified
 
 - No SHA-256 implementation exists in Rust (zero dependencies), so the Rust
@@ -397,13 +463,7 @@ Five for five killed.
   case folding and simple lowercase vs Rust's ASCII reserved-name matching and
   Unicode lowercase). Documented and pinned on both sides; Rust's stdlib has no
   case folding, so it cannot reproduce Go's exactly.
-- The Cargo tie's Rust test scan is a narrow static model: it does not tokenize
-  raw strings or char literals, cannot evaluate cfg or multi-line attributes
-  (unevaluable cfg on a test is excluded; module-level cfg beyond cfg(test) is
-  refused), and the guard parses single-line `run: cargo test ...` CI steps only
-  (`ci.yml` uses one). It does not evaluate GitHub Actions `if:` conditions or
-  `continue-on-error`; `internal/ciworkflow` pins the ci.yml shape separately.
-  Under-counting rejects a tie; it never proves every selected test runs.
+- The Cargo tie's Rust test scan is a narrow static model: it reads only the recognized target roots (`src/lib.rs`, `src/main.rs`, direct `tests/*.rs`), so tests in submodules or nested `tests/` layouts are not counted (under-count); it masks strings, raw strings and char literals but is not a Rust parser; and the guard parses single-line `run: cargo test ...` CI steps only (`ci.yml` uses one). It does not evaluate GitHub Actions `if:` conditions or `continue-on-error`; `internal/ciworkflow` pins the ci.yml shape separately. Under-counting rejects a tie; it never proves every selected test runs.
 - The wide-object test (10k keys) pins correctness, not a resource
   measurement; no stress run was performed.
 - The Rust reader rejects case-variant JSON keys that Go's `encoding/json`
