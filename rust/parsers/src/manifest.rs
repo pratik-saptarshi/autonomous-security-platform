@@ -11,6 +11,7 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 /// The only manifest schema version accepted.
@@ -99,14 +100,32 @@ fn invalid(msg: impl Into<String>) -> ManifestError {
 }
 
 /// Reads and validates the manifest at `path` (a regular file, not a symlink).
+/// The file is read through [`read_capped`], so an oversize manifest is never
+/// read into memory in full.
 pub fn load_manifest(path: &Path) -> Result<Manifest, ManifestError> {
     let meta =
         fs::symlink_metadata(path).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
     if !meta.file_type().is_file() {
         return Err(invalid(format!("{} is not a regular file", path.display())));
     }
-    let data = fs::read(path).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
-    parse_manifest(&data)
+    let file = fs::File::open(path).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
+    parse_manifest(&read_capped(file, MAX_MANIFEST_BYTES)?)
+}
+
+/// Reads at most `limit` bytes from `reader`, failing if it would yield more.
+/// Reads `limit + 1` at most, so the caller can tell "exactly at the cap" from
+/// "over it" without buffering the whole input.
+pub fn read_capped<R: Read>(mut reader: R, limit: usize) -> Result<Vec<u8>, ManifestError> {
+    let mut data = Vec::new();
+    reader
+        .by_ref()
+        .take(limit as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| invalid(format!("read failed: {e}")))?;
+    if data.len() > limit {
+        return Err(invalid(format!("too large (more than {limit} bytes)")));
+    }
+    Ok(data)
 }
 
 /// Strictly decodes and validates a manifest document.
@@ -135,7 +154,7 @@ const MAX_DEPTH: usize = 128;
 #[derive(Debug)]
 enum Json {
     Null,
-    Bool(bool),
+    Bool,
     Number(String),
     String(String),
     Array(Vec<Json>),
@@ -189,11 +208,11 @@ impl<'a> JsonParser<'a> {
             Some(b'"') => Ok(Json::String(self.string()?)),
             Some(b't') => {
                 self.literal("true")?;
-                Ok(Json::Bool(true))
+                Ok(Json::Bool)
             }
             Some(b'f') => {
                 self.literal("false")?;
-                Ok(Json::Bool(false))
+                Ok(Json::Bool)
             }
             Some(b'n') => {
                 self.literal("null")?;
@@ -220,6 +239,9 @@ impl<'a> JsonParser<'a> {
     fn object(&mut self, depth: usize) -> Result<Json, ManifestError> {
         self.eat(b'{')?;
         let mut fields: Vec<(String, Json)> = Vec::new();
+        // Keyed duplicate detection: linear in the object's width, so a wide
+        // object inside the 1 MiB cap cannot cost quadratic time.
+        let mut seen: HashSet<String> = HashSet::new();
         self.ws();
         if self.peek() == Some(b'}') {
             self.i += 1;
@@ -228,7 +250,7 @@ impl<'a> JsonParser<'a> {
         loop {
             self.ws();
             let key = self.string()?;
-            if fields.iter().any(|(k, _)| *k == key) {
+            if !seen.insert(key.clone()) {
                 return Err(invalid(format!("duplicate JSON key {key:?}")));
             }
             self.ws();

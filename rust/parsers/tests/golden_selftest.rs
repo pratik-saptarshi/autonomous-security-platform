@@ -145,7 +145,8 @@ fn golden_selftest_cross_harness_outcomes_agree() {
 
     let ledger_path = repo_root().join("eval/harness/rust-golden-selftest/seed-outcomes.tsv");
     let ledger = fs::read_to_string(&ledger_path).expect("shared outcome ledger must be readable");
-    let reported = parse_ledger(&ledger).unwrap_or_else(|e| panic!("{}: {e}", ledger_path.display()));
+    let reported =
+        parse_ledger(&ledger).unwrap_or_else(|e| panic!("{}: {e}", ledger_path.display()));
     assert_eq!(
         reported, derived,
         "the Rust harness's outcome set differs from the shared ledger"
@@ -474,7 +475,10 @@ fn golden_selftest_scanner_handles_escapes_and_surrogates() {
     let err = parse_manifest(&doc).expect_err("invalid UTF-8 must be rejected");
     assert!(err.to_string().contains("UTF-8"), "{err}");
     let overlong = b"{\"schema_version\":1,\"fixtures\":[],\"x\":\"\xc0\xaf\"}";
-    assert!(parse_manifest(overlong).is_err(), "an overlong encoding must be rejected");
+    assert!(
+        parse_manifest(overlong).is_err(),
+        "an overlong encoding must be rejected"
+    );
 }
 
 // Minor 2: the scanner's nesting bound is exact at both sides.
@@ -567,7 +571,8 @@ fn golden_selftest_manifest_contract_divergences_from_go() {
     // simple lowercase maps İ to i, so it collides those ids, while Rust's full
     // lowercase does not. Rust has no full case folding in stdlib, so this
     // divergence is documented rather than hidden.
-    let excluded = r#"{"schema_version":1,"excluded_dirs":[{"dir":"ſarif","reason":"x"}],"fixtures":[]}"#;
+    let excluded =
+        r#"{"schema_version":1,"excluded_dirs":[{"dir":"ſarif","reason":"x"}],"fixtures":[]}"#;
     assert!(parse_manifest(excluded.as_bytes()).is_ok());
     let ids = format!(
         r#"{{"schema_version":1,"fixtures":[{},{}]}}"#,
