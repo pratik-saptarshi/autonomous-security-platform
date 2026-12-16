@@ -53,6 +53,16 @@ func TestCLIRunFailsClosed(t *testing.T) {
 	}
 }
 
+// A controls-only inventory proves nothing about a fuzz campaign and is
+// refused even though it has a self-test.
+func TestCLIRunRefusesControlsOnlyInventory(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "eval/fuzz/budget-run/targets.tsv", "./internal/fuzzselftest\tFuzzSelfTest\tselftest\t1\t-\n")
+	if code, _, errOut := runCLI("run", "-root", root); code == 0 || !strings.Contains(errOut, "working") {
+		t.Fatalf("controls-only inventory: code %d, stderr %q", code, errOut)
+	}
+}
+
 func TestCLICheckCrashers(t *testing.T) {
 	root := t.TempDir()
 	if code, _, _ := runCLI("check-crashers", "-root", root); code != 0 {
