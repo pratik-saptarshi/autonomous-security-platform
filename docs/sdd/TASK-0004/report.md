@@ -217,7 +217,10 @@ registered, so `CheckIndex` stays consistent.
 - `0d8a5b9` `feat(evalcorpus): narrow Cargo evidence to compiled, runnable tests` (round-3 GREEN)
 - `05fbe3b` `test(evalcorpus): assert raw-string masking and a post-comment test`
 - `f277483` `test(parsers): stage the temp-dir collision in an owned directory`
-- `docs(sdd): record the TASK-0004 round-three fixes` (this report update)
+- `b9fb6a7` `docs(sdd): record the TASK-0004 round-three fixes`
+- `b66d105` `test(evalcorpus): confine Cargo reads and normalize attributes` (round-4 RED)
+- `b1c06b1` `feat(evalcorpus): confine Cargo source reads and normalize attributes` (round-4 GREEN)
+- `docs(sdd): record the TASK-0004 round-four fixes` (this report update)
 
 ## Mutation and negative proofs
 
@@ -395,10 +398,15 @@ Five for five killed.
   spaces, one gated test among active matches, test-looking lines in a
   multiline string, and the raw-string case as then worded). The nested-block
   comment pin passes from the start (the round-two mask already nested).
-- `0d8a5b9` (GREEN): the narrow model described below.
-- `05fbe3b`: raw strings are masked, not refused, so the raw-string case
-  asserts masking (same rejection intent) and a post-nested-comment positive
-  control is added.
+- `0d8a5b9` (GREEN for the production guard): the narrow model described
+  below. Its committed Go snapshot still carried the original raw-string
+  expectation (a blanket refusal), which the masking guard cannot satisfy, so
+  it is a **working-tree** GREEN only.
+- `05fbe3b`: the **first committed Go snapshot compatible** with the final
+  guard. It changes only the raw-string case (the fake function inside the
+  string is selected and must yield no runnable match), not the assertion's
+  intent. The post-nested-comment positive control was already in `b9fb080`,
+  not in this commit.
 - `f277483`: the sentinel test stages its collision inside an exclusively
   owned parent and removes only directories it created.
 
@@ -420,17 +428,72 @@ Six for six killed.
 
 | Finding | Disposition |
 |---|---|
-| Important 1: remaining false positives | FIXED by narrowing, not by broadening parsing. Manifests: quoted TOML keys are refused in both the workspace and member manifests, and `[workspace]` accepts only `resolver`, `members` and `default-members`; member target tables, `harness`, `required-features` and non-`test` `[lib]` keys stay refused. Targets: evidence comes only from the recognized compiled roots `src/lib.rs`, `src/main.rs` and direct `tests/*.rs`; any directory under `tests/` is refused, and files in unreferenced source trees are never scanned. Eligibility: crate-level `#![cfg(...)]`/`#![cfg_attr(...)]` is refused, every selected test must be provably runnable and non-ignored (so one gated or ignored match among active ones rejects the tie), and every `#[ignore...]` spelling is recognized. Masking: line comments, nested block comments, strings (including multiline), raw strings and char literals are blanked before the scan; nested-comment and multiline-string controls are added. The CI text-vs-`ciworkflow` distinction stays documented in the guard header; `internal/ciworkflow` and ci.yml are unchanged. |
+| Important 1: remaining false positives | FIXED in round 3 for the listed cases by narrowing, not by broadening parsing; the round-four review then found further cases, closed in round 4 (see below). Manifests: quoted TOML keys are refused in both the workspace and member manifests, and `[workspace]` accepts only `resolver`, `members` and `default-members`; member target tables, `harness`, `required-features` and non-`test` `[lib]` keys stay refused. Targets: evidence comes only from the recognized compiled roots `src/lib.rs`, `src/main.rs` and direct `tests/*.rs`; any directory under `tests/` is refused, and files in unreferenced source trees are never scanned. Eligibility: crate-level `#![cfg(...)]`/`#![cfg_attr(...)]` is refused, and a selected test carrying `cfg` (other than `cfg(test)`), `cfg_attr` or `ignore` rejects the tie. Ignore attributes are recognized after whitespace normalization for the forms `#[ignore]`, `#[ignore = ...]`, `#[ignore=...]` and `#[ ignore ]`; other spellings are not enumerated. Masking: line comments, nested block comments, strings (including multiline), raw strings and char literals are blanked before the scan; nested-comment and multiline-string controls are added. The CI text-vs-`ciworkflow` distinction stays documented in the guard header; `internal/ciworkflow` and ci.yml are unchanged. |
 | New Important: temp-dir sentinel test | FIXED. The test now takes an exclusively created parent from `test_temp_dir`, creates the colliding child inside it, and removes only those owned directories; a pre-existing directory with a sentinel still survives the helper call. |
 | Minor: report inventory | FIXED. `6683c6c` is added to the commit inventory, and the re-opened closure claims above are revised. |
 
 The tie remains deliberately narrow: tests in submodules are not followed
 (under-count), GitHub Actions conditions are not evaluated (`ciworkflow` pins
 them), and a required test deleted outright is not detectable from a filter
-that still matches another test. Under-counting rejects a tie; it never proves
-that every selected test runs.
+that still matches another test. Under-counting can reject a tie when it
+removes every match, but it does not reject one while another test is
+credited; the tie never proves that every selected test runs.
 
 ### Final battery (round 3, committed tree)
+
+- `cargo test --locked --offline` (from `rust/`): 19 passed, 0 failed (empty
+  unit and doc-test targets ok).
+- `rustfmt --check` on the four Rust files: clean.
+- `go vet ./...`: ok.
+- `go test -count=1 ./...`: every package ok.
+- `go run ./cmd/doclint`: `doclint: ok`.
+- `go run ./cmd/evalpromote audit d3666ae HEAD`: `evalpromote: ok`.
+- `bash scripts/eval/bootstrap.sh`: `== result: 74 passed, 0 failed ==`.
+
+## Fix round 4 (re-review: REQUEST CHANGES)
+
+0 Critical. Important 1 stayed open for further Cargo counterexamples, the
+sentinel-ownership finding was CLOSED, and the Minor report claims stayed open.
+
+### RED / GREEN commits
+
+- `b66d105` (RED, tests only): new Cargo cases and `TestMaskRustNonCode`.
+  Against the round-three guard, seven Cargo cases fail (non-virtual root,
+  `autobins`, symlinked tests directory, symlinked source root, spaced
+  `#[ ignore ]`, spaced `#![cfg (any())]`, a second attribute on an
+  inner-attribute line) and the mask test fails on the Unicode char literal.
+  The symlinked test-file case passes from the start (the entry-type check
+  already refused it) and is a pin.
+- `b1c06b1` (GREEN): the narrow, confined model described below.
+
+### Mutation re-runs (round 4; applied by hand to the committed guard, run,
+reverted)
+
+| Mutation | Killed by |
+|---|---|
+| Non-virtual root check removed | `cargo_root_package_plus_workspace_is_not_virtual` |
+| `autobins` refusal removed | `cargo_autobins_is_not_modeled` |
+| Regular-file check in `readRepoText` neutralized | `cargo_symlinked_src_root_is_refused` |
+| Tests-directory symlink check removed | `cargo_symlinked_tests_dir_is_refused` |
+| Attribute whitespace normalization removed | `cargo_spaced_ignore_attribute_is_still_ignored` |
+| Inner-attribute line skipped after the first | `cargo_second_attribute_on_an_inner-attribute_line_is_seen` |
+| Char-literal brace advance removed | `TestMaskRustNonCode` |
+
+Seven for seven killed. Two first attempts were invalid mutants (one did not
+compile because the mutated variable became unused; one substitution did not
+match), so only the corrected valid runs are recorded.
+
+### Finding dispositions
+
+| Finding | Disposition |
+|---|---|
+| Configuration | FIXED. A root `[package]` combined with `[workspace]` is refused (virtual workspace only), and `autobins`/`autoexamples`/`autobenches`/`default-run` are refused as unmodeled target selection, so a disabled binary cannot leave `src/main.rs` credited. The current virtual workspace passes. |
+| Target roots | FIXED. Every `src/lib.rs`, `src/main.rs` and `tests/*.rs` read goes through `readRepoText` (which uses `lstatUnder`), and the `tests/` directory itself is `Lstat`-checked as a real directory before enumeration. Symlinked tests directory, symlinked test file, symlinked source root and nested directories are refused; no unrestricted `os.ReadFile`/`os.ReadDir` bypass remains in the Cargo path. |
+| Eligibility | FIXED. Attributes are classified after whitespace normalization (`#[ ignore ]`, `#![cfg (any())]`); every inner attribute on a line is inspected; crate-level `cfg`/`cfg_attr` is refused; a selected test carrying `cfg` (other than `cfg(test)`), `cfg_attr` or `ignore` rejects the tie, including a mixed ignored/active selection. |
+| Masking | FIXED. `charLiteralEnd` advances past the `}` of a Unicode escape; `TestMaskRustNonCode` exercises char literals (including `'\u{41}'`), lifetimes, ordinary/raw/multiline strings and nested comments directly; a raw-string-containing file with real tests (including one under a spaced `cfg(test)`) is a positive control. |
+| CI distinction | Unchanged and documented: the guard matches command text and does not evaluate job/step `if:` conditions or `continue-on-error`; `internal/ciworkflow` pins the ci.yml shape and conditions. No workflow change. |
+
+### Final battery (round 4, committed tree)
 
 - `cargo test --locked --offline` (from `rust/`): 19 passed, 0 failed (empty
   unit and doc-test targets ok).
@@ -463,7 +526,7 @@ that every selected test runs.
   case folding and simple lowercase vs Rust's ASCII reserved-name matching and
   Unicode lowercase). Documented and pinned on both sides; Rust's stdlib has no
   case folding, so it cannot reproduce Go's exactly.
-- The Cargo tie's Rust test scan is a narrow static model: it reads only the recognized target roots (`src/lib.rs`, `src/main.rs`, direct `tests/*.rs`), so tests in submodules or nested `tests/` layouts are not counted (under-count); it masks strings, raw strings and char literals but is not a Rust parser; and the guard parses single-line `run: cargo test ...` CI steps only (`ci.yml` uses one). It does not evaluate GitHub Actions `if:` conditions or `continue-on-error`; `internal/ciworkflow` pins the ci.yml shape separately. Under-counting rejects a tie; it never proves every selected test runs.
+- The Cargo tie's Rust test scan is a narrow static model: it reads only the recognized target roots (`src/lib.rs`, `src/main.rs`, direct `tests/*.rs`), so tests in submodules or nested `tests/` layouts are not counted (under-count); it masks strings, raw strings and char literals but is not a Rust parser; and the guard parses single-line `run: cargo test ...` CI steps only (`ci.yml` uses one). A non-virtual workspace root and unmodeled target selectors (`autobins`, `autoexamples`, `autobenches`, `default-run`, target tables, `harness`, `required-features`) are refused rather than modeled. It does not evaluate GitHub Actions `if:` conditions or `continue-on-error`; `internal/ciworkflow` pins the ci.yml shape separately. Under-counting can reject a tie when it removes every match, but it does not reject one while another test is credited; the tie never proves every selected test runs.
 - The wide-object test (10k keys) pins correctness, not a resource
   measurement; no stress run was performed.
 - The Rust reader rejects case-variant JSON keys that Go's `encoding/json`
