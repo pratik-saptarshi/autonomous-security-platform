@@ -1,0 +1,21 @@
+# TASK-0004 cross-harness outcome ledger (SUB-0004.3).
+# The outcome set both harnesses must report for the seed corpus: one row per
+# testdata/manifest.json fixture, sorted by id, columns id<TAB>format<TAB>outcome.
+# The Go test (internal/evalcorpus/crossharness_test.go) and the Rust test
+# (rust/parsers/tests/golden_selftest.rs) each derive the set from the manifest
+# independently and must reproduce this file exactly. Update it only together
+# with the corpus manifest, never to paper over a reader disagreement.
+cyclonedx-malformed	cyclonedx	reject
+cyclonedx-valid	cyclonedx	accept
+in-toto-malformed	in-toto	reject
+in-toto-valid	in-toto	accept
+policies-malformed	policies	reject
+policies-valid	policies	accept
+receipts-malformed	receipts	reject
+receipts-valid	receipts	accept
+sarif-malformed	sarif	reject
+sarif-valid	sarif	accept
+snapshots-malformed	snapshots	reject
+snapshots-valid	snapshots	accept
+vex-malformed	vex	reject
+vex-valid	vex	accept
