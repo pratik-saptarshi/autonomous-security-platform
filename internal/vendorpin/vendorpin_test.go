@@ -672,6 +672,28 @@ func TestFreshnessRegisterFailsClosed(t *testing.T) {
 	}
 }
 
+// TestAppendRegisterChecksTheOpenedFile: if the register is replaced between
+// the path check and the append, the last-byte check must apply to the file
+// actually opened, and nothing may be written to an unvalidated file.
+func TestAppendRegisterChecksTheOpenedFile(t *testing.T) {
+	f := newFx(t)
+	at := "2026-12-12T00:00:00Z"
+	write(t, f.root, "reg.jsonl", "{\"ok\":1}\n")
+	write(t, f.root, "other.jsonl", `{"partial":`)
+	old := openRegister
+	openRegister = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+		return os.OpenFile(f.p("other.jsonl"), flag, perm)
+	}
+	defer func() { openRegister = old }()
+	err := AppendRegister(f.root, at, f.p("reg.jsonl"))
+	if err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("want the incomplete-line refusal on the opened file, got %v", err)
+	}
+	if v, _ := os.ReadFile(f.p("other.jsonl")); string(v) != `{"partial":` {
+		t.Fatalf("an unvalidated file was written: %q", v)
+	}
+}
+
 func TestRunExitCodes(t *testing.T) {
 	f := newFx(t)
 	clearEnv(t, "CI")
