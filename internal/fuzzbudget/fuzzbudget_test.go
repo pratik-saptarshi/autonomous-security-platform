@@ -603,7 +603,9 @@ func TestRunnerRefusesUndetectedOrUnexpected(t *testing.T) {
 	}
 
 	// Selecting no target at all fails.
-	if errs := base(func(ctx context.Context, dir string, args, env []string, deadline time.Duration) RunResult { return RunResult{} }).RunAll(context.Background(), []Target{}); len(errs) == 0 {
+	if errs := base(func(ctx context.Context, dir string, args, env []string, deadline time.Duration) RunResult {
+		return RunResult{}
+	}).RunAll(context.Background(), []Target{}); len(errs) == 0 {
 		t.Fatal("empty selection passed")
 	}
 }
