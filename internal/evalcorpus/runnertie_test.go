@@ -229,7 +229,7 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 			"not a member of the Rust workspace"},
 		{"cargo runner filter matches no test", "cargo test -p parsers no_such_test",
 			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
-			"matches no #[test] function"},
+			"matches no runnable #[test] function"},
 		{"cargo runner filter matches only an ignored test", "cargo test -p parsers ignored_slow",
 			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
 			"selects the ignored test"},
