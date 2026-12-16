@@ -206,6 +206,31 @@ internal/fuzzbudget/exec_test.go:183:27: undefined: publicationState
 The NUL case is the review's malformed-verdict control reproduced (exit 0
 before the fix).
 
+### Round-5 RED run (`ebee3f8`)
+
+Files: `internal/fuzzbudget/exec_test.go`,
+`internal/evalcorpus/runnertie_test.go`,
+`internal/ciworkflow/ciworkflow_test.go`.
+
+```
+$ go test -count=1 ./internal/fuzzbudget ./internal/evalcorpus ./internal/ciworkflow
+internal/fuzzbudget/exec_test.go:175:9: undefined: monotonicNow
+internal/fuzzbudget/exec_test.go:176:2: undefined: monotonicNow
+internal/fuzzbudget/exec_test.go:183:21: undefined: monotonicNow
+FAIL	.../internal/fuzzbudget [build failed]
+--- FAIL: TestRunnerTieFollowsOneEvalHelperHop (0.02s)
+    runnertie_test.go:82: helper body "# bash scripts/eval/bootstrap.sh\n" was accepted as an invocation
+--- FAIL: TestCheckerCatchesMutants (0.23s)
+    --- FAIL: TestCheckerCatchesMutants/bootstrap-eval:_apply_command_only_printed (0.00s)
+        ciworkflow_test.go:898: no problem containing "lacks the exact invocation"; got []
+    --- FAIL: TestCheckerCatchesMutants/bootstrap-eval:_apply_command_only_commented (0.00s)
+        ciworkflow_test.go:898: no problem containing "lacks the exact invocation"; got []
+```
+
+The helper-body comment case is the review's second-hop false tie, and the two
+shape mutants are the printed/commented apply commands it said the substring
+check would accept.
+
 ## GREEN
 
 ### The eval (final run at `c153969`, full budget)
@@ -383,6 +408,43 @@ The first bootstrap of this round was `75 passed, 1 failed`: the TASK-0001
 driver still grepped ci.yml for a direct `scripts/eval/bootstrap.sh`. The check
 now follows the one-hop verdict helper; the final run is 76/0.
 
+### Round-5 verification (final tree `b6a9683`)
+
+```
+$ go vet ./... && go test -count=1 ./...
+VET OK
+ok  .../cmd/fuzzbudget        0.142s
+ok  .../internal/ciworkflow   0.598s
+ok  .../internal/evalcorpus   2.437s
+ok  .../internal/fuzzbudget   2.816s
+(all packages ok)
+
+$ go test -count=1 -race ./internal/fuzzbudget ./cmd/fuzzbudget
+ok  .../internal/fuzzbudget  8.031s
+ok  .../cmd/fuzzbudget       1.203s
+
+$ go run ./cmd/doclint
+doclint: ok
+$ go run ./cmd/evalpromote audit eb146c1 HEAD
+evalpromote: ok
+$ shellcheck -S warning scripts/eval/*.sh
+(clean)
+$ go test -count=1 ./internal/ciworkflow
+ok  .../internal/ciworkflow  0.863s
+
+$ bash scripts/eval/fuzz-budget.sh -target FuzzSelfTest
+PASS: FuzzSelfTest: campaign measured 1s, 18224 execs, no panic, limit escape or non-contract error
+PASS: planted panic detected and reported
+PASS: planted limit detected and reported
+PASS: planted noncontract detected and reported
+fuzzbudget: 1 target(s) green; crasher promotion clean
+PASS: crasher-promotion check refused an unpromoted crasher
+standalone selftest exit=0
+
+$ bash scripts/eval/bootstrap.sh
+== result: 76 passed, 0 failed ==
+```
+
 ## Registry disposition (eval/index.json)
 
 `eval/fuzz/budget-run` is `passing` with its files listed (all 17 TASK-0005
@@ -443,7 +505,13 @@ unchanged.
 - `51ea57e` `feat(evalcorpus): follow one eval helper hop for the CI tie`
 - `3b8f11b` `test(eval): record the bootstrap verdict byte-preservingly`
 - `8ce99c0` `test(bootstrap): check the bootstrap eval through its verdict helper`
-- this report update (`docs(sdd): record the TASK-0005 round-4 review fixes`)
+- `ebee3f8` `test(fuzzbudget): pin monotonic deadline adjudication and exact command pins` (round-5 RED)
+- `51cb797` `test(ciworkflow): pin exact bootstrap-eval step commands and their order`
+- `17f600a` `feat(fuzzbudget): adjudicate the local deadline from its monotonic instant` (round-5 GREEN)
+- `beb71b1` `feat(evalcorpus): require an exact command at both helper hops`
+- `ab762e0` `refactor(eval): decode the validated verdict record without a second read`
+- `b6a9683` `test(bootstrap): match the verdict chain exactly, not by mention`
+- this report update (`docs(sdd): record the TASK-0005 round-5 review fixes`)
 
 ## Fix round 1 dispositions (review at `fe07473`)
 
@@ -503,12 +571,23 @@ helper hop instead (below).
 | Finding | Disposition |
 |---|---|
 | I1: same-group survivors on early return | **FIXED.** Teardown kills the owned group on every path (early success, early failure, deadline, cancellation) while the sentinel is unreaped, then reaps the sentinel. Tests: early success, early failure (exit 3) and the pipe-holding timeout each prove the descendant's heartbeat stops. |
-| I2: publication precedence | **FIXED.** `publicationState` takes exactly one snapshot; a fired deadline (established with `timer.Stop`) wins over a parent cancellation, and a parent deadline is a timeout. Tests count `Err` reads (exactly one) around a successful wait and pin deadline-over-cancel. The existing pre-canceled/pre-expired tests remain. |
+| I2: publication precedence | **FIXED.** `publicationState` takes exactly one snapshot; a fired deadline (established with `timer.Stop`) wins over a parent cancellation, and a parent deadline is a timeout. Tests count `Err` reads (exactly one) around a successful wait and pin deadline-over-cancel. The existing pre-canceled/pre-expired tests remain. **Round-5 correction:** `timer.Stop()` does not establish that the interval elapsed on the pinned Go's synchronous timer channel; adjudication now uses the monotonic expiration instant, with a regression for a successful wait whose deadline is due but unconsumed. |
 | I5.1: malformed verdict bytes | **FIXED.** `apply-verdict.sh` validates the writer's exact record with `od` (one to three ASCII digits and one newline) before any lossy conversion; a NUL byte and a second record are refused. |
-| I5.2: status recording not pinned | **FIXED.** Recording moved to `scripts/eval/record-verdict.sh`; `TestVerdictHandoffPreservesFailure` runs the real record/apply helpers around a synthetic failing bootstrap (7 → apply 7) and a success (0 → 0), and shows that a `status=0` mutation is observable. |
-| I5.3: matcher breadth and inline logic | **FIXED.** The inline conditional is gone from ci.yml; `runsScript` is back to its conservative prefixes; `CheckRunnerTies` follows one exact helper hop (an invocation regex, with the helper's content read from the repository). Tests cover the hop and reject comment/argument mentions. |
+| I5.2: status recording not pinned | **FIXED.** Recording moved to `scripts/eval/record-verdict.sh`; `TestVerdictHandoffPreservesFailure` runs the real record/apply helpers around a synthetic failing bootstrap (7 → apply 7) and a success (0 → 0), and shows that a `status=0` mutation is observable. **Round-5 correction:** the workflow handoff now pins the exact `run:` lines rather than substrings, so a step that prints or comments a command is refused. |
+| I5.3: matcher breadth and inline logic | **FIXED.** The inline conditional is gone from ci.yml; `runsScript` is back to its conservative prefixes; `CheckRunnerTies` follows one exact helper hop (an invocation regex, with the helper's content read from the repository). Tests cover the hop and reject comment/argument mentions. **Round-5 correction:** the outer hop was exact but the helper body still used the legacy matcher; both hops are exact now, and the workflow handoff pins exact `run:` lines. |
 | I7 | Closed; no action. |
 | Report accuracy | **CORRECTED:** the stale pid-reuse-window line is removed, and the round-3 claims about a successful-exit regression, shape pins and normal-completion teardown are annotated with the round-4 corrections. |
+
+## Fix round 5 dispositions (review at `ca63bc5`)
+
+| Finding | Disposition |
+|---|---|
+| I2: timer adjudication | **FIXED.** The deadline is decided from a monotonic expiration instant at publication (`monotonicNow`); `timer.Stop` is cleanup only. `TestExecBoundedDeadlineDueButUnconsumed` runs a successful wait with the clock past the deadline and the timer receive unconsumed, and requires a timeout. The one-read and precedence tests remain. |
+| I5: workflow shape pins | **FIXED.** `checkBootstrapHandoff` anchors the exact `run:` lines for record and apply and the exact upload step line, in order; printed and commented apply mutants are refused. |
+| I5: helper-hop exactness | **FIXED.** Both hops use `evalInvoked` over exact command lines; helper-body comment and argument cases are tested. The bootstrap wiring check uses whole-line `grep -Fxq` on the exact record line and the exact `$?` capture. |
+| I5: verdict decode | **FIXED.** The value is decoded from the validated `od` bytes rather than re-read, with two-digit and 255 cases added; the NUL and two-record negatives are retained. |
+| I7 | Closed; no action. |
+| Report accuracy | **CORRECTED:** the round-4 timer, shape-pin and helper-hop claims are annotated above, and this section records the round-5 evidence. |
 
 ## Mutation and negative proofs
 
@@ -571,7 +650,9 @@ mismatched fixture are each refused.
 - The byte-preserving verdict validation depends on POSIX `od`; it is tested
   for NUL and two-record inputs but not for every malformed byte sequence.
 - The single-snapshot test counts `Err` reads on a context double around a
-  successful wait; it does not reproduce a real timer race.
+  successful wait; it does not reproduce a real timer race. The deadline
+  regression replaces the clock function; it does not reproduce a real
+  synchronous-timer race either.
 - The helper-hop runner tie is a text-level check with repository reads; it
   does not prove the helper executes or that its own run is reached.
 - Process-group ownership depends on the `sleep` sentinel being startable; if
