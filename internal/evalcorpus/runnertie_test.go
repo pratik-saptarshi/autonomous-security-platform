@@ -39,10 +39,10 @@ func TestPassingEvalRunnersAreExecutedByCI(t *testing.T) {
 // CheckRunnerTies covers a real helper invocation.
 func TestRunsScriptDoesNotCountMentions(t *testing.T) {
 	cases := map[string]bool{
-		"      - run: scripts/eval/bootstrap.sh\n":      true,
-		"      - run: bash scripts/eval/bootstrap.sh\n": true,
-		"      - run: echo scripts/eval/bootstrap.sh\n": false,
-		"# runs scripts/eval/bootstrap.sh\n":            false,
+		"      - run: scripts/eval/bootstrap.sh\n":                                                         true,
+		"      - run: bash scripts/eval/bootstrap.sh\n":                                                    true,
+		"      - run: echo scripts/eval/bootstrap.sh\n":                                                    false,
+		"# runs scripts/eval/bootstrap.sh\n":                                                               false,
 		"      - run: |\n          if scripts/eval/bootstrap.sh; then\n            echo 0\n          fi\n": false,
 	}
 	for text, want := range cases {

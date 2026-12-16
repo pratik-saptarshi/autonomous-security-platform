@@ -794,7 +794,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"bootstrap-eval: verdict not recorded before the upload", func(s string) string {
 			step := "      - name: bootstrap eval (verdict recorded)\n        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
 			return rep(step, "      - run: scripts/eval/bootstrap.sh\n")(s)
-		}, "verdict handoff out of order"},
+		}, "the bootstrap verdict is not recorded"},
 		{"bootstrap-eval: verdict path dropped from the record step", rep(`scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, "scripts/eval/record-verdict.sh"), "lacks the exact invocation"},
 		{"bootstrap-eval: upload before the verdict", func(s string) string {
 			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
