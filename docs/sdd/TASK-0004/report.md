@@ -220,6 +220,10 @@ registered, so `CheckIndex` stays consistent.
 - `b9fb6a7` `docs(sdd): record the TASK-0004 round-three fixes`
 - `b66d105` `test(evalcorpus): confine Cargo reads and normalize attributes` (round-4 RED)
 - `b1c06b1` `feat(evalcorpus): confine Cargo source reads and normalize attributes` (round-4 GREEN)
+- `98d36bb` `docs(sdd): record the TASK-0004 round-four fixes`
+- `9a09a62` `test(evalcorpus): refuse autolib and unsupported root manifest shapes` (round-5 RED)
+- `c61372c` `feat(evalcorpus): refuse autolib and unsupported root manifest shapes` (round-5 GREEN)
+- `docs(sdd): record the TASK-0004 round-five fixes` (this report update)
 - `docs(sdd): record the TASK-0004 round-four fixes` (this report update)
 
 ## Mutation and negative proofs
@@ -487,7 +491,7 @@ match), so only the corrected valid runs are recorded.
 
 | Finding | Disposition |
 |---|---|
-| Configuration | FIXED. A root `[package]` combined with `[workspace]` is refused (virtual workspace only), and `autobins`/`autoexamples`/`autobenches`/`default-run` are refused as unmodeled target selection, so a disabled binary cannot leave `src/main.rs` credited. The current virtual workspace passes. |
+| Configuration | FIXED in round 4 for the ordinary `[package]` root and `autobins`-family keys, RE-OPENED by the round-five review for `autolib` and quoted root headers, and closed in round 5 (see below). |
 | Target roots | FIXED. Every `src/lib.rs`, `src/main.rs` and `tests/*.rs` read goes through `readRepoText` (which uses `lstatUnder`), and the `tests/` directory itself is `Lstat`-checked as a real directory before enumeration. Symlinked tests directory, symlinked test file, symlinked source root and nested directories are refused; no unrestricted `os.ReadFile`/`os.ReadDir` bypass remains in the Cargo path. |
 | Eligibility | FIXED. Attributes are classified after whitespace normalization (`#[ ignore ]`, `#![cfg (any())]`); every inner attribute on a line is inspected; crate-level `cfg`/`cfg_attr` is refused; a selected test carrying `cfg` (other than `cfg(test)`), `cfg_attr` or `ignore` rejects the tie, including a mixed ignored/active selection. |
 | Masking | FIXED. `charLiteralEnd` advances past the `}` of a Unicode escape; `TestMaskRustNonCode` exercises char literals (including `'\u{41}'`), lifetimes, ordinary/raw/multiline strings and nested comments directly; a raw-string-containing file with real tests (including one under a spaced `cfg(test)`) is a positive control. |
@@ -498,6 +502,53 @@ match), so only the corrected valid runs are recorded.
 - `cargo test --locked --offline` (from `rust/`): 19 passed, 0 failed (empty
   unit and doc-test targets ok).
 - `rustfmt --check` on the four Rust files: clean.
+- `go vet ./...`: ok.
+- `go test -count=1 ./...`: every package ok.
+- `go run ./cmd/doclint`: `doclint: ok`.
+- `go run ./cmd/evalpromote audit d3666ae HEAD`: `evalpromote: ok`.
+- `bash scripts/eval/bootstrap.sh`: `== result: 74 passed, 0 failed ==`.
+
+## Fix round 5 (re-review: REQUEST CHANGES)
+
+0 Critical. One Important remained: the configuration leg of the Cargo tie.
+The round-five review closed source confinement, eligibility for the reported
+cases, Unicode masking and the historical report claims.
+
+### RED / GREEN commits
+
+- `9a09a62` (RED, tests only): three cases fail against the round-four guard:
+  `autolib = false` in a binary-backed package still credits `src/lib.rs`; a
+  quoted `["package"]` root header with a valid root target is read as a virtual
+  workspace; a top-level assignment is read as a virtual workspace.
+- `c61372c` (GREEN): `autolib` is refused with the other auto-discovery
+  selectors, and the workspace manifest is read as exactly one bare
+  `[workspace]` table with bare keys.
+
+### Mutation re-runs (round 5; applied by hand to the committed guard, run,
+reverted)
+
+| Mutation | Killed by |
+|---|---|
+| `autolib` refusal removed | `cargo_autolib_is_not_modeled` |
+| Root table check weakened | `cargo_quoted_root_package_header_is_not_virtual` |
+| Top-level assignment check removed | `cargo_top-level_assignment_in_the_workspace_manifest` |
+
+Three for three killed. The first top-level mutant was syntactically invalid
+(unbalanced braces), so only the corrected valid run is recorded. These are
+implementer evidence, not independently reproduced.
+
+### Finding dispositions
+
+| Finding | Disposition |
+|---|---|
+| `autolib = false` credited `src/lib.rs` | FIXED. `autolib` joins `autobins`/`autoexamples`/`autobenches`/`default-run` as a refused selector (any value), so a disabled library target cannot be credited. The negative fixture is binary-backed (`src/main.rs` present) and the current repository configuration is unaffected. |
+| Quoted root header / top-level assignments | FIXED. The root manifest must be exactly one bare `[workspace]` table: any other table header (including a quoted `["package"]`), `[[...]]` arrays, top-level assignments and quoted keys are refused. The quoted-header negative includes a valid root target (`rust/src/lib.rs`), and the current virtual workspace still passes. |
+
+### Final battery (round 5, committed tree)
+
+- `cargo test --locked --offline` (from `rust/`): 19 passed, 0 failed (empty
+  unit and doc-test targets ok).
+- `rustfmt --check` on the four Rust files: clean (no Rust changed this round).
 - `go vet ./...`: ok.
 - `go test -count=1 ./...`: every package ok.
 - `go run ./cmd/doclint`: `doclint: ok`.
