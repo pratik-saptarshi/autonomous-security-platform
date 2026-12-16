@@ -698,14 +698,14 @@ fn create_exclusive_dir(base: &Path) -> PathBuf {
 }
 
 // A pre-existing directory is never adopted, overwritten or removed: the helper
-// only ever creates a new directory exclusively.
+// only ever creates a new directory exclusively. The collision is staged inside
+// a directory this test exclusively owns, and only owned directories are
+// removed.
 #[test]
 fn golden_selftest_temp_dir_is_exclusive() {
-    let base = std::env::temp_dir().join(format!(
-        "asp-parsers-selftest-collision-{}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&base).unwrap();
+    let parent = test_temp_dir();
+    let base = parent.join("collision");
+    fs::create_dir(&base).unwrap();
     fs::write(base.join("sentinel"), b"keep").unwrap();
 
     let d = create_exclusive_dir(&base);
@@ -719,5 +719,5 @@ fn golden_selftest_temp_dir_is_exclusive() {
         b"keep",
         "the pre-existing directory and its contents must survive"
     );
-    fs::remove_dir_all(&base).unwrap();
+    fs::remove_dir_all(&parent).unwrap();
 }
