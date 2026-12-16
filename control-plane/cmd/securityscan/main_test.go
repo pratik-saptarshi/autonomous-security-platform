@@ -382,6 +382,34 @@ func TestRunScansRejectsPolicyInsideTree(t *testing.T) {
 	}
 }
 
+// A checkout under a symlinked temp path (macOS /var -> /private/var) leaves
+// os.Getwd returning the logical PWD while EvalSymlinks resolves the tree to
+// the physical path. A relative workdir must still be resolved through the
+// same chain and rejected as inside the tree.
+func TestRunScansRejectsPolicyInsideSymlinkedTree(t *testing.T) {
+	real := t.TempDir()
+	linkParent := t.TempDir()
+	link := filepath.Join(linkParent, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	oldwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldwd) })
+	if err := os.Chdir(link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PWD", link)
+
+	called := false
+	run := func(_ context.Context, _ string, _ ...string) error { called = true; return nil }
+	if err := runScans(context.Background(), run, "gate", "gitleaks", "."); err == nil || called {
+		t.Fatal("accepted a workdir inside a symlinked scanned tree")
+	}
+}
+
 func TestRunRejectsBadUsage(t *testing.T) {
 	if rc := run([]string{"-bogus"}, nil, os.Stderr); rc != 2 {
 		t.Fatalf("bad flag: rc = %d, want 2", rc)
