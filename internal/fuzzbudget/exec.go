@@ -18,12 +18,12 @@ package fuzzbudget
 // that leads a new group before the child starts, and the child joins that
 // group. The sentinel is kept unreaped until teardown, so the numeric group id
 // cannot be reused while it can still be signalled: a group kill is always
-// addressed to a group this execution owns. Teardown on cancellation or
-// deadline is a hard SIGKILL of that group (fuzz campaigns keep no state that
-// needs a graceful flush); on normal completion only the sentinel is reaped,
-// and any descendant that outlived a successful leader is not signalled.
-// On platforms without process groups only the direct child is killed; the
-// deadline and bounded output still hold.
+// addressed to a group this execution owns. Teardown on every path (early
+// success, early failure, deadline or cancellation) reconciles the owned
+// group: after the leader is waited for, any same-group survivor is killed,
+// then the sentinel is reaped. Fuzz campaigns keep no state that needs a
+// graceful flush. On platforms without process groups only the direct child is
+// killed; the deadline and bounded output still hold.
 
 import (
 	"context"
@@ -76,9 +76,6 @@ func ExecBounded(o ExecOptions) RunResult {
 	}
 	defer guard.close()
 
-	ctx, cancel := context.WithTimeout(parent, o.Deadline)
-	defer cancel()
-
 	cmd := exec.Command(o.Name, o.Args...)
 	cmd.Dir = o.Dir
 	if o.Env != nil {
@@ -96,22 +93,28 @@ func ExecBounded(o ExecOptions) RunResult {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	timer := time.NewTimer(o.Deadline)
+	defer timer.Stop()
 	var waitErr error
 	select {
 	case waitErr = <-done:
-	case <-ctx.Done():
+	case <-timer.C:
+		guard.kill(cmd)
+		waitErr = <-done
+	case <-parent.Done():
 		guard.kill(cmd)
 		waitErr = <-done
 	}
 
-	// Defined precedence at publication: if the context is done now, the run
-	// is canceled or timed out even when the child also exited 0. The kill is
-	// safe here because the sentinel still owns the group until close.
-	timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
-	canceled := !timedOut && errors.Is(ctx.Err(), context.Canceled)
-	if timedOut || canceled {
-		guard.kill(cmd)
-	}
+	// One snapshot at the publication point: a deadline that fired (even just
+	// now) wins over a parent cancellation.
+	deadlineFired := !timer.Stop()
+	timedOut, canceled := publicationState(parent, deadlineFired)
+
+	// Ownership is still held (the sentinel is unreaped), so reconcile every
+	// same-group survivor on every path: early success, early failure and
+	// timeout alike.
+	guard.kill(cmd)
 
 	code := 0
 	if waitErr != nil {
@@ -126,6 +129,23 @@ func ExecBounded(o ExecOptions) RunResult {
 		code = -1 // a deadline or cancellation is never a success
 	}
 	return RunResult{ExitCode: code, Output: out.String(), TimedOut: timedOut, Canceled: canceled}
+}
+
+// publicationState makes one snapshot of the run's termination state. A fired
+// deadline wins over a parent cancellation; a parent deadline is a timeout and
+// any other parent error is a cancellation.
+func publicationState(parent context.Context, deadlineFired bool) (timedOut, canceled bool) {
+	if deadlineFired {
+		return true, false
+	}
+	err := parent.Err()
+	if err == nil {
+		return false, false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true, false
+	}
+	return false, true
 }
 
 // tailBuffer keeps the last max bytes written and counts the total, so huge
