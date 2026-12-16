@@ -50,6 +50,11 @@ type ExecOptions struct {
 	MaxOutputBytes int
 }
 
+// monotonicNow is the clock used to adjudicate the local deadline. Tests may
+// replace it to exercise a deadline that is due while the timer receive was
+// never consumed.
+var monotonicNow = time.Now
+
 // ExecBounded runs one command under a hard parent deadline and returns its
 // exit code, bounded output tail, and whether the deadline or a cancellation
 // ended it. It never blocks past the deadline plus a bounded drain.
@@ -93,6 +98,8 @@ func ExecBounded(o ExecOptions) RunResult {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	start := monotonicNow()
+	expires := start.Add(o.Deadline)
 	timer := time.NewTimer(o.Deadline)
 	defer timer.Stop()
 	var waitErr error
@@ -106,10 +113,13 @@ func ExecBounded(o ExecOptions) RunResult {
 		waitErr = <-done
 	}
 
-	// One snapshot at the publication point: a deadline that fired (even just
-	// now) wins over a parent cancellation.
-	deadlineFired := !timer.Stop()
-	timedOut, canceled := publicationState(parent, deadlineFired)
+	// One snapshot at the publication point. The deadline is adjudicated from
+	// the monotonic expiration instant, not from the timer channel: on the
+	// pinned Go the channel is synchronous, so Stop can report true even when
+	// the interval elapsed without the receive being consumed. A due deadline
+	// wins over a parent cancellation.
+	deadlineDue := !monotonicNow().Before(expires)
+	timedOut, canceled := publicationState(parent, deadlineDue)
 
 	// Ownership is still held (the sentinel is unreaped), so reconcile every
 	// same-group survivor on every path: early success, early failure and
@@ -134,8 +144,8 @@ func ExecBounded(o ExecOptions) RunResult {
 // publicationState makes one snapshot of the run's termination state. A fired
 // deadline wins over a parent cancellation; a parent deadline is a timeout and
 // any other parent error is a cancellation.
-func publicationState(parent context.Context, deadlineFired bool) (timedOut, canceled bool) {
-	if deadlineFired {
+func publicationState(parent context.Context, deadlineDue bool) (timedOut, canceled bool) {
+	if deadlineDue {
 		return true, false
 	}
 	err := parent.Err()
