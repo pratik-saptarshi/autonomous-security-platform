@@ -20,12 +20,12 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 
 | Task | Status | Reported runs | Source / uncertainty |
 |---|---|---|---|
-| TASK-0001 | in progress | 4 (implementer, reviewer, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0001 | complete (2026-12-16, D6) | 4 (implementer, reviewer, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row, D6 addendum in `docs/sdd/TASK-0001/report.md`, `docs/sdd/REVIEWS.md`; runs 4/4 (within cap) |
 | TASK-0002 | complete | 4 — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0003 | complete | 6 (3 implementer rounds + 3 independent reviews; overrun accepted retrospectively) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0004 | complete (merged #21) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap accepted as recorded exception by D2, 2026-12-16) | `docs/sdd/progress.md` TASK-0004 row; `docs/sdd/REVIEWS.md`; merged develop |
 | TASK-0005 | complete (merged #22 as `bde310e`) | 12 reported (6 implementer turns + 6 independent reviews; overrun vs ≤4 cap accepted as recorded exception by D2, 2026-12-16) | `docs/sdd/progress.md` TASK-0005 row; `docs/sdd/REVIEWS.md`; `docs/sdd/TASK-0005/report.md`; merged develop |
-| TASK-0006 | in progress | 7 reported later (3 implementer rounds + 4 independent reviews); early row implied 4 and is not added again; 7-vs-8 counting question unresolved | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
+| TASK-0006 | complete (2026-12-16, D7) | 7 reported later (3 implementer rounds + 4 independent reviews); early row implied 4 and is not added again; 7-vs-8 counting question unresolved; owner overrun disposition not separately ruled; no new run at closure | docs/sdd/progress.md row, D7 addendum in `docs/sdd/TASK-0006/report.md`; docs/sdd/REVIEWS.md |
 | TASK-0007 | in progress | 2 (1 implementer + 1 independent review) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0008 | in progress | 4 (2 implementer runs + 2 independent reviews) — reported | docs/sdd/progress.md row and closure notes; docs/sdd/REVIEWS.md |
 | TASK-0009 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
@@ -75,10 +75,11 @@ authenticated run receipts. Missing rows mean unknown, not zero.
   execution after the original task records are not fully instrumented. They are
   unknown charges, not zero. A passing eval, mutation count, commit or summary does not
   establish a run or evidenced completion.
-- TASK-0001, `TASK-0006`, `TASK-0007` and `TASK-0008` remain `in progress` per the
-  2026-12-13 owner ruling; `TASK-0002`, `TASK-0003`, `TASK-0004` and `TASK-0005` are
-  complete (TASK-0004 merged #21, TASK-0005 merged #22). All other core tasks are not
-  started. TASK-0004/0005 and CAP-10 M0 scheduling is recorded in A5-R1/R2.
+- TASK-0007 and `TASK-0008` remain `in progress` per the 2026-12-13 owner ruling;
+  `TASK-0001`, `TASK-0002`, `TASK-0003`, `TASK-0004`, `TASK-0005` and `TASK-0006` are
+  complete (TASK-0004 merged #21, TASK-0005 merged #22, TASK-0001 and TASK-0006 closed
+  under D6/D7 on 2026-12-16). All other core tasks are not started. TASK-0004/0005 and
+  CAP-10 M0 scheduling is recorded in A5-R1/R2.
 
 ## Run-cap and midpoint controls (2026-12-16 panel fixes)
 
