@@ -663,3 +663,55 @@ mismatched fixture are each refused.
   deadline fires is reported as a timeout.
 - The Unix descendant test is excluded on non-Unix platforms by build tag and
   has not run there.
+
+## Stage 0 restack onto develop (D1, 2026-12-16)
+
+Seat record before review dispatch: restack implementer/controller is
+`opencode/deepseek-v4.1-flash` (this build-lane session); the independent
+reviewer seat is `codex/gpt-6.2-sol` (review dispatched after this record; the
+reviewer implemented nothing here). The earlier TASK-0005 implementation and
+review seats remain as recorded above.
+
+The owner authorized D1: restack `feat/task-0005-fuzz-infrastructure` onto
+`origin/develop` without content-merging the pre-squash TASK-0004 lineage,
+prove the residual is exactly TASK-0005, and push with lease after independent
+review. Executed on the branch after PR #23 merged to `origin/develop`:
+
+- Pre-restack: base `eb146c1` (tree `0d0d4e3`), head `304a04a` (tree `61ebb2b`),
+  47 TASK-0005 commits.
+- Rebased with `git rebase --onto origin/develop eb146c1 feat/task-0005-fuzz-infrastructure`
+  onto base `f62e79e` (tree `7ba50eb`), producing head `7bcda7b` (tree
+  `1d3a843`), still 47 commits, no conflicts.
+- Residual proof: `git diff --name-only eb146c1..304a04a` and
+  `git diff --name-only origin/develop..7bcda7b` are the same 33 paths (all
+  TASK-0005-owned); `git diff --stat origin/develop..7bcda7b -- rust/` is empty.
+  `git diff --stat 304a04a 7bcda7b` equals `git diff --stat eb146c1 origin/develop`
+  (6 files, +393/-11), which is only PR #23's plan/policy/budget/panel-note docs
+  already on develop; the TASK-0005 residual itself is unchanged.
+- SHA mapping (pre-restack -> restacked; the report's historical runs above
+  retain their original pre-restack SHAs), all 47 commits in order:
+  `aaf62da->7782a7c`, `b7d216b->2bdf688`, `8fc4413->da0b1a7`,
+  `894a0d8->bb8c141`, `98f3fe9->880c441`, `406feb6->e8543c3`,
+  `4eef301->ed38a1c`, `20f5b13->f49b727`, `abf20ff->b8c0645`,
+  `0e31da0->49b9479`, `fe07473->43094e8`, `0ec9d9e->f93790e`,
+  `c973cd4->d4f9ba4`, `40529a1->ffc8762`, `f73bf24->c3db2f7`,
+  `c153969->a5c4e57`, `88d9d12->ea7dcf7`, `71495cd->15b0346`,
+  `c4d286f->6fe760d`, `4ec87c5->fd36f92`, `782676f->094b30b`,
+  `930620b->e297406`, `e971767->49abf6c`, `2ba5da2->534d9c5`,
+  `9cf9c5d->777a8ba`, `a51b13e->3c5be49`, `aadb512->56d7c66`,
+  `1c69efc->56ac4a7`, `bfcb70a->5e9b781`, `ae731f3->e29694f`,
+  `3717456->a3f7ed2`, `eee5bc6->5fbf0ad`, `e305384->4b0149e`,
+  `21e4f8a->33ea4c6`, `2a1114f->d7223e6`, `51ea57e->20329fc`,
+  `3b8f11b->9c93f6b`, `8ce99c0->5252473`, `ca63bc5->ac526d7`,
+  `ebee3f8->3e96023`, `51cb797->537b7a7`, `17f600a->e08825e`,
+  `beb71b1->118087a`, `ab762e0->9d093b3`, `b6a9683->8ee1746`,
+  `59a05b5->5df1ccb`, `304a04a->7bcda7b`.
+- Verification on `7bcda7b` before review: `agent-safe cargo test --locked
+  --offline` in `rust/` (19 passed, 0 failed, exit 0); `go vet ./...` exit 0;
+  `go test -count=1 ./...` all packages ok, exit 0; `go test -count=1 -race
+  ./internal/fuzzbudget ./cmd/fuzzbudget` ok, exit 0; `go run ./cmd/doclint`
+  -> `doclint: ok`; `go run ./cmd/evalpromote audit origin/develop HEAD` ->
+  `evalpromote: ok`; `agent-safe bash scripts/eval/bootstrap.sh` -> 76 passed,
+  0 failed, exit 0. The restacked branch has not yet been pushed at this
+  record; force-with-lease follows review. The GitHub CI artifact-upload path
+  remains unverified live until a run occurs on the pushed head.
