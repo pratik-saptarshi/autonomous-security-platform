@@ -22,6 +22,7 @@ package fuzzbudget
 // real decoder limit or error contract exists at M0.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -104,40 +105,63 @@ type RunResult struct {
 	ExitCode int
 	Output   string
 	TimedOut bool // the parent deadline fired
+	Canceled bool // the caller canceled the run
 }
 
 // RunFunc executes one go command in dir with an optional environment (nil
-// inherits) under a hard deadline.
-type RunFunc func(dir string, args []string, env []string, deadline time.Duration) RunResult
+// inherits) under a hard deadline and a cancellation context.
+type RunFunc func(ctx context.Context, dir string, args []string, env []string, deadline time.Duration) RunResult
 
-var execsLine = regexp.MustCompile(`(?m)^fuzz: elapsed: [^,\n]+, execs: ([0-9]+)`)
+var execsLine = regexp.MustCompile(`(?m)^fuzz: elapsed: ([^,\n]+), execs: ([0-9]+)`)
+
+// BudgetTolerance is how far the final elapsed line may lag the configured
+// budget and still count as a completed interval.
+const BudgetTolerance = time.Second
+
+// Evidence is a measured campaign summary: the elapsed interval and the
+// number of executed inputs, never the configured values.
+type Evidence struct {
+	Elapsed time.Duration
+	Execs   int64
+}
 
 // CampaignEvidence requires affirmative evidence that the selected fuzz
-// campaign actually executed inputs, and refuses skip/cancel/hang markers.
-// Exit status alone is not evidence of work.
-func CampaignEvidence(output string) (int64, error) {
+// campaign executed inputs for the intended interval, and refuses
+// skip/cancel/hang/interrupt markers. Exit status alone is not evidence of
+// work: an interrupted campaign exits 0 with final statistics, so the last
+// elapsed time must reach the budget within BudgetTolerance.
+func CampaignEvidence(output string, budget time.Duration) (Evidence, error) {
 	for _, refusal := range []struct{ marker, reason string }{
 		{"--- SKIP:", "the fuzz target was skipped"},
 		{"fuzzing process hung or terminated unexpectedly", "the fuzzing process hung or terminated unexpectedly"},
 		{"context canceled", "the fuzz run was canceled"},
 		{"panic: test timed out", "go test timed out (backup timeout fired)"},
+		{"interrupted", "the fuzz run was interrupted"},
 	} {
 		if strings.Contains(output, refusal.marker) {
-			return 0, errors.New(refusal.reason)
+			return Evidence{}, errors.New(refusal.reason)
 		}
 	}
 	ms := execsLine.FindAllStringSubmatch(output, -1)
 	if len(ms) == 0 {
-		return 0, errors.New("no campaign evidence: no 'fuzz: elapsed ... execs' line (a skipped or no-op target proves nothing)")
+		return Evidence{}, errors.New("no campaign evidence: no 'fuzz: elapsed ... execs' line (a skipped or no-op target proves nothing)")
 	}
-	n, err := strconv.ParseInt(ms[len(ms)-1][1], 10, 64)
+	last := ms[len(ms)-1]
+	n, err := strconv.ParseInt(last[2], 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("campaign evidence: unparsable execs count %q", ms[len(ms)-1][1])
+		return Evidence{}, fmt.Errorf("campaign evidence: unparsable execs count %q", last[2])
 	}
 	if n <= 0 {
-		return 0, errors.New("no executions: the fuzz campaign reported zero execs")
+		return Evidence{}, errors.New("no executions: the fuzz campaign reported zero execs")
 	}
-	return n, nil
+	elapsed, err := time.ParseDuration(strings.TrimSpace(last[1]))
+	if err != nil {
+		return Evidence{}, fmt.Errorf("campaign evidence: unparsable elapsed time %q: %v", last[1], err)
+	}
+	if budget > 0 && elapsed+BudgetTolerance < budget {
+		return Evidence{}, fmt.Errorf("campaign did not complete: measured %s of the %s budget (an interrupted campaign exits 0 with statistics)", elapsed, budget)
+	}
+	return Evidence{Elapsed: elapsed, Execs: n}, nil
 }
 
 // FailureReason classifies a failed run for the report.
@@ -155,35 +179,39 @@ func FailureReason(exitCode int, output string) string {
 }
 
 // ClassifyRun judges one finished run. expectMarker is empty for a run that
-// must simply pass with campaign evidence; for a planted run it is the marker
-// that a failing run must report.
-func ClassifyRun(res RunResult, expectMarker string) (ok bool, reason string, execs int64) {
+// must simply pass with completed campaign evidence; for a planted run it is
+// the marker that a failing run must report. budget is the intended campaign
+// interval of a positive run.
+func ClassifyRun(res RunResult, expectMarker string, budget time.Duration) (ok bool, reason string, ev Evidence) {
 	if res.TimedOut {
-		return false, "deadline exceeded: the command did not finish within its parent deadline", 0
+		return false, "deadline exceeded: the command did not finish within its parent deadline", Evidence{}
+	}
+	if res.Canceled {
+		return false, "interrupted: the run was canceled", Evidence{}
 	}
 	if res.ExitCode < 0 {
-		return false, "runner error: the command could not be executed or was killed", 0
+		return false, "runner error: the command could not be executed or was killed", Evidence{}
 	}
 	if expectMarker == "" {
 		if strings.Contains(res.Output, "no fuzz tests to fuzz") {
-			return false, "zero selected: no fuzz target matched", 0
+			return false, "zero selected: no fuzz target matched", Evidence{}
 		}
 		if res.ExitCode != 0 {
-			return false, FailureReason(res.ExitCode, res.Output), 0
+			return false, FailureReason(res.ExitCode, res.Output), Evidence{}
 		}
-		n, err := CampaignEvidence(res.Output)
+		ev, err := CampaignEvidence(res.Output, budget)
 		if err != nil {
-			return false, err.Error(), 0
+			return false, err.Error(), Evidence{}
 		}
-		return true, "", n
+		return true, "", ev
 	}
 	if res.ExitCode == 0 {
-		return false, "planted failure was not detected (the run passed or was skipped)", 0
+		return false, "planted failure was not detected (the run passed or was skipped)", Evidence{}
 	}
 	if strings.Contains(res.Output, expectMarker) {
-		return true, "", 0
+		return true, "", Evidence{}
 	}
-	return false, fmt.Sprintf("unexpected failure: wanted the planted marker %s, got %s", expectMarker, FailureReason(res.ExitCode, res.Output)), 0
+	return false, fmt.Sprintf("unexpected failure: wanted the planted marker %s, got %s", expectMarker, FailureReason(res.ExitCode, res.Output)), Evidence{}
 }
 
 // TargetDir resolves one inventory package operand to its absolute directory,
@@ -225,7 +253,7 @@ type Runner struct {
 
 // RunAll runs every selected target in order and returns every problem found.
 // It never stops at the first failure, so one report shows the whole state.
-func (r *Runner) RunAll(selected []Target) []error {
+func (r *Runner) RunAll(ctx context.Context, selected []Target) []error {
 	if r.Inv == nil {
 		return []error{errors.New("runner: nil inventory")}
 	}
@@ -241,15 +269,22 @@ func (r *Runner) RunAll(selected []Target) []error {
 	}
 	var problems []error
 	for _, t := range selected {
+		if err := ctx.Err(); err != nil {
+			problems = append(problems, fmt.Errorf("interrupted: %v", err))
+			break
+		}
 		dir, err := TargetDir(r.Root, t.Package)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %v", t.Fuzz, err))
 			continue
 		}
-		probe := r.Run(dir, ListArgs(t.Fuzz), nil, ListDeadline)
+		probe := r.Run(ctx, dir, ListArgs(t.Fuzz), nil, ListDeadline)
 		switch {
 		case probe.TimedOut:
 			problems = append(problems, fmt.Errorf("%s: existence probe: %s", t.Fuzz, "deadline exceeded"))
+			continue
+		case probe.Canceled:
+			problems = append(problems, fmt.Errorf("%s: existence probe: interrupted", t.Fuzz))
 			continue
 		case probe.ExitCode != 0:
 			problems = append(problems, fmt.Errorf("%s: existence probe failed (exit %d): %s", t.Fuzz, probe.ExitCode, tail(probe.Output, 5)))
@@ -259,22 +294,23 @@ func (r *Runner) RunAll(selected []Target) []error {
 			continue
 		}
 
-		res := r.Run(dir, FuzzArgs(t), withoutEnv(os.Environ(), SelfTestEnv), FuzzDeadline(t.Budget))
-		ok, reason, execs := ClassifyRun(res, "")
+		budget := time.Duration(t.Budget) * time.Second
+		res := r.Run(ctx, dir, FuzzArgs(t), withoutEnv(os.Environ(), SelfTestEnv), FuzzDeadline(t.Budget))
+		ok, reason, ev := ClassifyRun(res, "", budget)
 		if !ok {
 			problems = append(problems, fmt.Errorf("%s: positive run: %s: %s", t.Fuzz, reason, tail(res.Output, 20)))
 			continue
 		}
-		fmt.Fprintf(out, "PASS: %s: campaign ran %ds, %d execs, no panic, limit escape or non-contract error\n", t.Fuzz, t.Budget, execs)
+		fmt.Fprintf(out, "PASS: %s: campaign measured %s, %d execs, no panic, limit escape or non-contract error\n", t.Fuzz, ev.Elapsed, ev.Execs)
 
 		if t.Kind != KindSelfTest {
 			continue
 		}
 		for _, mode := range selfTestModes() {
 			env := append(withoutEnv(os.Environ(), SelfTestEnv), SelfTestEnv+"="+mode)
-			planted := r.Run(dir, FuzzArgs(t), env, FuzzDeadline(t.Budget))
+			planted := r.Run(ctx, dir, FuzzArgs(t), env, FuzzDeadline(t.Budget))
 			marker := MarkerForMode(mode)
-			if ok, reason, _ := ClassifyRun(planted, marker); !ok {
+			if ok, reason, _ := ClassifyRun(planted, marker, budget); !ok {
 				problems = append(problems, fmt.Errorf("%s: planted %s: %s: %s", t.Fuzz, mode, reason, tail(planted.Output, 20)))
 				continue
 			}
@@ -306,11 +342,11 @@ func tail(s string, n int) string {
 }
 
 // GoRun is the real RunFunc: go in dir, inheriting env unless one is given,
-// under the bounded executor.
+// under the bounded executor with the caller's cancellation.
 func GoRun() RunFunc {
-	return func(dir string, args []string, env []string, deadline time.Duration) RunResult {
+	return func(ctx context.Context, dir string, args []string, env []string, deadline time.Duration) RunResult {
 		return ExecBounded(ExecOptions{
-			Dir: dir, Name: "go", Args: args, Env: env,
+			Ctx: ctx, Dir: dir, Name: "go", Args: args, Env: env,
 			Deadline: deadline, GracePeriod: KillGrace, MaxOutputBytes: MaxChildOutputBytes,
 		})
 	}

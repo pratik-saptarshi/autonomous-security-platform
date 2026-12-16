@@ -3,8 +3,9 @@
 package fuzzbudget
 
 // Fallback process control on platforms without process groups (for example
-// Windows): only the direct child is signalled. The deadline and bounded
-// output still hold; descendant cleanup is weaker and documented as such.
+// Windows): only the direct child is signalled and there is no group to reap.
+// The deadline, cancellation and bounded output still hold; descendant
+// cleanup is weaker and documented as such.
 
 import (
 	"os"
@@ -26,3 +27,5 @@ func killGroup(p *os.Process) error {
 	}
 	return p.Kill()
 }
+
+func reapGroup(p *os.Process) {}

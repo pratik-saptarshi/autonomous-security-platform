@@ -9,11 +9,14 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/pratik-saptarshi/autonomous-security-platform/internal/fuzzbudget"
 )
@@ -29,9 +32,13 @@ type stringList []string
 func (s *stringList) String() string     { return strings.Join(*s, ",") }
 func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -51,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		return runBudget(*root, targets, *retain, stdout, stderr)
+		return runBudget(ctx, *root, targets, *retain, stdout, stderr)
 	case "check-crashers":
 		fs := flag.NewFlagSet("check-crashers", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -77,7 +84,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-func runBudget(root string, targets []string, retain string, stdout, stderr io.Writer) int {
+func runBudget(ctx context.Context, root string, targets []string, retain string, stdout, stderr io.Writer) int {
 	inv, err := fuzzbudget.LoadInventory(root)
 	if err != nil {
 		fmt.Fprintf(stderr, "fuzzbudget: %v\n", err)
@@ -95,9 +102,15 @@ func runBudget(root string, targets []string, retain string, stdout, stderr io.W
 		return 1
 	}
 	r := &fuzzbudget.Runner{Root: root, Inv: inv, Run: fuzzbudget.GoRun(), Out: stdout}
-	if problems := r.RunAll(selected); len(problems) > 0 {
+	if problems := r.RunAll(ctx, selected); len(problems) > 0 {
 		for _, p := range problems {
 			fmt.Fprintf(stderr, "fuzzbudget: %v\n", p)
+		}
+		if ctx.Err() != nil {
+			fmt.Fprintf(stderr, "fuzzbudget: interrupted: %v\n", ctx.Err())
+		}
+		for _, p := range fuzzbudget.CheckCrashers(root) {
+			fmt.Fprintf(stderr, "fuzzbudget: crasher: %v\n", p)
 		}
 		if retain != "" {
 			retained, notes := fuzzbudget.RetainCrashers(root, retain, fuzzbudget.MaxRetainedCrashers, fuzzbudget.MaxRetainedCrasherBytes)
