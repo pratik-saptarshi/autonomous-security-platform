@@ -1,8 +1,9 @@
 # Required CI checks for `develop` (TASK-0006)
 
-Status: **owner action pending.** Marking a status check as required is a repository
-setting (branch protection or a ruleset on `develop`). Agents cannot and must not apply
-it. Until the owner does, nothing here blocks a merge; the jobs only report.
+Status: **applied 2026-12-16 (owner instruction).** Branch protection on `develop`
+requires the single status check `ci-required` (GitHub Actions app), with admin
+enforcement enabled and no required pull request review. It is an owner setting:
+agents apply or change it only on the owner's explicit instruction.
 The workflow itself has run on GitHub: all 12 jobs of that run passed on PR #9 (2026-12-12).
 On 2026-12-13 all 15 jobs passed on PR #11, including the three jobs added later
 (`boot-gate`, `reproducible-build`, `cross-runner-compare`). `eval-promotion`
@@ -36,12 +37,12 @@ skipped counts as passing on GitHub, which is why this job's `if:` is limited to
 `ci-required` is computed by the same workflow file and the same gate binary that a pull request can edit. A PR can change
 `.github/workflows/ci.yml` and the gate binary source in `control-plane/cmd/bootgate` and still make `ci-required` green
 (for example by emptying the `-required` list or making `bootgate needs` always succeed). Making the aggregate meaningful needs,
-on `develop`: branch protection that requires `ci-required` and a pull request review, and code-owner review.
+on `develop`: a pull request review and code-owner review, in addition to the required `ci-required` check.
 `.github/CODEOWNERS` now exists and assigns `@pratik-saptarshi` as the default owner of every path. **It takes effect only
-once branch protection requires code-owner review, and no branch-protection or ruleset setting is applied yet**: until then
-`ci-required` is a convenience report, not a control that holds against a PR that edits the gate itself. GitHub does not let
-an author approve their own pull request, so while there is only one maintainer, requiring code-owner review would block that
-maintainer's own pull requests; requiring `ci-required` alone does not. Enabling the protection is the owner's decision.
+once branch protection requires code-owner review; branch protection currently requires `ci-required` only**, so
+`ci-required` still does not hold against a PR that edits the gate itself. GitHub does not let an author approve their own
+pull request, so while there is only one maintainer, requiring code-owner review would block that maintainer's own pull
+requests; requiring `ci-required` alone does not. Changing the protection settings is the owner's decision.
 
 ## Individual jobs (informational; not separately required)
 
@@ -102,5 +103,7 @@ maintainer's own pull requests; requiring `ci-required` alone does not. Enabling
   that GitHub honours the YAML.
   The workflow has run on GitHub: PR #9 passed all 12 jobs, including the `ci-required` aggregate (its log shows PASS
   for the ten required jobs and `SKIP: policy-delta: reported only`), and on 2026-12-13 all 15 jobs passed on PR #11,
-  including `ci-required`. Still unproven on GitHub: a failing job feeding the aggregate, a required context
-  that never reports, and branch-protection behaviour.
+  including `ci-required`. On 2026-12-16 a throwaway PR (#18, closed unmerged) with a deliberately broken docs link saw
+  `docs-lint` fail, `ci-required` fail, and `mergeStateStatus` BLOCKED; immediately after opening, with no checks
+  reported yet, `mergeStateStatus` was also BLOCKED by the required `ci-required` context. Still unproven on GitHub:
+  end-to-end blocking when a required context never reports after a workflow stalls.
