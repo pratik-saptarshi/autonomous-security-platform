@@ -82,11 +82,18 @@
         "eval/fuzz/budget-run/README.md",
         "eval/fuzz/budget-run/targets.tsv",
         "internal/fuzzbudget/fuzzbudget_test.go",
+        "internal/fuzzbudget/exec_test.go",
         "internal/fuzzbudget/inventory.go",
         "internal/fuzzbudget/runner.go",
         "internal/fuzzbudget/crashers.go",
+        "internal/fuzzbudget/exec.go",
+        "internal/fuzzbudget/proc_unix.go",
+        "internal/fuzzbudget/proc_other.go",
         "cmd/fuzzbudget/main.go",
+        "cmd/fuzzbudget/main_test.go",
+        "internal/fuzztargets/doc.go",
         "internal/fuzztargets/fuzz_test.go",
+        "internal/fuzzselftest/doc.go",
         "internal/fuzzselftest/fuzz_test.go"
       ]
     },

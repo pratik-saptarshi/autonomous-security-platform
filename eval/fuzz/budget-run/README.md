@@ -22,7 +22,33 @@ At M0 the eval asserts:
   non-contract error in the self-test target;
 - failure on any unexpected panic, limit escape or non-contract error; and
 - the crasher-promotion check (SUB-0005.3): a fuzz crasher without a shared
-  corpus manifest entry is refused.
+  corpus manifest entry whose promoted fixture exists and matches the digest is
+  refused.
+
+## Running
+
+```
+bash scripts/eval/fuzz-budget.sh                 # full inventory, pilot budget
+bash scripts/eval/fuzz-budget.sh -target FuzzX   # one target, for diagnostics
+```
+
+The driver sets the repository's pinned offline Go environment
+(`GOFLAGS=-mod=readonly GOPROXY=off GOTOOLCHAIN=local`), builds
+`cmd/fuzzbudget` once in a private temporary directory, and runs the campaign
+on a disposable clone of the committed source. A genuine fuzz failure
+therefore cannot write `testdata/fuzz` into the invoking worktree; if one
+occurs, the driver keeps the disposable tree and prints its path, with up to
+`MaxRetainedCrashers` (16) reproducers of at most 1 MiB each under
+`<tree>/retained/` for promotion. On success the tree is deleted. The
+promotion check runs against both the isolated campaign output and the gate
+source (the invoking worktree, read-only).
+
+Trusted execution assumptions: the repository source and the pinned Go 1.27.5
+toolchain are trusted; fuzz-generated inputs are not. No network and no
+secrets are used (the clone is local, modules are read-only and offline).
+Exit codes: 0 all checks pass, 1 a check failed, 2 usage error. Uncommitted
+edits are not part of the isolated campaign (the committed source is); the
+unit tests cover the working tree.
 
 ## Inventory
 
@@ -51,7 +77,9 @@ directory and `testdata/manifest.json` gains an entry whose `sha256` is the
 crasher's hash and whose provenance names the fuzz target. The shared corpus
 integrity check (`TestManifestIntegrity`) never sees a package-level
 `testdata/fuzz` directory, so `fuzzbudget check-crashers` scans for those and
-refuses any crasher whose hash has no manifest entry.
+refuses any crasher whose hash has no manifest entry, whose declared fixture is
+missing, or whose fixture bytes do not match the declared digest. A symlinked
+root or `testdata`/`fuzz` path is refused rather than silently skipped.
 
 ## Not claimed
 
