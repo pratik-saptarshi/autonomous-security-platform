@@ -68,7 +68,7 @@ var allowedUses = map[string]bool{
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
 	"boot-gate":       {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
-	"bootstrap-eval":  {"scripts/eval/bootstrap.sh"},
+	"bootstrap-eval":  {"scripts/eval/bootstrap.sh", uploadPin, "name: fuzz-crashers", "path: ${{ runner.temp }}/asp-fuzz-crashers", "if-no-files-found: ignore"},
 	"commit-subjects": {"scripts/ci/commit-subjects.sh"},
 	"promotion-guard": {"ciguard promotion"},
 	"eval-promotion": {"fetch-depth: 0", "go build -trimpath -o bin/evalpromote ./cmd/evalpromote",
@@ -746,6 +746,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
 		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
 		{"matrix: upload step removed", rep("      - uses: "+uploadPin+" # v4.6.2\n", ""), `job reproducible-build: lacks "actions/upload-artifact@`},
+		{"bootstrap-eval: fuzz crasher artifact upload removed", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
+			return rep(step, "")(s)
+		}, `job bootstrap-eval: lacks "name: fuzz-crashers"`},
 		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
 		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},

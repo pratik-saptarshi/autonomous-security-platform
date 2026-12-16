@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func write(t *testing.T, root, rel, body string) {
 
 func runCLI(args ...string) (int, string, string) {
 	var out, errb bytes.Buffer
-	code := run(args, &out, &errb)
+	code := run(context.Background(), args, &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -72,5 +73,24 @@ func TestCLICheckCrashers(t *testing.T) {
 	write(t, root, "testdata/manifest.json", `{"schema_version":1,"fixtures":[]}`)
 	if code, _, errOut := runCLI("check-crashers", "-root", root); code != 1 || !strings.Contains(errOut, "no manifest entry") {
 		t.Fatalf("unpromoted crasher: code %d, stderr %q", code, errOut)
+	}
+}
+
+// A canceled context (the CLI's SIGINT/SIGTERM path) is a failure, never a
+// pass and never a hang.
+func TestCLICanceledContextIsFailure(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "eval/fuzz/budget-run/targets.tsv", cliInventory)
+	write(t, root, "testdata/manifest.json", "{}")
+	for _, dir := range []string{"internal/fuzztargets", "internal/fuzzselftest"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var out, errb bytes.Buffer
+	if code := run(ctx, []string{"run", "-root", root}, &out, &errb); code != 1 {
+		t.Fatalf("canceled run: code %d, want 1 (stdout %q, stderr %q)", code, out.String(), errb.String())
 	}
 }
