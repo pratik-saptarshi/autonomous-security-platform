@@ -297,7 +297,7 @@ func TestRunnerCatchesPlantedFailures(t *testing.T) {
 		},
 		Out: io.Discard,
 	}
-	if errs := r.RunAll(nil); len(errs) != 0 {
+	if errs := r.RunAll(inv.Targets); len(errs) != 0 {
 		t.Fatalf("expected all planted failures detected, got %v", errs)
 	}
 	if strings.Join(planted, ",") != strings.Join([]string{ModePanic, ModeLimitEscape, ModeNonContract}, ",") {
@@ -319,7 +319,7 @@ func TestRunnerRefusesUndetectedOrUnexpected(t *testing.T) {
 		}
 		return 0, "PASS\n"
 	})
-	joined := fmt.Sprint(noDetect.RunAll(nil))
+	joined := fmt.Sprint(noDetect.RunAll(inv.Targets))
 	if !strings.Contains(joined, "not detected") {
 		t.Fatalf("undetected planted panic accepted: %v", joined)
 	}
@@ -334,7 +334,7 @@ func TestRunnerRefusesUndetectedOrUnexpected(t *testing.T) {
 		}
 		return 0, "PASS\n"
 	})
-	joined = fmt.Sprint(workingFail.RunAll(nil))
+	joined = fmt.Sprint(workingFail.RunAll(inv.Targets))
 	if !strings.Contains(joined, "panic") {
 		t.Fatalf("working-target panic accepted: %v", joined)
 	}
@@ -346,7 +346,7 @@ func TestRunnerRefusesUndetectedOrUnexpected(t *testing.T) {
 		}
 		return 0, "testing: warning: no fuzz tests to fuzz\nPASS\n"
 	})
-	joined = fmt.Sprint(missing.RunAll(nil))
+	joined = fmt.Sprint(missing.RunAll(inv.Targets))
 	if !strings.Contains(joined, "zero selected") {
 		t.Fatalf("missing target accepted: %v", joined)
 	}
