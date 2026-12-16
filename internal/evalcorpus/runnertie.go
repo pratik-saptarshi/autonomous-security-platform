@@ -780,6 +780,21 @@ func tomlSectionValue(text, section, key string) (string, bool) {
 	return "", false
 }
 
+// tomlHasSection reports whether text has the bare [section] header.
+func tomlHasSection(text, section string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		l := strings.TrimSpace(line)
+		if i := strings.IndexByte(l, '#'); i >= 0 {
+			l = strings.TrimSpace(l[:i])
+		}
+		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") &&
+			strings.TrimSpace(strings.Trim(l, "[]")) == section {
+			return true
+		}
+	}
+	return false
+}
+
 // tomlStringArray parses a single-line TOML string array value.
 func tomlStringArray(raw, key string) ([]string, error) {
 	if !strings.HasPrefix(raw, "[") || !strings.HasSuffix(raw, "]") {
@@ -873,6 +888,8 @@ func readRustPackage(root, dir string) (rustPackage, error) {
 			return pkg, fmt.Errorf("%s:%d: quoted TOML key %q is not supported (extend the guard deliberately)", manifest, n+1, k)
 		}
 		switch {
+		case section == "package" && (k == "autobins" || k == "autoexamples" || k == "autobenches" || k == "default-run"):
+			return pkg, fmt.Errorf("%s:%d: unsupported key %q (target selection is not modeled)", manifest, n+1, k)
 		case k == "harness" || k == "required-features":
 			return pkg, fmt.Errorf("%s:%d: unsupported key %q (target selection is not modeled)", manifest, n+1, k)
 		case section == "package" && k == "name":
@@ -917,6 +934,9 @@ func cargoWorkspace(root string) (*rustWorkspace, error) {
 	wsText, err := readRepoText(root, CargoWorkspace)
 	if err != nil {
 		return nil, err
+	}
+	if tomlHasSection(wsText, "package") {
+		return nil, fmt.Errorf("%s: a root [package] combined with [workspace] is not a virtual workspace; the guard models a virtual workspace only (extend the guard deliberately)", CargoWorkspace)
 	}
 	// Only the selection-relevant workspace keys are modeled, and only in
 	// their bare TOML spelling: a quoted equivalent must not be silently
@@ -1153,6 +1173,9 @@ func charLiteralEnd(rs []rune, i int) int {
 				for j < len(rs) && rs[j] != '}' {
 					j++
 				}
+				if j < len(rs) {
+					j++ // past the closing '}'
+				}
 			}
 		case 'x':
 			j += 3
@@ -1185,14 +1208,31 @@ func isRawStringStart(rs []rune, i int) bool {
 	return j < len(rs) && rs[j] == '"'
 }
 
-// isIgnoreAttr reports an #[ignore] attribute in any of its spellings
-// (#[ignore], #[ignore = "why"], #[ignore="why"]).
-func isIgnoreAttr(a string) bool {
-	rest, ok := strings.CutPrefix(a, "#[ignore")
-	if !ok {
-		return false
+// normalizeAttr removes whitespace from an attribute, so #[ ignore ], #[ignore]
+// and #[ ignore = "why" ] compare alike.
+func normalizeAttr(a string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, a)
+}
+
+// attrKind classifies a normalized attribute as "test", "ignore", "cfg",
+// "cfg_attr" or "" for anything else.
+func attrKind(a string) string {
+	a = normalizeAttr(a)
+	a = strings.TrimPrefix(a, "#![")
+	a = strings.TrimPrefix(a, "#[")
+	a = strings.TrimSuffix(a, "]")
+	name, _, _ := strings.Cut(a, "(")
+	name, _, _ = strings.Cut(name, "=")
+	switch name {
+	case "test", "ignore", "cfg", "cfg_attr":
+		return name
 	}
-	return rest == "]" || strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "=")
+	return ""
 }
 
 // rustTest is one #[test] function found by the static scan. runnable is false
@@ -1208,18 +1248,20 @@ type rustTest struct {
 // rustTests statically scans only the package's recognized compiled test
 // targets: the crate roots src/lib.rs and src/main.rs (their own contents; tests
 // in submodules are not followed), and the direct auto-discovered integration
-// targets tests/*.rs. It never runs them.
+// targets tests/*.rs. Every read goes through readRepoText/lstatUnder, so a
+// symlink or non-regular file on the path is refused. It never runs them.
 func rustTests(root string, pkg rustPackage) ([]rustTest, error) {
 	var out []rustTest
 	if pkg.libTests {
 		for _, rel := range []string{"src/lib.rs", "src/main.rs"} {
-			p := filepath.Join(root, pkg.dir, filepath.FromSlash(rel))
-			if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+			repoRel := path.Join(pkg.dir, rel)
+			text, err := readRepoText(root, repoRel)
+			if errors.Is(err, os.ErrNotExist) {
 				continue
 			} else if err != nil {
 				return nil, err
 			}
-			tests, err := scanRustFile(p)
+			tests, err := scanRustTests(text, repoRel)
 			if err != nil {
 				return nil, err
 			}
@@ -1227,25 +1269,36 @@ func rustTests(root string, pkg rustPackage) ([]rustTest, error) {
 		}
 	}
 	if pkg.autotests {
-		dir := filepath.Join(root, pkg.dir, "tests")
-		ents, err := os.ReadDir(dir)
+		dirRel := path.Join(pkg.dir, "tests")
+		fi, err := lstatUnder(root, dirRel)
 		if errors.Is(err, os.ErrNotExist) {
 			return out, nil
 		} else if err != nil {
 			return nil, err
 		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%s: is a symlink", dirRel)
+		}
+		if !fi.IsDir() {
+			return nil, fmt.Errorf("%s: not a directory", dirRel)
+		}
+		ents, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dirRel)))
+		if err != nil {
+			return nil, err
+		}
 		for _, ent := range ents {
-			p := filepath.Join(dir, ent.Name())
+			rel := path.Join(dirRel, ent.Name())
 			if ent.IsDir() {
-				return nil, fmt.Errorf("%s: unsupported directory under tests/ (only direct tests/*.rs targets are modeled)", filepath.ToSlash(p))
+				return nil, fmt.Errorf("%s: unsupported directory under tests/ (only direct tests/*.rs targets are modeled)", rel)
 			}
 			if !strings.HasSuffix(ent.Name(), ".rs") {
 				continue
 			}
-			if !ent.Type().IsRegular() {
-				return nil, fmt.Errorf("%s is not a regular file", filepath.ToSlash(p))
+			text, err := readRepoText(root, rel)
+			if err != nil {
+				return nil, err
 			}
-			tests, err := scanRustFile(p)
+			tests, err := scanRustTests(text, rel)
 			if err != nil {
 				return nil, err
 			}
@@ -1253,14 +1306,6 @@ func rustTests(root string, pkg rustPackage) ([]rustTest, error) {
 		}
 	}
 	return out, nil
-}
-
-func scanRustFile(p string) ([]rustTest, error) {
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return nil, err
-	}
-	return scanRustTests(string(b), filepath.ToSlash(p))
 }
 
 // scanRustTests finds #[test] functions in one Rust source file with their
@@ -1273,11 +1318,16 @@ func scanRustTests(src, file string) ([]rustTest, error) {
 	var attrs []string
 	for n, line := range strings.Split(masked, "\n") {
 		l := strings.TrimSpace(line)
-		if strings.HasPrefix(l, "#![") {
-			if strings.HasPrefix(l, "#![cfg(") || strings.HasPrefix(l, "#![cfg_attr(") {
-				return nil, fmt.Errorf("%s:%d: crate-level attribute %q may disable the whole target", file, n+1, l)
+		for strings.HasPrefix(l, "#![") {
+			end := strings.IndexByte(l, ']')
+			if end < 0 {
+				return nil, fmt.Errorf("%s:%d: multi-line inner attribute is not supported by the static scan", file, n+1)
 			}
-			continue // other inner attributes do not attach to the next item
+			a := l[:end+1]
+			if k := attrKind(a); k == "cfg" || k == "cfg_attr" {
+				return nil, fmt.Errorf("%s:%d: crate-level %s may disable the whole target", file, n+1, normalizeAttr(a))
+			}
+			l = strings.TrimSpace(l[end+1:])
 		}
 		for strings.HasPrefix(l, "#[") {
 			end := strings.IndexByte(l, ']')
@@ -1292,11 +1342,13 @@ func scanRustTests(src, file string) ([]rustTest, error) {
 		}
 		if strings.HasPrefix(l, "mod ") || strings.HasPrefix(l, "pub mod ") || strings.HasPrefix(l, "pub(crate) mod ") {
 			for _, a := range attrs {
-				if a == "#[cfg(test)]" {
-					continue
-				}
-				if strings.HasPrefix(a, "#[cfg(") || strings.HasPrefix(a, "#[cfg_attr(") {
-					return nil, fmt.Errorf("%s:%d: module-level %s is not supported by the static scan", file, n+1, a)
+				switch attrKind(a) {
+				case "cfg":
+					if normalizeAttr(a) != "#[cfg(test)]" {
+						return nil, fmt.Errorf("%s:%d: module-level %s is not supported by the static scan", file, n+1, normalizeAttr(a))
+					}
+				case "cfg_attr":
+					return nil, fmt.Errorf("%s:%d: module-level %s is not supported by the static scan", file, n+1, normalizeAttr(a))
 				}
 			}
 		}
@@ -1308,14 +1360,16 @@ func scanRustTests(src, file string) ([]rustTest, error) {
 			name = strings.TrimSpace(name)
 			isTest, ignored, runnable := false, false, true
 			for _, a := range attrs {
-				switch {
-				case strings.HasPrefix(a, "#[test]"):
+				switch attrKind(a) {
+				case "test":
 					isTest = true
-				case isIgnoreAttr(a):
+				case "ignore":
 					ignored = true
-				case a == "#[cfg(test)]":
-					// true in every test build
-				case strings.HasPrefix(a, "#[cfg(") || strings.HasPrefix(a, "#[cfg_attr("):
+				case "cfg":
+					if normalizeAttr(a) != "#[cfg(test)]" {
+						runnable = false
+					}
+				case "cfg_attr":
 					runnable = false
 				}
 			}
