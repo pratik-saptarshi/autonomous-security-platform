@@ -352,12 +352,12 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 				writeFile(t, root, "rust/parsers/tests/extra.rs", "const S: &str = \"\n#[test]\nfn golden_selftest_in_string() {}\n\";\n")
 			},
 			"matches no runnable"},
-		{"cargo raw string is unsupported", "cargo test -p parsers golden_selftest_integration",
+		{"cargo test in a raw string is not a test", "cargo test -p parsers golden_selftest_raw",
 			func(t *testing.T, root string) {
 				makeRustWorkspace(t, root)
 				writeFile(t, root, "rust/parsers/tests/extra.rs", "const S: &str = r#\"\n#[test]\nfn golden_selftest_raw() {}\n\"#;\n")
 			},
-			"raw string"},
+			"matches no runnable"},
 		{"cargo nested block comment is not a test", "cargo test -p parsers golden_selftest_nested_comment",
 			func(t *testing.T, root string) {
 				makeRustWorkspace(t, root)
