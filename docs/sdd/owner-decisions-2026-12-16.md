@@ -26,3 +26,12 @@ recommended option; the owner can answer by item ID in one batch.
   blocked by R1 modeling resolution D9, OD-1 naming D10, and R0 exit.
 - **R1 exit** is blocked by V1/V3 evidence (TASK-0031/0032), fixtures TASK-0037/0043/0044/0045,
   the four-week ≤3 h/week operating trial, and the R1 deployment profile ruling D10.
+
+## Resolution log
+
+- **D1 — authorized and executed (2026-12-16):** PR #22 restacked onto `origin/develop`
+  `f62e79e` (`bcafaed`; same 33 TASK-0005 paths, no `rust/` diff), independent scoped review
+  APPROVE WITH NOTES, force-with-lease pushed, merged as `bde310e`; Project #6 synced
+  (TASK-0004/TASK-0005 Done, verify clean). Evidence: `docs/sdd/progress.md` Stage 0 entry
+  and `docs/sdd/TASK-0005/report.md`. D2–D11 remain pending (the board still lacks
+  TASK-0106–0111 cards under D11).
