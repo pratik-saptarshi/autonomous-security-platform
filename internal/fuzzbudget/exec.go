@@ -6,15 +6,24 @@ package fuzzbudget
 // setup, and cmd/go omits its backup test timeout when -fuzz is set, so the
 // fuzz flag alone is not a command deadline. ExecBounded is: the whole child
 // (startup, campaign, teardown) runs under a parent deadline or caller
-// cancellation, its process group is interrupted first and killed after a
-// grace period, and its output is drained into a bounded tail so a flooding
-// or stuck child cannot exhaust memory.
+// cancellation, and its output is drained into a bounded tail so a flooding
+// child cannot exhaust memory.
 //
-// A wait for the direct child is not a wait for its group: fuzz workers are
-// descendants, and one can outlive the leader while ignoring SIGINT. After
-// Wait returns, the group is reconciled and any survivor is killed. A
-// deadline or cancellation is reported as such even if the child exits 0
-// while shutting down.
+// Result precedence is defined at publication: if the context is done when the
+// command returns, the result is canceled or timed out even when the child
+// also exited 0 (an interrupt can race a successful exit). The child's own
+// exit status never overrides that.
+//
+// Process-group ownership: on Unix the executor starts a sentinel process
+// that leads a new group before the child starts, and the child joins that
+// group. The sentinel is kept unreaped until teardown, so the numeric group id
+// cannot be reused while it can still be signalled: a group kill is always
+// addressed to a group this execution owns. Teardown on cancellation or
+// deadline is a hard SIGKILL of that group (fuzz campaigns keep no state that
+// needs a graceful flush); on normal completion only the sentinel is reaped,
+// and any descendant that outlived a successful leader is not signalled.
+// On platforms without process groups only the direct child is killed; the
+// deadline and bounded output still hold.
 
 import (
 	"context"
@@ -37,20 +46,20 @@ type ExecOptions struct {
 	Args           []string
 	Env            []string // nil inherits
 	Deadline       time.Duration
-	GracePeriod    time.Duration
+	GracePeriod    time.Duration // I/O drain bound after teardown
 	MaxOutputBytes int
 }
 
 // ExecBounded runs one command under a hard parent deadline and returns its
 // exit code, bounded output tail, and whether the deadline or a cancellation
-// ended it. It never blocks past the deadline/grace plus a bounded drain.
+// ended it. It never blocks past the deadline plus a bounded drain.
 func ExecBounded(o ExecOptions) RunResult {
 	if o.Deadline <= 0 {
 		return RunResult{ExitCode: -1, Output: "invalid deadline: the command would be unbounded"}
 	}
-	ctx := o.Ctx
-	if ctx == nil {
-		ctx = context.Background()
+	parent := o.Ctx
+	if parent == nil {
+		parent = context.Background()
 	}
 	grace := o.GracePeriod
 	if grace <= 0 {
@@ -60,40 +69,49 @@ func ExecBounded(o ExecOptions) RunResult {
 	if maxOut <= 0 {
 		maxOut = MaxChildOutputBytes
 	}
+
+	guard, err := startGroupGuard()
+	if err != nil {
+		return RunResult{ExitCode: -1, Output: "cannot establish process-group ownership: " + err.Error()}
+	}
+	defer guard.close()
+
+	ctx, cancel := context.WithTimeout(parent, o.Deadline)
+	defer cancel()
+
 	cmd := exec.Command(o.Name, o.Args...)
 	cmd.Dir = o.Dir
 	if o.Env != nil {
 		cmd.Env = o.Env
 	}
-	out := newTailBuffer(maxOut)
-	cmd.Stdout, cmd.Stderr = out, out
+	guard.attach(cmd)
 	// WaitDelay bounds Wait's I/O drain once the process has exited (or is
 	// killed), so an escaped descendant holding the pipe cannot hang us.
 	cmd.WaitDelay = grace
-	configureProcessGroup(cmd)
+	out := newTailBuffer(maxOut)
+	cmd.Stdout, cmd.Stderr = out, out
+
 	if err := cmd.Start(); err != nil {
 		return RunResult{ExitCode: -1, Output: err.Error()}
 	}
-
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-
-	timer := time.NewTimer(o.Deadline)
-	defer timer.Stop()
 	var waitErr error
-	timedOut, canceled := false, false
 	select {
 	case waitErr = <-done:
-	case <-timer.C:
-		timedOut = true
-		waitErr = stopGroup(cmd, done, grace)
 	case <-ctx.Done():
-		canceled = true
-		waitErr = stopGroup(cmd, done, grace)
+		guard.kill(cmd)
+		waitErr = <-done
 	}
-	// Wait established the leader's exit, not that the group is empty: a
-	// descendant may survive it (and may ignore the interrupt). Reap it.
-	reapGroup(cmd.Process)
+
+	// Defined precedence at publication: if the context is done now, the run
+	// is canceled or timed out even when the child also exited 0. The kill is
+	// safe here because the sentinel still owns the group until close.
+	timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	canceled := !timedOut && errors.Is(ctx.Err(), context.Canceled)
+	if timedOut || canceled {
+		guard.kill(cmd)
+	}
 
 	code := 0
 	if waitErr != nil {
@@ -108,19 +126,6 @@ func ExecBounded(o ExecOptions) RunResult {
 		code = -1 // a deadline or cancellation is never a success
 	}
 	return RunResult{ExitCode: code, Output: out.String(), TimedOut: timedOut, Canceled: canceled}
-}
-
-// stopGroup interrupts the child group, waits up to grace for the leader, then
-// kills the group and waits for the bounded drain.
-func stopGroup(cmd *exec.Cmd, done <-chan error, grace time.Duration) error {
-	_ = interruptGroup(cmd.Process)
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(grace):
-		_ = killGroup(cmd.Process)
-		return <-done // WaitDelay bounds the remaining I/O drain
-	}
 }
 
 // tailBuffer keeps the last max bytes written and counts the total, so huge

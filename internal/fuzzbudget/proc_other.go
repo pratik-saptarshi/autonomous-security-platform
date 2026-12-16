@@ -3,29 +3,25 @@
 package fuzzbudget
 
 // Fallback process control on platforms without process groups (for example
-// Windows): only the direct child is signalled and there is no group to reap.
-// The deadline, cancellation and bounded output still hold; descendant
-// cleanup is weaker and documented as such.
+// Windows): there is no sentinel and no group, so cancellation kills only the
+// direct child. The deadline, precedence and bounded output still hold;
+// descendant cleanup is weaker and documented as such.
 
 import (
-	"os"
 	"os/exec"
 )
 
-func configureProcessGroup(cmd *exec.Cmd) {}
+// groupGuard is a no-op where process groups do not exist.
+type groupGuard struct{}
 
-func interruptGroup(p *os.Process) error {
-	if p == nil {
-		return nil
+func startGroupGuard() (*groupGuard, error) { return &groupGuard{}, nil }
+
+func (g *groupGuard) attach(cmd *exec.Cmd) {}
+
+func (g *groupGuard) kill(cmd *exec.Cmd) {
+	if cmd.Process != nil {
+		_ = cmd.Process.Kill()
 	}
-	return p.Signal(os.Interrupt)
 }
 
-func killGroup(p *os.Process) error {
-	if p == nil {
-		return nil
-	}
-	return p.Kill()
-}
-
-func reapGroup(p *os.Process) {}
+func (g *groupGuard) close() {}
