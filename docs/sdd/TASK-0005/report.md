@@ -3,161 +3,204 @@
 Implementer: `subq/subq-savant-1.4`. Branch `feat/task-0005-fuzz-infrastructure`
 (stacked on the approved TASK-0004 branch). Process:
 `docs/sdd/TEMPLATE-implementer.md`. Scope: brief `docs/sdd/TASK-0005/brief.md`
-and Amendment A5-R1 (`docs/plans/2026-12-16-plan-amendment-a5.md` §2), which is
-binding over the card's original M0 completion clause.
+and Amendment A5-R1 (`docs/plans/2026-12-16-plan-amendment-a5.md` §2), binding
+over the card's original M0 completion clause. Fix round 1 answers the
+independent review (`REQUEST CHANGES`, 0 Critical / 7 Important / several
+Minor) at `fe07473`.
 
-Library skills read for this task (selected by the `autonomous-secure-SDLC`
-master, pack recorded here): `skills/aep/lib/test-driven-development/SKILL.md`
-(RED before implementation, verify the failure reason) and
+Library skills read (selected by the `autonomous-secure-SDLC` master, pack
+recorded here): `skills/aep/lib/test-driven-development/SKILL.md` (RED before
+implementation, verify the failure reason) and
 `skills/aep/lib/verification-before-completion/SKILL.md` (claims only from
 fresh output). ASP `AGENTS.md` and the brief override both.
+
+## Seat record (late correction, not backdated)
+
+Recorded 2026-12-16, after the review, without backdating anything:
+
+- Implementer: `subq/subq-savant-1.4`, session
+  `ses_d81e9a5a1ffewySLbN69y01qe9`.
+- Independent reviewer: `openai/gpt-6.2-sol`, session
+  `ses_d81c68f9affeAdgRu4yVJzpwiX` (supplied by the controller; the reviewer
+  implemented nothing).
+
+A5-R1 requires both seat assignments in the brief **before** work starts.
+Neither `docs/sdd/TASK-0005/brief.md` nor its committed version named either
+seat. That is a process defect; it needs an owner/controller disposition and is
+not repaired by this note. The note establishes the assignments for review, not
+the required prior record or allowlist enforcement. The brief is not edited.
 
 ## Domain-model check
 
 The task introduces no domain term, invariant or context boundary beyond those
 the brief names. It serves P4/P5 (fail closed: a missing inventory, a
-zero-selected target, an unexpected panic/limit escape/non-contract error or an
-unpromoted crasher is a failure, never a pass) and touches P9 only indirectly
-(the fuzz targets are deterministic seed-driven tests in ordinary `go test`).
-It is an INTERNAL CAP-0 task (A5-R2/F4): the registered eval is its fixture
-anchor. No bounded-context package is touched; `internal/fuzzbudget`,
-`internal/fuzztargets` and `internal/fuzzselftest` are repository test
-infrastructure, not platform runtime, and no glossary term is coined.
+zero-selected target, an unexpected panic/limit escape/non-contract error, a
+timeout or an unpromoted crasher is a failure, never a pass) and touches P9
+only indirectly (the fuzz targets are deterministic seed-driven tests in
+ordinary `go test`). It is an INTERNAL CAP-0 task (A5-R2/F4): the registered
+eval is its fixture anchor. No bounded-context package is touched;
+`internal/fuzzbudget`, `internal/fuzztargets` and `internal/fuzzselftest` are
+repository test infrastructure, not platform runtime, and no glossary term is
+coined.
 
 ## Eval and tests (RED)
 
 Eval: `eval/fuzz/budget-run`, runner `scripts/eval/fuzz-budget.sh`. The
 registry's runner and asserts text are unchanged from the breakdown card
 (`TestEvalIndexAssertsAndRunnersMatchBreakdown` and
-`TestEvalIndexPreRegistration` still pass); only its status and files changed.
+`TestEvalIndexPreRegistration` still pass); only status, files and the linked
+metadata changed.
 
 A5-R1 M0 scope delivered: an explicit non-empty target inventory including a
-self-test/planted-crasher target; golden-seed presence and coverage; failure on
-a missing or zero-selected target; a bounded positive run (pilot 60 s per
-working target); detection and reporting of planted panic, limit-escape and
+self-test/planted-crasher target and at least one working target; golden-seed
+presence and coverage; failure on a missing or zero-selected target; a bounded
+positive run (pilot 60 s per working target) under an enforced parent
+deadline; detection and reporting of planted panic, limit-escape and
 non-contract failures; failure on any unexpected failure; and the
-crasher-promotion check refusing a crasher without a shared corpus manifest
-entry (SUB-0005.3). No live decoder target is added or claimed, no
-`cargo-fuzz` dependency is introduced and no Rust toolchain changes.
-
-RED-commit files:
-
-- `b7d216b` (eval RED): `scripts/eval/fuzz-budget.sh`,
-  `eval/fuzz/budget-run/README.md`, this report's RED record.
-- `8fc4413` (library RED): `internal/fuzzbudget/fuzzbudget_test.go`.
-- `406feb6` (CLI RED): `cmd/fuzzbudget/main_test.go`.
+crasher-promotion check refusing a crasher that is not verifiably promoted
+(SUB-0005.3). No live decoder target is added or claimed, no `cargo-fuzz`
+dependency is introduced and no Rust toolchain changes.
 
 Independently stated RED reason (brief D4): before implementation the eval
 driver/runner and the fuzz target inventory do not exist, so the eval reports
 "no targets" (or is absent) and fails.
 
-### RED run 1 — the eval (b7d216b)
+### Initial RED runs
+
+- `b7d216b` (eval RED; files: `scripts/eval/fuzz-budget.sh`,
+  `eval/fuzz/budget-run/README.md`, this report):
+
+  ```
+  $ bash scripts/eval/fuzz-budget.sh
+  FAIL: no targets: inventory eval/fuzz/budget-run/targets.tsv is missing
+  exit=1
+  ```
+
+  Matches the brief's stated reason exactly.
+
+- `8fc4413` (library RED, `internal/fuzzbudget/fuzzbudget_test.go`):
+
+  ```
+  $ go test ./internal/fuzzbudget
+  # .../internal/fuzzbudget [...]
+  internal/fuzzbudget/fuzzbudget_test.go:26:47: undefined: Inventory
+  internal/fuzzbudget/fuzzbudget_test.go:28:14: undefined: ParseInventory
+  ...
+  FAIL ... [build failed]
+  ```
+
+- `406feb6` (CLI RED, `cmd/fuzzbudget/main_test.go`):
+
+  ```
+  $ go test ./cmd/fuzzbudget
+  cmd/fuzzbudget/main_test.go:24:10: undefined: run
+  FAIL ... [build failed]
+  ```
+
+- `894a0d8` is a test-side correction: four `RunAll(nil)` calls across two
+  runner tests passed an empty selection (correctly refused) where "all
+  targets" was meant; they now pass `inv.Targets`. The explicit
+  empty-selection assertion is retained.
+
+### Fix-round RED run (`0ec9d9e`)
+
+Files: `internal/fuzzbudget/fuzzbudget_test.go`,
+`internal/fuzzbudget/exec_test.go`, `cmd/fuzzbudget/main_test.go`.
 
 ```
-$ bash scripts/eval/fuzz-budget.sh
-FAIL: no targets: inventory eval/fuzz/budget-run/targets.tsv is missing
-exit=1
-```
-
-Matches the brief's stated reason exactly: the eval fails because no target
-inventory exists yet, before any fuzz runner or target code.
-
-### RED run 2 — the library contract (8fc4413)
-
-```
-$ go test ./internal/fuzzbudget
-# github.com/pratik-saptarshi/autonomous-security-platform/internal/fuzzbudget [...]
-internal/fuzzbudget/fuzzbudget_test.go:26:47: undefined: Inventory
-internal/fuzzbudget/fuzzbudget_test.go:28:14: undefined: ParseInventory
-internal/fuzzbudget/fuzzbudget_test.go:102:17: undefined: ParseInventory
-internal/fuzzbudget/fuzzbudget_test.go:111:15: undefined: LoadInventory
+$ go test -count=1 ./internal/fuzzbudget
+# .../internal/fuzzbudget [...]
+internal/fuzzbudget/exec_test.go:42:9: undefined: ExecBounded
+internal/fuzzbudget/exec_test.go:42:21: undefined: ExecOptions
+internal/fuzzbudget/exec_test.go:89:7: undefined: newTailBuffer
+internal/fuzzbudget/fuzzbudget_test.go:217:14: undefined: TargetDir
 ...
-FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/fuzzbudget [build failed]
+FAIL ... [build failed]
+
+$ go test -count=1 ./cmd/fuzzbudget
+--- FAIL: TestCLIRunRefusesControlsOnlyInventory (0.03s)
+    main_test.go:62: controls-only inventory: code 1, stderr "fuzzbudget: FuzzSelfTest: existence probe failed (exit 1): go: go.mod file not found ..."
+FAIL
 ```
 
-The failure is the missing runner/inventory package, not a typo or a test bug.
-
-### RED run 3 — the CLI (406feb6)
-
-```
-$ go test ./cmd/fuzzbudget
-# github.com/pratik-saptarshi/autonomous-security-platform/cmd/fuzzbudget [...]
-cmd/fuzzbudget/main_test.go:24:10: undefined: run
-FAIL	github.com/pratik-saptarshi/autonomous-security-platform/cmd/fuzzbudget [build failed]
-```
-
-### Test-side correction (894a0d8)
-
-`RunAll` takes the selected targets; two runner tests passed `nil`, which is an
-empty selection (correctly refused), not "all". The tests now pass
-`inv.Targets`. Intent unchanged; no behavior was weakened.
+The CLI failure is the defect itself: a controls-only inventory was accepted by
+the parser and reached a run.
 
 ## GREEN
 
-### The eval (final run, full budget)
+### The eval (final run at `c153969`, full budget)
 
 ```
 $ bash scripts/eval/fuzz-budget.sh
-PASS: FuzzManifestParse completed 60s with no panic, limit escape or non-contract error
-PASS: FuzzEvalIndexParse completed 60s with no panic, limit escape or non-contract error
-PASS: FuzzSelfTest completed 1s with no panic, limit escape or non-contract error
+PASS: FuzzManifestParse: campaign ran 60s, 2146532 execs, no panic, limit escape or non-contract error
+PASS: FuzzEvalIndexParse: campaign ran 60s, 155557 execs, no panic, limit escape or non-contract error
+PASS: FuzzSelfTest: campaign ran 1s, 16953 execs, no panic, limit escape or non-contract error
 PASS: planted panic detected and reported
 PASS: planted limit detected and reported
 PASS: planted noncontract detected and reported
 fuzzbudget: 3 target(s) green; crasher promotion clean
+fuzzbudget: crasher promotion clean
 PASS: crasher-promotion check refused an unpromoted crasher
-exit=0
+standalone eval exit=0
 ```
 
-Wall time of the earlier identical run (before the crasher probe was added):
-2:08.83 at 1334% CPU. The 60 s working budget is the A5-R1 pilot value,
-declared in `eval/fuzz/budget-run/targets.tsv` and revisited at R0 exit; the
-self-test uses a 1 s control budget because it exists to exercise detection,
-not coverage.
+The PASS lines now carry the measured exec count, not the configured seconds.
+The 60 s working budget is the A5-R1 pilot value, declared in
+`eval/fuzz/budget-run/targets.tsv` and revisited at R0 exit; the self-test uses
+a 1 s control budget because it exists to exercise detection, not coverage.
+Exec counts vary between runs (random campaign); the earlier run at `f73bf24`
+reported 2059377/1028980/16744.
 
-### Root module
+### Root module and static checks (final tree)
 
 ```
-$ go vet ./... && go test -count=1 ./...
-ok  .../cmd/fuzzbudget        0.122s
-ok  .../internal/ciworkflow   0.372s
-ok  .../internal/doclint      0.356s
-ok  .../internal/evalcorpus   2.409s
-ok  .../internal/fuzzbudget   0.126s
-ok  .../internal/fuzzselftest 0.079s
-ok  .../internal/fuzztargets  0.105s
-ok  .../internal/goldentest   0.303s
-ok  .../internal/projectsync  1.110s
-ok  .../internal/skillindex   7.323s
-ok  .../internal/vendorpin    1.137s
+$ go vet ./...
+VET OK
+$ go test -count=1 ./...
+ok  .../cmd/fuzzbudget        0.116s
+ok  .../internal/ciworkflow   0.354s
+ok  .../internal/doclint      0.255s
+ok  .../internal/evalcorpus   2.361s
+ok  .../internal/fuzzbudget   0.802s
+ok  .../internal/fuzzselftest 0.092s
+ok  .../internal/fuzztargets  0.096s
+ok  .../internal/goldentest   0.252s
+ok  .../internal/projectsync  1.089s
+ok  .../internal/skillindex   7.310s
+ok  .../internal/vendorpin    1.265s
+$ go run ./cmd/doclint
+doclint: ok
+$ go run ./cmd/evalpromote audit eb146c1 HEAD
+evalpromote: ok
+$ shellcheck -S warning scripts/eval/fuzz-budget.sh scripts/eval/bootstrap.sh
+SHELLCHECK OK
 ```
 
-`gofmt -l` over the changed Go files is empty. `go run ./cmd/doclint` is `ok`.
-`shellcheck -S warning scripts/eval/fuzz-budget.sh scripts/eval/bootstrap.sh`
-is clean.
+`gofmt -l` over the changed Go files is empty.
 
-### Full repository eval (final code tree)
+### Full repository eval
 
 ```
 $ bash scripts/eval/bootstrap.sh
-...
-PASS: fuzz budget library and targets (go vet + go test)
-PASS: fuzz budget run (scripts/eval/fuzz-budget.sh)
-...
 == result: 76 passed, 0 failed ==
 ```
 
-76/0 (was 74/0 before this task), including both Rust workspace tests and the
-Go workspace checks in a clean clone. Bootstrap now takes about two minutes
-longer because the registered fuzz eval runs inside it.
+On the final tree (`c153969`), including both Rust workspace tests, the Go
+workspace checks and the registered fuzz eval in a clean clone. Honest note:
+the first fix-round bootstrap was `75 passed, 1 failed` because the two
+test-side corrections (tail marker, symlink wording) were not yet committed;
+the clean clone caught it. After `c153969` it is 76/0. Bootstrap now takes
+about two minutes longer because the fuzz eval runs inside it.
 
 ## Registry disposition (eval/index.json)
 
-`eval/fuzz/budget-run` moved `planned` → `passing` with its files listed.
-Promotion rule (SUB-0008.3): the change is in the PR that implements the eval,
-and the diff touches both `eval/index.json` and the eval's own files.
+`eval/fuzz/budget-run` is `passing` with its files listed (all 17 TASK-0005
+paths, including `cmd/fuzzbudget/main_test.go` and both package declarations
+`internal/fuzztargets/doc.go` / `internal/fuzzselftest/doc.go`). Promotion rule
+(SUB-0008.3): the change is in the PR that implements the eval, and the diff
+touches both `eval/index.json` and the eval's own files.
 
-Witnessed RED before updating the test pin and bootstrap wiring:
+Witnessed RED before the promotion was completed:
 
 ```
 $ go test -count=1 ./internal/evalcorpus -run TestEvalIndex
@@ -168,17 +211,12 @@ $ go test -count=1 ./internal/evalcorpus -run TestEvalIndex
 FAIL
 ```
 
-After `scripts/eval/bootstrap.sh` invokes the driver and its library tests, and
-the status pin is updated:
+After bootstrap wiring and the status pin: `go test ./internal/evalcorpus` ok
+and `evalpromote: ok`. The 60-second pilot is traceable through the linked
+`eval/fuzz/budget-run/targets.tsv` and README; the registered asserts text is
+unchanged.
 
-```
-$ go test -count=1 ./internal/evalcorpus
-ok
-$ go run ./cmd/evalpromote audit aaf62da HEAD
-evalpromote: ok
-```
-
-## Commit list (`aaf62da..HEAD`, then this report)
+## Commit list (`aaf62da..HEAD`, then this report update)
 
 - `b7d216b` `test(fuzz): add the budget-run eval driver` (RED)
 - `8fc4413` `test(fuzzbudget): pin the budget runner contract` (RED)
@@ -189,29 +227,57 @@ evalpromote: ok
 - `20f5b13` `feat(fuzz): add the M0 target inventory and native Go fuzz targets` (GREEN)
 - `abf20ff` `feat(eval): promote the fuzz budget-run eval`
 - `0e31da0` `test(fuzz): probe the crasher-promotion refusal end to end`
-- this report commit (`docs(sdd): record the TASK-0005 fuzz infrastructure report`)
+- `fe07473` `docs(sdd): record the TASK-0005 fuzz infrastructure report` (reviewed head)
+- `0ec9d9e` `test(fuzzbudget): pin the review fix-round contract` (fix-round RED)
+- `c973cd4` `feat(fuzzbudget): enforce deadlines, campaign evidence and verified promotion` (fix-round GREEN)
+- `40529a1` `test(fuzz): isolate the campaign and assert the exact promotion rejection`
+- `f73bf24` `docs(eval): reflect the promoted fuzz eval and its full file set`
+- `c153969` `test(fuzzbudget): align tail and symlink expectations with the bounded executor` (test correction caught by bootstrap)
+- this report update (`docs(sdd): record the TASK-0005 review fix round`)
+
+## Fix round 1 dispositions (review at `fe07473`)
+
+| Finding | Disposition |
+|---|---|
+| I1: the budget is not an enforced command deadline | **FIXED.** `ExecBounded` (`internal/fuzzbudget/exec.go`) runs the whole child under a hard parent deadline `FuzzDeadline(budget) = budget + 60 s startup + 15 s teardown`; on expiry it SIGINTs the process group, then SIGKILLs it after a 10 s grace, with `WaitDelay` bounding the output drain. `ClassifyRun` reports a timeout as a failure before anything else, even on exit 0. Output is drained into a 256 KiB tail, never buffered whole. Tests: `TestExecBoundedKillsStuckCommand` (the child ignores SIGINT, so escalation is exercised), `TestExecBoundedBoundsOutput`, `TestExecBoundedRefusesInvalidDeadline`, `TestTailBuffer`, `TestFuzzDeadline`, and the timeout cases of `TestClassifyRun`. |
+| I2: a positive budget can be reported with no active campaign | **FIXED.** `CampaignEvidence` requires at least one `fuzz: elapsed ... execs: N` line with N > 0 and refuses skip, cancellation, hung-worker and backup-timeout markers; empty output (including `F.Skip` before `F.Fuzz`) is refused. `ParseInventory` now requires at least one working row, so a controls-only inventory fails. PASS lines report the measured exec count. Tests: `TestCampaignEvidence`, `TestParseInventoryRejects` (`controls only`), `TestCLIRunRefusesControlsOnlyInventory`, and the no-work/skip cases of `TestRunnerRefusesUndetectedOrUnexpected`. |
+| I3: the shell promotion probe accepts any nonzero | **FIXED.** The driver builds one binary, reuses it, and requires the probe to exit exactly 1 with the `no manifest entry` diagnostic (usage/build errors are rejected). Witness of the old defect: `check-crashers -root /nonexistent` exits 1 for an infrastructure error, which the old `if ...; then fail; fi` would have accepted as a rejection. |
+| I4: promotion trusts a declared digest | **FIXED.** `CheckCrashers` now requires the matching manifest entry's fixture path to exist (via `lstatUnder`) and streams its sha256: a missing or mismatched fixture is a problem. A symlinked root or a symlinked `testdata`/`fuzz` path is refused instead of silently skipped, and crasher/fixture hashes are streamed, never read whole. Tests: `TestCheckCrashers` (success fixture now creates the file; missing and mismatched fixtures covered), `TestCheckCrashersRefusesSymlinkedCorpus`. |
+| I5: the standalone eval can dirty the worktree; CI discards the repro | **FIXED.** The driver runs the campaign on a disposable clone and keeps a bounded retention path (`<tree>/retained`, 16 files × 1 MiB) only when a crasher was actually retained; the temp tree is kept and printed in that case. The promotion check runs against both the campaign output and the gate source, read-only. End-to-end proof in a throwaway mutated clone (never this branch): a panicking target produced a crasher in the isolated clone, it was retained under `retained/`, and the invoking clone's `git status` stayed clean. ADR-0002 conditions kept: temp dir, local clone, offline read-only Go env, no secrets. |
+| I6: validation and execution can use different inputs; containment | **FIXED.** The unsupported `-inventory` override is removed: one inventory is validated, seeded and run. `LoadInventoryFile` validates `validRepoRel`, refuses a symlinked root, and reads at most 1 MiB + 1 through a limit reader. Package operands resolve through `lstatUnder` to one real in-root directory (no `...`, no symlink, no escape), and every command runs with that directory as its working directory and `.` as the operand, so no path operand can escape. Tests: `TestLoadInventoryFailsClosed`, `TestLoadInventoryRefusesSymlinkedRoot`, `TestLoadInventoryBoundsRead`, `TestTargetDirIsContained`, `TestFuzzArgs`. |
+| I7: the A5-R1 pre-work seat record is absent | **RECORDED, not repaired.** Dated late disposition in the seat record above, not backdated; the process defect needs an owner/controller disposition. |
+
+Minor dispositions:
+
+- Registry/README/AGENTS counts and scaffolding: fixed (17 files listed; 11
+  passing / 106 planned; fuzz tooling named in AGENTS.md and README.md; the 60 s
+  value stays traceable through the linked TSV/README while the registered
+  asserts text is literal).
+- Offline/pinned standalone environment, trusted execution assumptions,
+  bounded child output and a bounded inventory read: fixed as described above.
+- Report corrections: the `894a0d8` entry now says four calls, the mutation
+  results below are labelled implementer observations, and the failure classes
+  are described precisely.
 
 ## Mutation and negative proofs
 
-Every mutation was applied by hand to the committed implementation, the named
-check was run, and the file was restored with `git checkout` (final tree clean).
+These are implementer observations (hand-applied mutants on the committed
+implementation, restored with `git checkout`), not fresh independent evidence.
 
 | Mutation | Killed by | Result |
 |---|---|---|
-| M1: rename the panic marker in its single source | shared `MarkerForMode` in the runner and the fixture | **survived, equivalent mutant**: both sides rename together, so detection is unchanged. Recorded, not counted as a kill. |
-| M1b: runner expects `WRONG-MARKER` | eval: `FuzzSelfTest: planted panic: unexpected failure: wanted the planted marker WRONG-MARKER`, exit 1 | killed |
+| M1: rename the panic marker in its single source | shared `MarkerForMode` in the runner and the fixture | **survived, equivalent mutant**: both sides rename together, so detection is unchanged. Not counted as a kill. |
+| M1b: runner expects `WRONG-MARKER` | eval: `planted panic: unexpected failure: wanted the planted marker WRONG-MARKER`, exit 1 | killed |
 | M2: a planted run that passes treated as detected | `TestRunnerRefusesUndetectedOrUnexpected` | killed |
 | M3: every crasher assumed promoted | `TestCheckCrashers` | killed |
 | M4: self-test row removed from the inventory | eval: `inventory: 0 self-test targets, want exactly 1`, exit 1 | killed |
 | M5: `Selected` weakened to a substring match | `TestSelected` | killed |
 
-Negative controls also run:
-
-- `bash scripts/eval/fuzz-budget.sh -target FuzzNope` →
-  `no target "FuzzNope" in the inventory (0 selected)`, exit 1.
-- an empty inventory → `inventory: no targets`, exit 1.
-- the eval's planted crasher (no manifest entry) → refused.
-- a missing golden seed is refused before any fuzz run (`TestCLIRunFailsClosed`).
+Negative controls also run: `-target FuzzNope` → `no target "FuzzNope" in the
+inventory (0 selected)`, exit 1; an empty inventory → `inventory: no targets`,
+exit 1; a missing golden seed is refused before any run
+(`TestCLIRunFailsClosed`); a crasher with no entry, a missing fixture and a
+mismatched fixture are each refused.
 
 ## Not verified / limitations
 
@@ -220,18 +286,23 @@ Negative controls also run:
   `cargo-fuzz`, no nightly). None is claimed.
 - The 60 s budget is a pilot, not a measured coverage target; no fuzz coverage
   metric is produced or claimed.
-- For working targets, "limit escape" and "non-contract error" are classified
-  from panic/fatal-runtime text. The three classes are exercised precisely only
-  by the self-test fixture, because no real decoder with limits exists at M0.
+- The failure classes are not equally real. The self-test **simulates** them:
+  the planted panic is a real panic with a marker, the planted limit escape is
+  a real panic carrying a limit marker (no decoder limit exists), and the
+  non-contract case is an explicitly marked `t.Fatalf`. Working targets are
+  checked for panics, fatal-runtime text and non-zero exits; there is no real
+  decoder error contract at M0 to distinguish "contract" from "non-contract".
 - The eval has only run locally on macOS/arm64; it has not run on GitHub's
-  runners, and the cross-runner behaviour of Go fuzzing is not established.
-- No real fuzz-discovered crasher occurred in the 60 s runs, so promotion was
-  proven with a synthetic crasher and the planted self-test, not with a real
-  crash of a working target. A real crash writes the crasher under the
-  package's `testdata/fuzz/`, which the crasher check will refuse until it is
-  promoted.
-- The self-test's positive run is 1 s, not 60 s: it is a detection control, not
-  a coverage target (stated in the inventory and its README).
-- The added bootstrap time (~2 minutes locally) was not measured on CI.
+  runners, and cross-runner behaviour of Go fuzzing is not established.
+- The retention path was proven with a deliberately mutated throwaway clone,
+  not with a real fuzz-discovered platform crasher.
+- Process-group cleanup is Unix-only; the non-Unix fallback signals only the
+  direct child and is untested there.
+- The reads still lstat then open (a narrow TOCTOU remains); containment comes
+  from per-component checks and executing with `.` in the verified directory,
+  not from an open file descriptor held across exec.
+- Uncommitted edits are not part of the isolated campaign (it clones the
+  committed source); the unit tests cover the working tree.
+- The added bootstrap time was not measured on CI.
 - Rust `fmt`/`clippy` were not run separately (no Rust file changed);
   `bootstrap.sh` ran the Rust build and tests in the clone.
