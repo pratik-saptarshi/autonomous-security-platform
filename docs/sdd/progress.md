@@ -136,3 +136,15 @@ Owner adopted the rulings in [`docs/plans/2026-12-16-plan-amendment-a5.md`](../p
 - **A5-R4 (receipt byte identity):** the canonical decision payload is byte-identical for equal effective inputs, including the starting per-domain high-water vector or its canonical digest; newly issued signed envelopes are not required byte-identical and are verified independently. A snapshot below its prior mark blocks as INDETERMINATE (30); a different starting vector changes inputs and payload but need not change the outcome. Acceptance tests belong to TASK-0022/0025/0029.
 - **A5-R5 (budget):** denominator remains 41 tasks / 164 agent-runs. `docs/sdd/run-budget.md` records 27 reported charges across six tasks (at most 137 remaining, conditional), unknown/unattributed charges as unknown, and the midpoint rules: stop/re-scope for owner if fewer than 21 of 41 have evidenced GREEN-with-receipts or 124+ core runs are consumed with CAP-0 incomplete; confirm the working calendar/cutoff.
 - **A5-R6 (task statuses):** TASK-0112 remains complete with the dated owner process exception for late/direct registration; TASK-0113 and TASK-0114 are reopened to in progress pending independent real-pin rebuild and routing-review evidence. Prior rows and history are retained. Project #6 sync follows the reviewed ledger diff.
+
+### M0→R0→R1 plan adversarial panel (2026-12-16)
+
+A five-seat independent review (feasibility/dependencies, architecture/invariants, security/governance, testing/acceptance, devil's-advocate/risk) reviewed the draft M0→R0→R1 plan. Confirmed corrections are recorded without changing any task status here:
+
+- Plan revised: `docs/plans/2026-12-16-m0-r0-r1-execution-plan.md` (Stage 0 restack instead of content merge; gate semantics; dependency joins; R1 exit requirements; security/trust matrices).
+- Gate-evidence policy established: `docs/sdd/evidence-and-gates.md` (completion records, stage manifests, fifth-run approval tripwire, midpoint controls).
+- Budget reconciled: `docs/sdd/run-budget.md` now records TASK-0004 = 12 (39 reported on develop, ≤125 remaining) and TASK-0005 = 12 on pending PR #22 (51 reported including #22, ≤113 conditional remaining).
+- Owner rulings batched: `docs/sdd/owner-decisions-2026-12-16.md` (D1–D11: PR #22 restack authorization, overrun/midpoint ruling, evidence policy ratification, main protection/review, policy-delta deferral, TASK-0001/0006/0007/0008 closure dispositions, TASK-0092/0082 dependency, R1 pilot profile/operational trial, missing board cards). These are **pending**; no owner ruling is asserted here.
+
+No task status, board state, or adopted plan document was changed by this note.
+
