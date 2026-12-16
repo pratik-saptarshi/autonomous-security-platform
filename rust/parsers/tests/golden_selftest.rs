@@ -667,18 +667,34 @@ fn golden_selftest_loader_bounds_file_reads() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-// test_temp_dir returns a fresh, uniquely named directory under the system
-// temp dir (zero dependencies, so no tempfile crate).
+// test_temp_dir returns a fresh directory under the system temp dir (zero
+// dependencies, so no tempfile crate), exclusively created for this call.
 fn test_temp_dir() -> PathBuf {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!(
-        "asp-parsers-selftest-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&d).unwrap();
-    d
+    let base = std::env::temp_dir().join(format!("asp-parsers-selftest-{}", std::process::id()));
+    create_exclusive_dir(&base)
+}
+
+// create_exclusive_dir creates the first free name at base (base, base-1,
+// base-2, ...) with an exclusive create, so a pre-existing directory and its
+// contents are never adopted: the returned directory is always created by this
+// call and is the only one its caller may remove.
+fn create_exclusive_dir(base: &Path) -> PathBuf {
+    for n in 0.. {
+        let candidate = if n == 0 {
+            base.to_path_buf()
+        } else {
+            base.with_file_name(format!(
+                "{}-{n}",
+                base.file_name().unwrap().to_string_lossy()
+            ))
+        };
+        match fs::create_dir(&candidate) {
+            Ok(()) => return candidate,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => panic!("create temp dir {}: {e}", candidate.display()),
+        }
+    }
+    unreachable!("an unbounded suffix loop always finds a free name")
 }
 
 // A pre-existing directory is never adopted, overwritten or removed: the helper
