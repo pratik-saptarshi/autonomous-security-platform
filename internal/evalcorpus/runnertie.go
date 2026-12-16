@@ -23,9 +23,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -36,11 +39,14 @@ const (
 	CIWorkflow = ".github/workflows/ci.yml"
 	// BootstrapEval is the all-family eval that runs the other eval scripts.
 	BootstrapEval = "scripts/eval/bootstrap.sh"
+	// CargoWorkspace is the Rust workspace manifest a Cargo runner is tied to.
+	CargoWorkspace = "rust/Cargo.toml"
 )
 
 var (
-	ciGoTest = regexp.MustCompile(`(?m)^\s*(?:-\s*)?run:\s*go test\s+(.+)$`)
-	evalSh   = regexp.MustCompile(`^scripts/eval/[A-Za-z0-9_.-]+\.sh$`)
+	ciGoTest    = regexp.MustCompile(`(?m)^\s*(?:-\s*)?run:\s*go test\s+(.+)$`)
+	ciCargoTest = regexp.MustCompile(`(?m)^\s*(?:-\s*)?run:\s*cargo test(?:\s+(.+))?$`)
+	evalSh      = regexp.MustCompile(`^scripts/eval/[A-Za-z0-9_.-]+\.sh$`)
 )
 
 // readRepoText reads a regular file below root, refusing a symlink on the path.
@@ -107,6 +113,17 @@ func CheckRunnerTies(root string, idx *Index) []error {
 	if len(ciInvs) == 0 {
 		addf("runner ties: ci.yml: no go test invocation found (cannot tie go test runners)")
 	}
+	// Cargo invocations are only required when a Cargo runner is registered;
+	// an unparsable one is always reported.
+	var ciCargoInvs []cargoTestInvocation
+	for _, m := range ciCargoTest.FindAllStringSubmatch(wf, -1) {
+		inv, err := parseCargoTest(m[1])
+		if err != nil {
+			addf("runner ties: ci.yml: cargo test %s: %v", strings.TrimSpace(m[1]), err)
+			continue
+		}
+		ciCargoInvs = append(ciCargoInvs, inv)
+	}
 	if !runsScript(wf, BootstrapEval) {
 		addf("runner ties: ci.yml: does not invoke %s (the eval chain is broken)", BootstrapEval)
 	}
@@ -114,13 +131,13 @@ func CheckRunnerTies(root string, idx *Index) []error {
 		if e.Status != StatusPassing {
 			continue
 		}
-		problems = append(problems, entryTieProblems(root, e, wf, bs, ciInvs)...)
+		problems = append(problems, entryTieProblems(root, e, wf, bs, ciInvs, ciCargoInvs)...)
 	}
 	return problems
 }
 
 // entryTieProblems reports why one passing entry's runner is not tied to CI.
-func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestInvocation) []error {
+func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestInvocation, ciCargoInvs []cargoTestInvocation) []error {
 	addf := func(f string, a ...any) []error {
 		return []error{fmt.Errorf("%s: "+f, append([]any{e.Path}, a...)...)}
 	}
@@ -200,8 +217,14 @@ func entryTieProblems(root string, e IndexEntry, wf, bs string, ciInvs []goTestI
 			return addf("%s does not invoke %s", BootstrapEval, script)
 		}
 		return nil
+	case e.Runner == "cargo test" || strings.HasPrefix(e.Runner, "cargo test "):
+		inv, err := parseCargoTest(strings.TrimSpace(strings.TrimPrefix(e.Runner, "cargo test")))
+		if err != nil {
+			return addf("%v", err)
+		}
+		return cargoTieProblems(root, e.Path, inv, ciCargoInvs)
 	default:
-		return addf("runner %q is not a form this guard can tie to CI (only go test <pkgs> and scripts/eval/<script>.sh)", e.Runner)
+		return addf("runner %q is not a form this guard can tie to CI (only go test <pkgs>, cargo test and scripts/eval/<script>.sh)", e.Runner)
 	}
 }
 
@@ -628,4 +651,319 @@ func patternCovers(ciPattern, pkg string) bool {
 		return strings.HasPrefix(pkg, "./")
 	}
 	return pkg == base || strings.HasPrefix(pkg, base+"/")
+}
+
+// ---- Cargo runner support ----
+//
+// A Cargo runner is tied like a Go one, in its closest static form: the package
+// must exist in the repository's Rust workspace, CI must run that workspace
+// with a cargo test invocation that covers the package, and the runner's filter
+// must select at least one #[test] function, none of them #[ignore]d, each also
+// selected by CI's filter. The test scan is static: it reads src/ and tests/
+// for #[test]/#[ignore] attributes and cannot evaluate cfg attributes or
+// multi-line attributes, so it may under-count (which fails closed).
+
+// cargoTestInvocation is one parsed `cargo test` argument list.
+type cargoTestInvocation struct {
+	packages     []string
+	manifestPath string
+	workspace    bool
+	filter       string
+	hasFilter    bool
+}
+
+// parseCargoTest parses one cargo test argument list. Build-mode flags that
+// cannot change which tests run are accepted; every other flag is refused
+// rather than guessed, so a new form must be added deliberately.
+func parseCargoTest(args string) (cargoTestInvocation, error) {
+	var inv cargoTestInvocation
+	fields, err := splitArgs(args)
+	if err != nil {
+		return inv, err
+	}
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		switch {
+		case f == "-p" || f == "--package":
+			if i+1 >= len(fields) {
+				return inv, fmt.Errorf("%s needs a package", f)
+			}
+			i++
+			inv.packages = append(inv.packages, fields[i])
+		case strings.HasPrefix(f, "--package="):
+			inv.packages = append(inv.packages, strings.TrimPrefix(f, "--package="))
+		case f == "--manifest-path":
+			if i+1 >= len(fields) {
+				return inv, errors.New("--manifest-path needs a value")
+			}
+			i++
+			inv.manifestPath = fields[i]
+		case strings.HasPrefix(f, "--manifest-path="):
+			inv.manifestPath = strings.TrimPrefix(f, "--manifest-path=")
+		case f == "--workspace" || f == "--all":
+			inv.workspace = true
+		case f == "--locked" || f == "--offline" || f == "--frozen":
+			// build-mode flags: they do not change which tests run
+		case strings.HasPrefix(f, "-"):
+			return inv, fmt.Errorf("unsupported cargo test flag %q (extend the guard deliberately)", f)
+		default:
+			if inv.hasFilter {
+				return inv, fmt.Errorf("cargo test takes at most one filter, got %q and %q", inv.filter, f)
+			}
+			inv.filter, inv.hasFilter = f, true
+		}
+	}
+	if inv.workspace && len(inv.packages) > 0 {
+		return inv, errors.New("cargo test --workspace conflicts with -p")
+	}
+	if inv.hasFilter && inv.filter == "" {
+		return inv, errors.New("cargo test filter is empty")
+	}
+	return inv, nil
+}
+
+// tomlSectionValue returns the raw value of key inside [section] of a
+// Cargo.toml. Minimal by design: no multi-line values; a value it cannot read
+// exactly is an error at the caller.
+func tomlSectionValue(text, section, key string) (string, bool) {
+	cur := ""
+	for _, line := range strings.Split(text, "\n") {
+		l := strings.TrimSpace(line)
+		if i := strings.IndexByte(l, '#'); i >= 0 {
+			l = strings.TrimSpace(l[:i])
+		}
+		if l == "" {
+			continue
+		}
+		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
+			cur = strings.TrimSpace(strings.Trim(l, "[]"))
+			continue
+		}
+		if cur != section {
+			continue
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if ok && strings.TrimSpace(k) == key {
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", false
+}
+
+// cargoWorkspace maps each Rust workspace member's package name to its
+// repository-relative directory, read from rust/Cargo.toml and the members'
+// manifests. Fail closed on anything it cannot read exactly.
+func cargoWorkspace(root string) (map[string]string, error) {
+	ws, err := readRepoText(root, CargoWorkspace)
+	if err != nil {
+		return nil, err
+	}
+	raw, ok := tomlSectionValue(ws, "workspace", "members")
+	if !ok || !strings.HasPrefix(raw, "[") || !strings.HasSuffix(raw, "]") {
+		return nil, fmt.Errorf("%s: workspace members must be a single-line array (extend the guard deliberately)", CargoWorkspace)
+	}
+	fields, err := splitArgs(strings.NewReplacer(",", " ").Replace(strings.TrimSuffix(strings.TrimPrefix(raw, "["), "]")))
+	if err != nil {
+		return nil, fmt.Errorf("%s: members: %v", CargoWorkspace, err)
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("%s: no workspace members", CargoWorkspace)
+	}
+	out := map[string]string{}
+	for _, m := range fields {
+		if !validRepoRel(m) {
+			return nil, fmt.Errorf("%s: invalid member path %q", CargoWorkspace, m)
+		}
+		dir := path.Join("rust", m)
+		manifest := path.Join(dir, "Cargo.toml")
+		text, err := readRepoText(root, manifest)
+		if err != nil {
+			return nil, err
+		}
+		raw, ok := tomlSectionValue(text, "package", "name")
+		if !ok || len(raw) < 2 || !strings.HasPrefix(raw, `"`) || !strings.HasSuffix(raw, `"`) {
+			return nil, fmt.Errorf("%s: package name missing or not a quoted string", manifest)
+		}
+		name := raw[1 : len(raw)-1]
+		if prev, dup := out[name]; dup {
+			return nil, fmt.Errorf("duplicate Rust package %q at %s and %s", name, prev, dir)
+		}
+		out[name] = dir
+	}
+	return out, nil
+}
+
+// rustTest is one #[test] function found by the static scan.
+type rustTest struct {
+	name    string
+	file    string
+	ignored bool
+}
+
+// rustTests statically scans the package's src/ and tests/ trees for #[test]
+// functions and their #[ignore] attribute. It never runs them.
+func rustTests(root, dir string) ([]rustTest, error) {
+	var out []rustTest
+	for _, sub := range []string{"src", "tests"} {
+		subRoot := filepath.Join(root, dir, sub)
+		if _, err := os.Lstat(subRoot); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		err := filepath.WalkDir(subRoot, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if strings.HasPrefix(d.Name(), ".") || d.Name() == "target" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(d.Name(), ".rs") {
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return fmt.Errorf("%s is not a regular file", p)
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			out = append(out, scanRustTests(string(b), filepath.ToSlash(p))...)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// scanRustTests finds #[test] functions in one Rust source file, with a
+// preceding #[ignore] attribute when present.
+func scanRustTests(src, file string) []rustTest {
+	var out []rustTest
+	var attrs []string
+	for _, line := range strings.Split(src, "\n") {
+		l := strings.TrimSpace(line)
+		for strings.HasPrefix(l, "#[") {
+			end := strings.IndexByte(l, ']')
+			if end < 0 {
+				break // a multi-line attribute: not evaluated (documented limit)
+			}
+			attrs = append(attrs, l[:end+1])
+			l = strings.TrimSpace(l[end+1:])
+		}
+		if l == "" || strings.HasPrefix(l, "//") {
+			continue
+		}
+		if i := strings.Index(l, "fn "); i >= 0 {
+			name := l[i+len("fn "):]
+			if j := strings.IndexAny(name, "(<"); j >= 0 {
+				name = name[:j]
+			}
+			name = strings.TrimSpace(name)
+			isTest, ignored := false, false
+			for _, a := range attrs {
+				if strings.HasPrefix(a, "#[test]") {
+					isTest = true
+				}
+				if strings.HasPrefix(a, "#[ignore") {
+					ignored = true
+				}
+			}
+			if isTest && name != "" {
+				out = append(out, rustTest{name: name, file: file, ignored: ignored})
+			}
+		}
+		attrs = nil
+	}
+	return out
+}
+
+// cargoTieProblems reports why one Cargo runner is not tied to CI. Only a CI
+// invocation that names the Rust workspace with --manifest-path is counted: a
+// bare `cargo test` could run in any directory, so it cannot be tied.
+func cargoTieProblems(root, evalPath string, inv cargoTestInvocation, ciInvs []cargoTestInvocation) []error {
+	members, err := cargoWorkspace(root)
+	if err != nil {
+		return []error{fmt.Errorf("%s: %v", evalPath, err)}
+	}
+	pkgs := inv.packages
+	if len(pkgs) == 0 {
+		for p := range members {
+			pkgs = append(pkgs, p)
+		}
+		sort.Strings(pkgs)
+	}
+	var problems []error
+	seen := map[string]bool{}
+	for _, p := range pkgs {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		dir, ok := members[p]
+		if !ok {
+			problems = append(problems, fmt.Errorf("%s: cargo test package %q is not a member of the Rust workspace %s", evalPath, p, CargoWorkspace))
+			continue
+		}
+		var covering []cargoTestInvocation
+		for _, ci := range ciInvs {
+			if ci.manifestPath != CargoWorkspace {
+				continue
+			}
+			if ci.workspace || len(ci.packages) == 0 || contains(ci.packages, p) {
+				covering = append(covering, ci)
+			}
+		}
+		if len(covering) == 0 {
+			problems = append(problems, fmt.Errorf("%s: cargo test package %s is not covered by any ci.yml cargo test invocation of %s", evalPath, p, CargoWorkspace))
+			continue
+		}
+		tests, err := rustTests(root, dir)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: %v", evalPath, err))
+			continue
+		}
+		var selected []rustTest
+		for _, tst := range tests {
+			if !inv.hasFilter || strings.Contains(tst.name, inv.filter) {
+				selected = append(selected, tst)
+			}
+		}
+		if len(selected) == 0 {
+			problems = append(problems, fmt.Errorf("%s: cargo test filter %q matches no #[test] function in package %s", evalPath, inv.filter, p))
+			continue
+		}
+		for _, tst := range selected {
+			if tst.ignored {
+				problems = append(problems, fmt.Errorf("%s: cargo test filter %q selects the ignored test %s (%s), which does not run", evalPath, inv.filter, tst.name, tst.file))
+			}
+		}
+		tied := false
+		for _, ci := range covering {
+			if !ci.hasFilter {
+				tied = true
+				break
+			}
+			all := true
+			for _, tst := range selected {
+				if !strings.Contains(tst.name, ci.filter) {
+					all = false
+					break
+				}
+			}
+			if all {
+				tied = true
+				break
+			}
+		}
+		if !tied {
+			problems = append(problems, fmt.Errorf("%s: cargo test package %s: ci.yml runs it only under a filter that does not select the eval's tests", evalPath, p))
+		}
+	}
+	return problems
 }
