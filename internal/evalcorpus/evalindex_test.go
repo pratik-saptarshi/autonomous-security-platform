@@ -417,7 +417,7 @@ func TestEvalIndexSeedStatuses(t *testing.T) {
 		"eval/harness/golden-selftest":      StatusPassing,
 		"eval/registry/index-consistency":   StatusPassing,
 		"eval/harness/rust-golden-selftest": StatusPassing,
-		"eval/fuzz/budget-run":              StatusPlanned,
+		"eval/fuzz/budget-run":              StatusPassing,
 	}
 	got := map[string]Status{}
 	for _, e := range idx.Entries {
