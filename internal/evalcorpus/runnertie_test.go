@@ -263,6 +263,44 @@ func TestRunnerTieCheckerCatchesMutants(t *testing.T) {
 					"  rust-checks:\n    steps:\n      - run: cargo test --locked --manifest-path kernel/Cargo.toml\n")
 			},
 			"not covered by any ci.yml cargo test invocation"},
+
+		// The runner's own manifest argument is validated, not just CI's.
+		{"cargo runner names a foreign manifest", "cargo test --manifest-path other/Cargo.toml -p parsers golden_selftest",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"is not the Rust workspace"},
+		{"cargo runner manifest is empty", "cargo test --manifest-path '' -p parsers golden_selftest",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"manifest-path"},
+		{"cargo runner manifest is repeated", "cargo test --manifest-path rust/Cargo.toml --manifest-path rust/Cargo.toml -p parsers golden_selftest",
+			func(t *testing.T, root string) { makeRustWorkspace(t, root) },
+			"twice"},
+
+		// Target discovery and test eligibility: a match in a file the target
+		// does not compile, or behind an unevaluable cfg, is not evidence.
+		{"cargo test hidden by autotests = false", "cargo test -p parsers golden_selftest_integration",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/Cargo.toml", "[package]\nname = \"parsers\"\nversion = \"0.0.0\"\nautotests = false\n")
+			},
+			"matches no runnable"},
+		{"cargo test behind a false cfg is not runnable", "cargo test -p parsers cfg_disabled",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[cfg(any())]\n#[test]\nfn cfg_disabled() {}\n")
+			},
+			"matches no runnable"},
+		{"cargo test with cfg_attr ignore is not runnable", "cargo test -p parsers maybe_ignored",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "#[cfg_attr(test, ignore)]\n#[test]\nfn maybe_ignored() {}\n")
+			},
+			"matches no runnable"},
+		{"cargo test in a block comment is not a test", "cargo test -p parsers commented_out",
+			func(t *testing.T, root string) {
+				makeRustWorkspace(t, root)
+				writeFile(t, root, "rust/parsers/tests/extra.rs", "/*\n#[test]\nfn commented_out() {}\n*/\n")
+			},
+			"matches no runnable"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -356,5 +394,20 @@ func TestRunnerTieAcceptsCargoForms(t *testing.T) {
 		if problems := CheckRunnerTies(root, runnerIndex(t, runner)); len(problems) != 0 {
 			t.Errorf("%q: wrongly rejected: %v", runner, problems)
 		}
+	}
+}
+
+// TestRunnerTieCargoWorkspaceSelection: an unqualified cargo test runs
+// default-members, not necessarily every member.
+func TestRunnerTieCargoWorkspaceSelection(t *testing.T) {
+	root := rustRunnerFixture(t)
+	writeFile(t, root, "rust/Cargo.toml", "[workspace]\nresolver = \"2\"\nmembers = [\"parsers\", \"worker-runner\"]\ndefault-members = [\"worker-runner\"]\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "cargo test -p parsers golden_selftest")); len(problems) == 0 {
+		t.Fatal("an unqualified CI cargo test that runs only default-members was accepted as covering parsers")
+	}
+	writeFile(t, root, ".github/workflows/ci.yml", fixtureCI+
+		"  rust-checks:\n    steps:\n      - run: cargo test --locked --manifest-path rust/Cargo.toml --workspace\n")
+	if problems := CheckRunnerTies(root, runnerIndex(t, "cargo test -p parsers golden_selftest")); len(problems) != 0 {
+		t.Fatalf("explicit workspace coverage rejected: %v", problems)
 	}
 }
