@@ -209,26 +209,23 @@ func checkBootFiles(body string) []string {
 // condition; without the final step a failed eval could leave the job green.
 func checkBootstrapHandoff(body string) []string {
 	var problems []string
-	record := strings.Index(body, "scripts/eval/record-verdict.sh")
-	upload := strings.Index(body, "name: fuzz-crashers")
-	apply := strings.Index(body, "scripts/eval/apply-verdict.sh")
+	// Exact step lines, not substrings: a step that prints or comments a
+	// command is not that command.
+	recordLine := "        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+	applyLine := "        run: scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+	uploadLine := "      - uses: " + uploadPin + " # v4.6.2\n"
+	record := strings.Index(body, recordLine)
+	upload := strings.Index(body, uploadLine)
+	apply := strings.Index(body, applyLine)
 	switch {
 	case record < 0:
-		problems = append(problems, "job bootstrap-eval: the bootstrap verdict is not recorded")
+		problems = append(problems, `job bootstrap-eval: lacks the exact invocation "scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"" (the bootstrap verdict is not recorded)`)
 	case upload < 0:
 		problems = append(problems, "job bootstrap-eval: the fuzz crasher artifact is not uploaded")
 	case apply < 0:
-		problems = append(problems, "job bootstrap-eval: the recorded bootstrap verdict is not applied")
+		problems = append(problems, `job bootstrap-eval: lacks the exact invocation "scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"" (the recorded bootstrap verdict is not applied)`)
 	case !(record < upload && upload < apply):
 		problems = append(problems, "job bootstrap-eval: verdict handoff out of order (record, upload, apply)")
-	}
-	for _, s := range []string{
-		`scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`,
-		`scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`,
-	} {
-		if !strings.Contains(body, s) {
-			problems = append(problems, fmt.Sprintf("job bootstrap-eval: lacks the exact invocation %q", s))
-		}
 	}
 	if n := strings.Count(body, "name: fuzz-crashers"); n != 1 {
 		problems = append(problems, fmt.Sprintf("job bootstrap-eval: %d fuzz crasher uploads, want exactly 1", n))
