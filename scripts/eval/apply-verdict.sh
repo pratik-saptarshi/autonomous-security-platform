@@ -18,13 +18,18 @@ if [ ! -f "$FILE" ]; then
   exit 1
 fi
 
-VERDICT=$(cat "$FILE") || { echo "FAIL: cannot read $FILE" >&2; exit 1; }
-case "$VERDICT" in
-  '' | *[!0-9]*)
-    echo "FAIL: invalid bootstrap verdict '$VERDICT' (want a non-negative integer)" >&2
+# Validate the writer's exact record format byte-preservingly: one to three
+# ASCII digits followed by exactly one newline. A shell variable drops NUL
+# bytes, so the bytes are inspected with od before any lossy conversion.
+RAW=$(od -An -tx1 -v "$FILE" | tr -d ' \n') || { echo "FAIL: cannot read $FILE" >&2; exit 1; }
+case "$RAW" in
+  3[0-9]0a | 3[0-9]3[0-9]0a | 3[0-9]3[0-9]3[0-9]0a) ;;
+  *)
+    echo "FAIL: invalid bootstrap verdict record (bytes: $RAW)" >&2
     exit 1
     ;;
 esac
+VERDICT=$(tr -d '\n' < "$FILE")
 if [ "$VERDICT" -gt 255 ]; then
   echo "FAIL: bootstrap verdict $VERDICT is out of range (0-255)" >&2
   exit 1

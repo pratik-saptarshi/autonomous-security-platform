@@ -24,12 +24,7 @@ jobs:
       # next step on failure by default, and a failed campaign's reproducers
       # must still export. The last step applies the verdict and fails the job.
       - name: bootstrap eval (verdict recorded)
-        run: |
-          if scripts/eval/bootstrap.sh; then
-            printf '0\n' > "$RUNNER_TEMP/bootstrap-verdict"
-          else
-            printf '%s\n' "$?" > "$RUNNER_TEMP/bootstrap-verdict"
-          fi
+        run: scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"
       # The fuzz eval retains at most 16 x 1 MiB reproducers here when a
       # campaign fails; a green run leaves no directory, which is ignored.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
