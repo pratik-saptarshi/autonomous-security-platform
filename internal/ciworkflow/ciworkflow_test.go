@@ -973,6 +973,8 @@ func TestApplyVerdictScript(t *testing.T) {
 	}{
 		{"success", "0\n", false, 0, ""},
 		{"failure is propagated", "7\n", false, 7, "exited 7"},
+		{"two digits", "42\n", false, 42, "exited 42"},
+		{"maximum", "255\n", false, 255, "exited 255"},
 		{"missing verdict", "", true, 1, "missing"},
 		{"empty verdict", "", false, 1, "invalid"},
 		{"not a number", "x\n", false, 1, "invalid"},

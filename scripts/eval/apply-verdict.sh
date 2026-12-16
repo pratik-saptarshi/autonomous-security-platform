@@ -29,7 +29,13 @@ case "$RAW" in
     exit 1
     ;;
 esac
-VERDICT=$(tr -d '\n' < "$FILE")
+VERDICT=0
+DIGITS=${RAW%0a}
+while [ -n "$DIGITS" ]; do
+  PAIR=${DIGITS%"${DIGITS#??}"}
+  VERDICT=$((VERDICT * 10 + 16#$PAIR - 48))
+  DIGITS=${DIGITS#??}
+done
 if [ "$VERDICT" -gt 255 ]; then
   echo "FAIL: bootstrap verdict $VERDICT is out of range (0-255)" >&2
   exit 1
