@@ -27,6 +27,41 @@ func validDoc(mut func(e map[string]any)) []byte {
 	return b
 }
 
+// a5r1CurrentRunner is the Rust harness selector after Amendment A5-R1: the
+// workspace package is `parsers`, not the breakdown's `asp-parsers`.
+const a5r1CurrentRunner = "cargo test -p parsers golden_selftest"
+
+// a5r1SupersededRunner maps an eval path to the exact historical runner text
+// A5-R1 superseded. The adopted plan HTML is not edited, so the source
+// comparisons below substitute only when BOTH the eval identity and the
+// historical runner match exactly; asserts text is never substituted and every
+// other mismatch still fails.
+var a5r1SupersededRunner = map[string]string{
+	"eval/harness/rust-golden-selftest": "cargo test -p asp-parsers golden_selftest",
+}
+
+func a5r1Runner(evalPath, historical string) string {
+	if want, ok := a5r1SupersededRunner[evalPath]; ok && historical == want {
+		return a5r1CurrentRunner
+	}
+	return historical
+}
+
+// TestA5R1RunnerSubstitutionIsNarrow: the substitution applies to exactly one
+// eval and one historical runner, and never to the already-current text.
+func TestA5R1RunnerSubstitutionIsNarrow(t *testing.T) {
+	for _, c := range []struct{ evalPath, historical, want string }{
+		{"eval/harness/rust-golden-selftest", "cargo test -p asp-parsers golden_selftest", a5r1CurrentRunner},
+		{"eval/harness/rust-golden-selftest", "cargo test -p asp-parsers sarif", "cargo test -p asp-parsers sarif"},
+		{"eval/parsers/sarif-goldens", "cargo test -p asp-parsers golden_selftest", "cargo test -p asp-parsers golden_selftest"},
+		{"eval/harness/rust-golden-selftest", a5r1CurrentRunner, a5r1CurrentRunner},
+	} {
+		if got := a5r1Runner(c.evalPath, c.historical); got != c.want {
+			t.Errorf("a5r1Runner(%q, %q) = %q, want %q", c.evalPath, c.historical, got, c.want)
+		}
+	}
+}
+
 func writeFile(t *testing.T, root, rel, body string) {
 	t.Helper()
 	p := filepath.Join(root, filepath.FromSlash(rel))
@@ -355,8 +390,8 @@ func TestEvalIndexPreRegistration(t *testing.T) {
 			t.Errorf("%s: %s not registered", task, p)
 			continue
 		}
-		if e.Task != task || e.Runner != runner || e.Release != release || e.Asserts != strings.TrimSpace(cols[3]) {
-			t.Errorf("%s: entry %+v disagrees with extract (%s, %q, %s)", p, e, task, runner, release)
+		if e.Task != task || e.Runner != a5r1Runner(p, runner) || e.Release != release || e.Asserts != strings.TrimSpace(cols[3]) {
+			t.Errorf("%s: entry %+v disagrees with extract (%s, %q, %s)", p, e, task, a5r1Runner(p, runner), release)
 		}
 	}
 	if rows != 78 || len(tasks) != 78 {
@@ -381,7 +416,7 @@ func TestEvalIndexSeedStatuses(t *testing.T) {
 		"eval/corpus/manifest-integrity":    StatusPassing,
 		"eval/harness/golden-selftest":      StatusPassing,
 		"eval/registry/index-consistency":   StatusPassing,
-		"eval/harness/rust-golden-selftest": StatusPlanned,
+		"eval/harness/rust-golden-selftest": StatusPassing,
 		"eval/fuzz/budget-run":              StatusPlanned,
 	}
 	got := map[string]Status{}
@@ -492,9 +527,9 @@ func TestEvalIndexAssertsAndRunnersMatchBreakdown(t *testing.T) {
 			t.Errorf("%s: in breakdown but not in index", p)
 			continue
 		}
-		if e.Runner != runner {
+		if e.Runner != a5r1Runner(p, runner) {
 			bad++
-			t.Errorf("%s: runner %q != source %q", p, e.Runner, runner)
+			t.Errorf("%s: runner %q != source %q (A5-R1 current %q)", p, e.Runner, runner, a5r1Runner(p, runner))
 		}
 		if e.Asserts != asserts {
 			bad++
