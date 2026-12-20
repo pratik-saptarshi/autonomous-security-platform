@@ -245,6 +245,7 @@ func TestTemplateConformanceReports(t *testing.T) {
 	keys := []struct{ line, key string }{
 		{"Command: go test ./internal/modelcheck -run TestExample", "Command:"},
 		{"Reason-match verdict: MATCH — the stub accepted the brief; not a compile error.", "Reason-match verdict:"},
+		{"GREEN command: go test -count=1 ./internal/modelcheck", "GREEN command:"},
 		{"Full-suite command: bash scripts/eval/bootstrap.sh", "Full-suite command:"},
 		{"Full-suite result: 75 passed, 1 failed (pre-existing, uid 0)", "Full-suite result:"},
 		{"RED commit: " + r.Red[:12], "RED commit:"},

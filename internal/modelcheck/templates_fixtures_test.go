@@ -65,7 +65,7 @@ FAIL
 Reason-match verdict: MATCH — the stub accepted the brief; not a compile error.
 
 ## GREEN record
-Command: go test -count=1 ./internal/modelcheck
+GREEN command: go test -count=1 ./internal/modelcheck
 Full-suite command: bash scripts/eval/bootstrap.sh
 Full-suite result: 75 passed, 1 failed (pre-existing, uid 0)
 ` + "```" + `
