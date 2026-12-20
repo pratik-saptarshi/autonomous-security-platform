@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // TASK-0080 glossary completeness checker. Everything it compares against is
@@ -389,7 +390,7 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 					if not == "" {
 						addf(`%s: context term %q has an empty "not this"`, p, n)
 					}
-					if strings.EqualFold(n, "run record") && runRecordAsReceipt(def) {
+					if isRunRecord(n) && runRecordAsReceipt(def) {
 						addf(`%s: "Run record" must not be defined as a receipt (amendment A4-R5: it is not a plan §2.2 Receipt)`, p)
 					}
 					detail("context", n, n+" "+def+" "+not)
@@ -418,7 +419,7 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 					if cn := redefines(n); cn != "" {
 						addf("%s: sharpening note %q carries a canonical term's name (%s); sharpening notes may never stand in for a canonical entry", p, n, cn)
 					}
-					if strings.EqualFold(n, "run record") && runRecordAsReceipt(note) {
+					if isRunRecord(n) && runRecordAsReceipt(note) {
 						addf(`%s: "Run record" must not be defined as a receipt (amendment A4-R5: it is not a plan §2.2 Receipt)`, p)
 					}
 					if note == "" {
@@ -659,7 +660,16 @@ func checkStructure(p, ctxName, text string) []error {
 			addf("%s: implementation detail in unexpected text: %s", p, d)
 		}
 	}
-	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+	// Pipe lines belong only to a recognised table (a header line, its
+	// separator row and the rows directly under it, outside any fence); every
+	// other pipe-prefixed line is stray text (TASK-0096 S1).
+	inTable := map[int]bool{}
+	for _, tb := range ParseTables([]byte(text)) {
+		for i := tb.first; i <= tb.last; i++ {
+			inTable[i] = true
+		}
+	}
+	for idx, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		l := strings.TrimSpace(raw)
 		if l == "" {
 			continue
@@ -686,6 +696,9 @@ func checkStructure(p, ctxName, text string) []error {
 		case strings.HasPrefix(l, "#"):
 			addf("%s: unexpected heading %q", p, strings.TrimSpace(strings.TrimLeft(l, "#")))
 		case strings.HasPrefix(l, "|"):
+			if !inTable[idx] {
+				stray(l)
+			}
 		case !sawStmt && len(headings) == 0:
 			sawStmt = true
 			if l != stmt {
@@ -705,4 +718,12 @@ func checkStructure(p, ctxName, text string) []error {
 		addf("%s: headings must be exactly %v in this order (found %v)", p, want, headings)
 	}
 	return errs
+}
+
+// isRunRecord reports whether a glossary entry name is the term Run record in
+// any spelling that differs only in case, hyphens, underscores or spacing
+// ("Run record", "run-record", "Run_record", "Run - record"). TASK-0096 R1.
+func isRunRecord(name string) bool {
+	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) })
+	return strings.Join(words, " ") == "run record"
 }

@@ -80,6 +80,10 @@ func TestGlossaryCompleteness(t *testing.T) {
 	for _, e := range CheckGlossaries(files, spec) {
 		t.Errorf("%v", e)
 	}
+	// TASK-0096 L1: locked numbers in the glossaries equal AGENTS.md section 3.
+	for _, e := range CheckLockedNumbers(files, repoFile(t, "AGENTS.md")) {
+		t.Errorf("%v", e)
+	}
 }
 
 func TestGlossaryCompletenessSpecDerivation(t *testing.T) {

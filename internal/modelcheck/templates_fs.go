@@ -156,9 +156,23 @@ func readRegular(path string) ([]byte, error) {
 	return b, nil
 }
 
+// hasDotDot reports whether any element of path is "..". Either separator
+// counts, so the check does not depend on the host's path syntax (TASK-0096 F1).
+func hasDotDot(path string) bool {
+	for _, e := range strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if e == ".." {
+			return true
+		}
+	}
+	return false
+}
+
 // readChecked is readRegular preceded by the ancestor-directory check; it is
 // what the check-* subcommands use for an arbitrary path.
 func readChecked(path string) ([]byte, error) {
+	if hasDotDot(path) {
+		return nil, &fsRefusal{fmt.Sprintf("%s has a \"..\" element; \"..\" is refused in check paths (a symlink before it would make the lexical and the real path differ)", path)}
+	}
 	if err := checkAncestorsOf(path); err != nil {
 		return nil, err
 	}
@@ -176,4 +190,18 @@ func identityKey(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// sameIdentity reports whether two reviewer or implementer identities are the
+// same: equal under identityKey, or, when both keys are empty (symbol-only
+// identities such as two robot emoji), equal as trimmed, whitespace-folded
+// text compared without regard to case. One empty key and one non-empty key
+// are different identities (TASK-0096 F2).
+func sameIdentity(a, b string) bool {
+	ka, kb := identityKey(a), identityKey(b)
+	if ka != "" || kb != "" {
+		return ka == kb
+	}
+	ta, tb := strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " ")
+	return ta != "" && strings.EqualFold(ta, tb)
 }

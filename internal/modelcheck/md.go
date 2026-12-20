@@ -13,6 +13,11 @@ type Table struct {
 	Rows    [][]string
 	// SepCells is the cell count of the separator row under the header.
 	SepCells int
+	// first and last are the zero-based line indexes of the header line and
+	// of the last row (or the separator when there are no rows), in the text
+	// split on "\n" after CRLF normalisation. checkStructure uses them to tell
+	// pipe lines inside a recognised table from stray ones.
+	first, last int
 }
 
 // Col returns the index of the named header column, or -1.
@@ -76,12 +81,13 @@ func ParseTables(src []byte) []Table {
 			continue
 		}
 		if strings.HasPrefix(strings.TrimSpace(l), "|") && i+1 < len(lines) && isSeparator(lines[i+1]) {
-			t := Table{Heading: heading, Header: splitRow(l), SepCells: len(splitRow(lines[i+1]))}
+			t := Table{Heading: heading, Header: splitRow(l), SepCells: len(splitRow(lines[i+1])), first: i}
 			i += 2
 			for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
 				t.Rows = append(t.Rows, splitRow(lines[i]))
 			}
 			i--
+			t.last = i
 			out = append(out, t)
 		}
 	}

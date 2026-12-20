@@ -307,7 +307,7 @@ func CheckReview(src []byte) []string {
 		rev, okR := needKey(&fs, "review", "Identity", s, "Reviewer:")
 		needKey(&fs, "review", "Identity", s, "Reviewer model family:")
 		imp, okI := needKey(&fs, "review", "Identity", s, "Implementer:")
-		if okR && okI && identityKey(rev) != "" && identityKey(rev) == identityKey(imp) {
+		if okR && okI && sameIdentity(rev, imp) {
 			fs = append(fs, `review: section "Identity": the reviewer must differ from the implementer (P-SDD)`)
 		}
 	}

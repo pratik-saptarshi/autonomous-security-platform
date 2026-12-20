@@ -91,6 +91,9 @@ func GenerateBrief(template string, p BriefParams) (string, []string) {
 		}
 		out = strings.ReplaceAll(out, "{{"+v.tok+"}}", val)
 	}
+	if len(out) > maxInputBytes {
+		return "", []string{fmt.Sprintf("the generated brief is %d bytes, over the %s limit that check-brief enforces; shorten the inputs (no file is written)", len(out), maxInputLabel)}
+	}
 	return out, nil
 }
 

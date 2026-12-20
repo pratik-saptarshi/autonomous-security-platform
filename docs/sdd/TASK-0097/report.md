@@ -249,3 +249,10 @@ Invalid first attempts that did not compile (an unused variable) were redone as 
 - ed39c4c fix(modelcheck): refuse symlinks and non-regular files, cap input size, hashes only, normalised identities
 - edc0e5c docs(eval): list the fix-round files for eval/model/pillar-template-conformance
 - the report update (next commit)
+
+## Addendum 2026-12-20 (appended by TASK-0096 Part A; the text above is unchanged)
+
+Two statements of this report are corrected here, as the ledger's carried defect F5 requires. Nothing above was rewritten.
+
+- **Byte-order mark.** The limit above says a byte-order mark before the first heading "is refused only incidentally". That is only half of the behaviour. Observed on 2026-12-20 and pinned by `TestTemplateConformanceByteOrderMark`: a mark before a `# ` title line is **accepted** (the validators never read the title line), and a mark before the first `## ` section heading is **refused**, incidentally, because that heading is then not recognised and its section is missing. Neither case is a designed behaviour.
+- **Generated brief size.** The report did not say that the brief generator could emit a brief larger than the 1 MiB input limit that `check-brief` enforces, so it could write a file its own checker refuses. TASK-0096 Part A makes `GenerateBrief` refuse to produce such a brief (so the `brief` command writes nothing and exits 1), tested by `TestTemplateConformanceGeneratorSizeCap`.
