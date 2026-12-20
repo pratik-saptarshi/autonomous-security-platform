@@ -34,3 +34,35 @@ FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelchec
 ```
 
 Reason-match verdict: MATCH (Part A) — every failing test fails for the defect it names, not for a compile error: a pipe line outside a table is accepted (S1, `a pipe line outside any table was accepted: []`); hyphenated `Run-record` is not recognised (R1); `CheckLockedNumbers` is a no-op so no changed number is noticed (L1; the stub is the compiling no-op the brief calls for); a path with a `..` element is accepted or reaches the filesystem (F1, including through a symlink: `exit 0 ... conforms`); two identical symbol-only identities pass the differ rule (F2); a generated brief over 1 MiB is returned and written (F5).
+
+### Part B (the lint) — RED
+
+The Part B RED commit holds the eval (`internal/modelcheck/terminology_test.go`, `terminology_fs_test.go`, `terminology_unix_test.go`; every test name starts `TestTerminologyLint`), a compiling stub (`internal/modelcheck/terminology.go`: the full API, every function accepts everything and reports nothing, `RunTerminologyLint` returns PASS, `RunTermlint` returns 0), the two data files the lint reads (`contexts/terminology.tsv`, `eval/terminology/config.json`) and this record. No implementation precedes it. The data files are in the RED commit because they are fixtures of the eval (the real-repository test reads them); they contain no logic.
+
+Command: go test -count=1 -v ./internal/modelcheck -run TestTerminologyLint
+
+```
+--- FAIL: TestTerminologyLintRun (0.02s)
+--- FAIL: TestTerminologyLintRunFailsClosed (0.00s)
+--- FAIL: TestTerminologyLintCommand (0.01s)
+--- FAIL: TestTerminologyLintRealRepo (0.01s)
+--- FAIL: TestTerminologyLint (0.00s)
+--- FAIL: TestTerminologyLintFragments (0.00s)
+--- FAIL: TestTerminologyLintMatching (0.00s)
+--- FAIL: TestTerminologyLintTable (0.00s)
+--- FAIL: TestTerminologyLintConfig (0.00s)
+--- FAIL: TestTerminologyLintAllowlist (0.00s)
+--- FAIL: TestTerminologyLintGoDeclarations (0.00s)
+--- FAIL: TestTerminologyLintSchemaNames (0.00s)
+--- FAIL: TestTerminologyLintEventNames (0.00s)
+--- FAIL: TestTerminologyLintRefusesSymlinksAndNonRegularFiles (0.01s)
+--- (90 FAIL lines including subtests, 11 PASS lines; the PASS lines are cases a stub that accepts everything passes by construction: the 'not flagged' and clean-direction cases)
+=== RUN   TestTerminologyLint/violating_Go_sample_fails_and_names_the_term_to_use
+     terminology_test.go:88: want exactly one finding for CountAlerts, got:
+     terminology_test.go:101: AlertCount was not refused with the glossary term: 
+     terminology_test.go:149: config not read: &{Version:0 Table: Roots:[] Exclude:[] EventCatalogues:[] Allowlist:[]}
+     terminology_test.go:165: outcome = {Status:PASS Reason: Findings:[] Identifiers:0 Files:0}, want SKIP naming the missing configuration
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck
+```
+
+Reason-match verdict: MATCH (Part B) — the package compiles (`go vet` clean). `TestTerminologyLint` fails because the stub passes the violating samples: the Go identifier `CountAlerts` and the card's own `AlertCount` (for the canonical term Finding) produce no finding (`want exactly one finding for CountAlerts, got:` with nothing after it; `AlertCount was not refused with the glossary term:`), the schema property `alert_level` and the event name `ExceptionMuted` likewise, and a tree with no configuration is reported PASS instead of SKIP (`outcome = {Status:PASS ...}, want SKIP`). This is the brief's independently stated reason, not a compile error or a missing file. The other failing tests fail the same way (a rule the stub does not apply: table validation, matching, ACL-only allowlist, configuration errors, fail-closed file handling, exit codes).

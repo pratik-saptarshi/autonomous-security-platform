@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "table": "contexts/terminology.tsv",
+  "roots": ["kernel", "control-plane", "gateway"],
+  "exclude": [
+    {"path": "control-plane/cmd", "reason": "CI gate helpers (bootgate, ciguard, securityscan) are build-lane tooling, not platform code (AGENTS.md section 1)"}
+  ],
+  "eventCatalogues": [],
+  "allowlist": []
+}

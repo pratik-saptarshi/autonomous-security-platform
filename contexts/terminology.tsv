@@ -1,0 +1,10 @@
+banned	term	grounding
+# One row per banned word or phrase. Whole-fragment match on identifier fragments (inflections of each word included).
+# grounding: text copied verbatim from the glossary "Not this" cell of the term in column two; checked on every run.
+alert	Finding	Not an "alert"
+mute	Exception	Not a suppression, mute, or ignore flag
+ignore flag	Exception	Not a suppression, mute, or ignore flag
+database dump	Snapshot	not a database dump
+signing digest	Signature	Not a hash, and not a checksum
+signing hash	Signature	Not a hash, and not a checksum
+signing checksum	Signature	Not a hash, and not a checksum
