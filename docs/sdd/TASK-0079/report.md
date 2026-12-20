@@ -41,3 +41,39 @@ FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelchec
 ```
 
 Reason match: the eval of record (`TestContextCoverage`) fails with exactly "no GLOSSARY-MAP", as the brief states; the package compiles (not a compile failure). The other failures are the stub not yet checking anything.
+
+## GREEN
+
+Commits: `00ba21a feat(modelcheck)` (checker `spec.go`/`check.go`/`md.go`, root `GLOSSARY-MAP.md`) and `ca3d5d1 docs(eval)` (registry `planned` → `passing` with its files list; README/AGENTS status text: 12 of 117 `passing`, GLOSSARY-MAP now present, per-context files still absent).
+
+`go test -count=1 ./internal/modelcheck -run TestContextCoverage`: all 5 top-level tests PASS (18 negative subtests + 5 source-mutation subtests each fail for their stated reason; clean fixture passes; the real map passes against the real plan and breakdown). `go vet ./...` ok; `gofmt -l .` empty; `go run ./cmd/doclint`, `vendorpin verify -all`, `skillindex verify` ok.
+
+`bash scripts/eval/bootstrap.sh` on the committed HEAD: `75 passed, 1 failed`. The single failure is `skillindex build/verify tool` (`TestBuildFailureKeepsPreviousOutput`: "Build succeeded into a read-only output directory"). It is not caused by this task: the same test fails on the pre-task commit 7085aa7, and the sandbox runs as uid 0, for which read-only directories are writable. The bootstrap eval therefore does NOT end "0 failed" in this environment; it should be re-run as a non-root user or in CI.
+
+## Mutation proof on the real map
+
+Single edits to the committed `GLOSSARY-MAP.md` (restored afterwards), each failing `TestContextCoverage` for the stated reason: CAP-9 row renamed → "row for unknown capability CAP-X" + "CAP-9 has no row"; Identity Domain kind → Core → "has kind Core, want Supporting"; CAP-2 Basis → `guess` → "unknown Basis"; relationship row deleted → "relationship ... missing"; diagram edge label removed → "diagram: missing edge ... signed snapshots".
+
+## Decisions and deviations
+
+- Checker derives contexts/kinds from plan v2 §2.1 and capabilities from the breakdown headings on every run. It also cross-checks every `plan-v2-§2.1` row against the plan's "Maps to" column (equal context set) and every `inferred-pending-owner` row against it (plan must name no context for that capability).
+- Fixtures are embedded in Go (see RED section), not under `testdata/`; no manifest change.
+- Glossary location scheme proposed: `contexts/<slug>/GLOSSARY.md` (root-level), recorded in the map; owner may rule otherwise.
+- The justification text for inferred rows cites plan §2.1 and `docs/ARCHITECTURE.md` (Logical architecture). The adopted brief v1.1 §05/§06 text is not in the repository or in my brief, so I did not quote it.
+
+## Owner decision: the four `inferred-pending-owner` rows (not final)
+
+| Capability | Proposed contexts | One-line justification |
+|---|---|---|
+| CAP-0 Eval & TDD infrastructure | all seven | Cross-cutting method apparatus; serves no single context. |
+| CAP-2 Assurance kernel & CLI | Evidence Domain; Policy Domain | Kernel ingests/snapshots evidence, produces receipts and runs the gate evaluation. |
+| CAP-6 GitHub-native surface & worker runners | Evidence Domain | Workers emit validated artifacts that the publisher turns into signed evidence; no domain logic. |
+| CAP-9 Agent surface & demand-gated extensions | Evidence Domain; Exception Domain | Agent scopes read evidence (`evidence:read`) and may only request exceptions (`exception:request`). |
+
+## Not verified
+
+- Bootstrap eval is 75/1 here because of the root-user skillindex test (above); not shown to end "0 failed".
+- v1.1 §05/§06 not read (not available); the inferred rows are unreviewed proposals.
+- The diagram is checked as a set of labelled edges by node name, not rendered; the Mermaid syntax was not rendered by a Mermaid parser. The map's note that Identity also supports Policy/Governance is prose only.
+- Registry promotion CI (`eval-promotion`) not run (PR-only); the promotion rule was satisfied by construction (index and eval files in one diff) but not exercised via `evalpromote`.
+- Independent review not done (not my role).
