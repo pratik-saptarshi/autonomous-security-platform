@@ -17,9 +17,14 @@ type ContextSpec struct{ Name, Kind, MapsTo string }
 // Spec is the source-derived expectation the map is checked against. It is
 // derived from the plan and breakdown documents on every run, never copied.
 type Spec struct {
-	Capabilities []Capability
-	Contexts     []ContextSpec
+	Capabilities  []Capability
+	Contexts      []ContextSpec
+	Relationships []RelSpec
 }
+
+// RelSpec is one relationship of plan v2 §2.1.1: its name and the pattern
+// name the plan leads its Terms cell with.
+type RelSpec struct{ Name, Pattern string }
 
 var (
 	capHeadingRe = regexp.MustCompile(`<h3>(CAP-\d+) · ([^<]*)</h3>`)

@@ -105,6 +105,18 @@ func cleanPlan() []byte {
 	for _, r := range rows {
 		b.WriteString("<tr><td><strong>" + r[0] + "</strong></td><td>" + r[1] + "</td><td>Responsibility text.</td><td>" + r[2] + "</td></tr>\n")
 	}
-	b.WriteString("</table>\n<h3>2.1.1 Context relationships</h3>\n")
+	b.WriteString("</table>\n<h3>2.1.1 Context relationships</h3>\n<pre>ascii</pre>\n<table>\n")
+	b.WriteString("<tr><th style=\"width:26%\">Relationship</th><th>Terms</th></tr>\n")
+	for _, r := range [][2]string{
+		{"Dependency-Track → Component Domain", "Anti-corruption layer."},
+		{"Component / Application → Policy", "Upstream/downstream with conformist downstream."},
+		{"Exception Domain → Policy", "Upstream/downstream."},
+		{"All contexts → Identity", "Conformist on keys only."},
+		{"All contexts → Evidence", "Shared transport discipline, not a shared kernel of domain logic."},
+		{"Governance / Reporting ← all", "Downstream projection."},
+	} {
+		b.WriteString("<tr><td>" + r[0] + "</td><td><strong>" + r[1] + "</strong> Further terms.</td></tr>\n")
+	}
+	b.WriteString("</table>\n")
 	return []byte(b.String())
 }

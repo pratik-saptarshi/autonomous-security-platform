@@ -77,3 +77,52 @@ Single edits to the committed `GLOSSARY-MAP.md` (restored afterwards), each fail
 - The diagram is checked as a set of labelled edges by node name, not rendered; the Mermaid syntax was not rendered by a Mermaid parser. The map's note that Identity also supports Policy/Governance is prose only.
 - Registry promotion CI (`eval-promotion`) not run (PR-only); the promotion rule was satisfied by construction (index and eval files in one diff) but not exercised via `evalpromote`.
 - Independent review not done (not my role).
+
+## Fix round 1 — RED record (findings 4, 5, 8)
+
+Tests added (all prefixed `TestContextCoverage`): `RelationshipsDerivedFromPlan`, `RelationshipSourceMutations` (renamed / dropped / re-patterned plan relationship, plan without the §2.1.1 table, spec without relationships), `EmptyDocument` (empty and whitespace-only), `MalformedRows` (capability row missing its Justification cell, context row with an extra cell, duplicated relationship row, unknown extra relationship row). The clean plan fixture gained the §2.1.1 relationship table; `spec.go` gained only the `RelSpec`/`Relationships` type declarations so the tests compile.
+
+Command: `go test -count=1 ./internal/modelcheck` before any fix:
+
+```
+--- FAIL: TestContextCoverageRelationshipsDerivedFromPlan (0.00s)
+    coverage_test.go:241: relationships not derived from plan §2.1.1: []
+--- FAIL: TestContextCoverageRelationshipSourceMutations (0.00s)
+    --- FAIL: TestContextCoverageRelationshipSourceMutations/plan_renames_a_relationship (0.00s)
+        coverage_test.go:269: want an error containing "relationship \"Exception Domain → Gate\" missing", got []
+    --- FAIL: TestContextCoverageRelationshipSourceMutations/plan_drops_a_relationship_(map_keeps_a_stale_row) (0.00s)
+        coverage_test.go:275: want an error containing "unknown relationship \"Exception Domain → Policy\"", got []
+    --- FAIL: TestContextCoverageRelationshipSourceMutations/plan_changes_a_pattern_name (0.00s)
+        coverage_test.go:278: want an error containing "relationship \"Dependency-Track → Component Domain\": pattern", got []
+    --- FAIL: TestContextCoverageRelationshipSourceMutations/plan_has_no_relationship_table (0.00s)
+        coverage_test.go:284: LoadSpec accepted a plan without the §2.1.1 relationship table
+    --- FAIL: TestContextCoverageRelationshipSourceMutations/spec_without_relationships_fails_closed (0.00s)
+        coverage_test.go:291: want 'no relationships', got []
+--- FAIL: TestContextCoverageMalformedRows (0.00s)
+    --- FAIL: TestContextCoverageMalformedRows/capability_row_missing_its_Justification_cell (0.00s)
+        coverage_test.go:332: want an error containing "4 cells, want 5", got [CAP-6: inferred row has no justification]
+    --- FAIL: TestContextCoverageMalformedRows/context_row_with_an_extra_cell (0.00s)
+        coverage_test.go:332: want an error containing "6 cells, want 5", got []
+    --- FAIL: TestContextCoverageMalformedRows/duplicated_relationship_row (0.00s)
+        coverage_test.go:332: want an error containing "relationship \"Exception Domain → Policy\" listed twice", got []
+    --- FAIL: TestContextCoverageMalformedRows/unknown_extra_relationship_row (0.00s)
+        coverage_test.go:332: want an error containing "unknown relationship \"Billing → Policy\"", got []
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.011s
+FAIL
+```
+
+Reasons match: derived relationships are empty (checker ignores the plan table); a changed/dropped plan relationship is not noticed; a plan with no relationship table is accepted; row-width and duplicate-row defects are either missed or reported incidentally ("inferred row has no justification" instead of a cell-count error).
+
+Finding 5 (`EmptyDocument`) passes immediately because the guard already exists; the finding was that it was untested. To show the test bites, the guard was temporarily disabled (`if false {`), and the test then failed, then the guard was restored:
+
+```
+--- FAIL: TestContextCoverageEmptyDocument (0.00s)
+    --- FAIL: TestContextCoverageEmptyDocument/whitespace_only (0.00s)
+        coverage_test.go:301: want exactly [no GLOSSARY-MAP: document is empty], got [no "Contexts" table no "Capability coverage" table no "Relationships" table diagram: want exactly one mermaid bloc
+    --- FAIL: TestContextCoverageEmptyDocument/empty (0.00s)
+        coverage_test.go:301: want exactly [no GLOSSARY-MAP: document is empty], got [no "Contexts" table no "Capability coverage" table no "Relationships" table diagram: want exactly one mermaid bloc
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.002s
+FAIL
+```

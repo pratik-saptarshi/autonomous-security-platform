@@ -232,3 +232,105 @@ func TestContextCoverageSourceMutations(t *testing.T) {
 		}
 	})
 }
+
+// Fix round 1 (review findings 4, 5, 8).
+
+func TestContextCoverageRelationshipsDerivedFromPlan(t *testing.T) {
+	s := fixtureSpec(t)
+	if len(s.Relationships) != 6 {
+		t.Fatalf("relationships not derived from plan §2.1.1: %+v", s.Relationships)
+	}
+	if s.Relationships[1].Name != "Component / Application → Policy" || s.Relationships[1].Pattern != "Upstream/downstream with conformist downstream" {
+		t.Errorf("relationship 2 wrong: %+v", s.Relationships[1])
+	}
+	if s.Relationships[5].Name != "Governance / Reporting ← all" || s.Relationships[5].Pattern != "Downstream projection" {
+		t.Errorf("relationship 6 wrong: %+v", s.Relationships[5])
+	}
+}
+
+func planWith(t *testing.T, old, new string) []byte {
+	t.Helper()
+	return []byte(replaceOnce(t, string(cleanPlan()), old, new))
+}
+
+func TestContextCoverageRelationshipSourceMutations(t *testing.T) {
+	check := func(t *testing.T, plan []byte, want string) {
+		t.Helper()
+		s, err := LoadSpec(plan, cleanBreakdown())
+		if err != nil {
+			t.Fatalf("LoadSpec: %v", err)
+		}
+		errs := Check(cleanMap(), s)
+		if !errsContain(errs, want) {
+			t.Errorf("want an error containing %q, got %v", want, errs)
+		}
+	}
+	t.Run("plan renames a relationship", func(t *testing.T) {
+		check(t, planWith(t, "<td>Exception Domain → Policy</td>", "<td>Exception Domain → Gate</td>"), `relationship "Exception Domain → Gate" missing`)
+	})
+	t.Run("plan drops a relationship (map keeps a stale row)", func(t *testing.T) {
+		p := string(cleanPlan())
+		i := strings.Index(p, "<tr><td>Exception Domain → Policy</td>")
+		j := i + strings.Index(p[i:], "</tr>\n") + len("</tr>\n")
+		check(t, []byte(p[:i]+p[j:]), `unknown relationship "Exception Domain → Policy"`)
+	})
+	t.Run("plan changes a pattern name", func(t *testing.T) {
+		check(t, planWith(t, "<strong>Anti-corruption layer.</strong>", "<strong>Gateway.</strong>"), `relationship "Dependency-Track → Component Domain": pattern`)
+	})
+	t.Run("plan has no relationship table", func(t *testing.T) {
+		p := string(cleanPlan())
+		i := strings.Index(p, "<h3>2.1.1")
+		if _, err := LoadSpec([]byte(p[:i]), cleanBreakdown()); err == nil {
+			t.Error("LoadSpec accepted a plan without the §2.1.1 relationship table")
+		}
+	})
+	t.Run("spec without relationships fails closed", func(t *testing.T) {
+		s := fixtureSpec(t)
+		s.Relationships = nil
+		if errs := Check(cleanMap(), s); !errsContain(errs, "no relationships") {
+			t.Errorf("want 'no relationships', got %v", errs)
+		}
+	})
+}
+
+func TestContextCoverageEmptyDocument(t *testing.T) {
+	for name, doc := range map[string]string{"empty": "", "whitespace only": " \n\t\r\n  "} {
+		t.Run(name, func(t *testing.T) {
+			errs := Check([]byte(doc), fixtureSpec(t))
+			if len(errs) != 1 || errs[0].Error() != "no GLOSSARY-MAP: document is empty" {
+				t.Errorf("want exactly [no GLOSSARY-MAP: document is empty], got %v", errs)
+			}
+		})
+	}
+}
+
+func TestContextCoverageMalformedRows(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(t *testing.T, m string) string
+		want   string
+	}{
+		{"capability row missing its Justification cell", func(t *testing.T, m string) string {
+			return replaceOnce(t, m, "| inferred-pending-owner | Workers hand validated artifacts to the publisher. |", "| inferred-pending-owner |")
+		}, "4 cells, want 5"},
+		{"context row with an extra cell", func(t *testing.T, m string) string {
+			return replaceOnce(t, m, "| Third-party component posture. |", "| Third-party component posture. | extra |")
+		}, "6 cells, want 5"},
+		{"duplicated relationship row", func(t *testing.T, m string) string {
+			row := "| Exception Domain → Policy | upstream/downstream | Policy consumes the signed exception snapshot. |"
+			return replaceOnce(t, m, row, row+"\n"+row)
+		}, `relationship "Exception Domain → Policy" listed twice`},
+		{"unknown extra relationship row", func(t *testing.T, m string) string {
+			row := "| Exception Domain → Policy | upstream/downstream | Policy consumes the signed exception snapshot. |"
+			return replaceOnce(t, m, row, row+"\n| Billing → Policy | upstream/downstream | x |")
+		}, `unknown relationship "Billing → Policy"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := Check([]byte(c.mutate(t, string(cleanMap()))), fixtureSpec(t))
+			if !errsContain(errs, c.want) {
+				t.Errorf("want an error containing %q, got %v", c.want, errs)
+			}
+		})
+	}
+}
