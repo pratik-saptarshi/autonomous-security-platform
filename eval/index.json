@@ -745,7 +745,21 @@
       "runner": "go test ./internal/modelcheck -run TestGlossaryCompleteness",
       "asserts": "Extracts the terms used in the v1 task cards and asserts each resolves to a per-context GLOSSARY.md entry, with the nine canonical terms of the glossary section defined verbatim and no implementation details; fails listing the undefined canonical terms [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "contexts/component-domain/GLOSSARY.md",
+        "contexts/application-domain/GLOSSARY.md",
+        "contexts/exception-domain/GLOSSARY.md",
+        "contexts/evidence-domain/GLOSSARY.md",
+        "contexts/policy-domain/GLOSSARY.md",
+        "contexts/identity-domain/GLOSSARY.md",
+        "contexts/governance-reporting/GLOSSARY.md",
+        "internal/modelcheck/md.go",
+        "internal/modelcheck/glossary.go",
+        "internal/modelcheck/glossary_lexicon.go",
+        "internal/modelcheck/glossary_test.go",
+        "internal/modelcheck/glossary_fixtures_test.go"
+      ]
     },
     {
       "task": "TASK-0081",

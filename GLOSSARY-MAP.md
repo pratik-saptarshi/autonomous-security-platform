@@ -1,8 +1,8 @@
 # Glossary map — bounded contexts
 
-The modelling foundation (TASK-0079): the seven bounded contexts, their kind, where each context's glossary will live, which v1 capability each context serves, and how the contexts relate. It is a map, not a glossary and not an implementation. No platform functionality exists; this file names a design.
+The modelling foundation (TASK-0079): the seven bounded contexts, their kind, where each context's glossary lives, which v1 capability each context serves, and how the contexts relate. It is a map, not a glossary and not an implementation. No platform functionality exists; this file names a design.
 
-**Status.** This map is real. The per-context `GLOSSARY.md` files named below are **not present yet**: TASK-0080 creates them. Source: execution plan v2 §2.1 (context map) and §2.1.1 (relationships), `docs/plans/2026-12-08-execution-plan-v2.html`. The capability list is read from the execution breakdown, `docs/plans/2026-12-08-execution-breakdown.html`. The eval `eval/model/glossary-map-coverage` re-derives both from those documents on every run and fails if this file disagrees.
+**Status.** This map is real. The per-context `GLOSSARY.md` files named below are present (TASK-0080); they hold definitions only, and the eval `eval/model/glossary-completeness` re-derives the canonical terms from the plan on every run. Source: execution plan v2 §2.1 (context map) and §2.1.1 (relationships), `docs/plans/2026-12-08-execution-plan-v2.html`. The capability list is read from the execution breakdown, `docs/plans/2026-12-08-execution-breakdown.html`. The eval `eval/model/glossary-map-coverage` re-derives both from those documents on every run and fails if this file disagrees.
 
 ## Contexts
 
@@ -16,7 +16,7 @@ The modelling foundation (TASK-0079): the seven bounded contexts, their kind, wh
 | Identity Domain | identity-domain | Supporting | contexts/identity-domain/GLOSSARY.md | Who and what things are: the canonical entity key, alias mapping, quarantine of ambiguous identities, workload identity references. Every other context joins on this context's keys and on nothing else. |
 | Governance / Reporting | governance-reporting | Supporting | contexts/governance-reporting/GLOSSARY.md | Read-side accountability: the REVIEW-outcome surface, drift/divergence reporting (detective only), exception-budget trend, gate availability accounting, pilot exit evidence pack. Owns no write model; it projects the other contexts' events. |
 
-**Location scheme (proposal for owner confirmation).** One directory per context, named by the slug, at the repository root: `contexts/<slug>/GLOSSARY.md`. Nothing creates these files in TASK-0079. Kind, scope and responsibility are the plan's; the slugs and the directory scheme are this map's proposal.
+**Location scheme (proposal for owner confirmation).** One directory per context, named by the slug, at the repository root: `contexts/<slug>/GLOSSARY.md`. TASK-0080 created the files at these paths; the owner may still move them, and this map is the one place the paths are recorded. Kind, scope and responsibility are the plan's; the slugs and the directory scheme are this map's proposal.
 
 ## Capability coverage
 
