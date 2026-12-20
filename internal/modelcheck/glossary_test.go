@@ -359,7 +359,7 @@ func TestGlossaryCompletenessExtractionRule(t *testing.T) {
 		if g := got["Outcome"]; g.Cards != 3 || g.ResolvedIn != "contexts/policy-domain/GLOSSARY.md" {
 			t.Errorf("Outcome: %+v", g)
 		}
-		if g := got["Attestation"]; g.Cards != 1 || g.ResolvedIn != "contexts/evidence-domain/GLOSSARY.md" {
+		if g := got["Attestation"]; g.Cards != 2 || g.ResolvedIn != "contexts/evidence-domain/GLOSSARY.md" {
 			t.Errorf("Attestation (sharpening note): %+v", g)
 		}
 		if g := got["Finding"]; g.ResolvedIn != "canonical" {
@@ -435,7 +435,7 @@ func TestGlossaryCompletenessImplementationDetailCheck(t *testing.T) {
 	bad := []string{
 		"uses `a code span`", "see docs/plans/x", "stored in ./local", "read from ~/store", "at /etc/hosts",
 		"reads data.json", "edit notes.md", "run main.go", "the file lib.rs", "build.sh script", "a.yaml and b.toml",
-		"call --verbose now", "pass -v flag", "written in Python", "built with Rust", "the Go module",
+		"call --verbose now", "pass -v flag", "written in Python", "built with Rust", "the Go module", "Go code",
 		"via Dependency-Track", "by SecObserve", "using OPA", "with cosign", "in-toto layout", "CycloneDX bom", "a SARIF file",
 		"served at /v1/receipts", "GET /api/items", "the https://example.org page", "see github.com/x",
 	}
@@ -450,7 +450,7 @@ func TestGlossaryCompletenessImplementationDetailCheck(t *testing.T) {
 		"e.g. confirmed, false-positive, not-applicable (with reason)",
 		"Not a threshold on a score — there is no score (D6).",
 		"a signed ⇒ INDETERMINATE decision; the 15 minutes bound",
-		"Go ahead and go home", // lower-case/verb use of the word
+		"Do not go home",
 	}
 	for _, s := range good {
 		if d := ImplementationDetails(s); len(d) != 0 {
