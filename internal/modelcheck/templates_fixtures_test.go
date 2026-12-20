@@ -142,8 +142,8 @@ var placeholders = []string{"", "TODO", "todo", "TBD", "<...>", "<paste the card
 // testRepo is a temporary git repository built by the test (never the real
 // history): base -> red -> green on main, plus an unrelated root commit.
 type testRepo struct {
-	Dir                                string
-	Base, Red, Green, Unrelated, Later string
+	Dir                                      string
+	Base, Red, Green, Unrelated, Later, Side string
 }
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -178,6 +178,9 @@ func newTestRepo(t *testing.T) testRepo {
 	r.Red = commit("red")
 	r.Green = commit("green")
 	r.Later = commit("later")
+	gitIn(t, dir, "checkout", "-q", "-b", "side", r.Red)
+	r.Side = commit("side")
+	gitIn(t, dir, "checkout", "-q", "main")
 	gitIn(t, dir, "checkout", "-q", "--orphan", "other")
 	r.Unrelated = commit("unrelated")
 	gitIn(t, dir, "checkout", "-q", "main")

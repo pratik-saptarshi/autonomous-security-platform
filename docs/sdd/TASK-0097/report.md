@@ -154,3 +154,25 @@ Full table in `docs/sdd/retroactive-pillar-audit.md`. Over TASK-0001–0008, 007
 - `RunSDDGate` exit-code logic is covered by tests but was not mutation-tested.
 - The bootstrap result of 75 passed and 1 failed was observed on this sandbox (uid 0) only; the failing test is not related to this task; CI (non-root) was not run.
 - The independent review is not done here; the implementer did not review the work.
+
+## Fix round 1 (run 3) — RED record
+
+Review findings S1 (symlinks and non-regular files), S2 (task-id guard untested), Q1 (revisions reach git), Q2 (no size cap), Q3 (identity normalisation) and the Minor test gaps M-c to M-h. Tests are in `internal/modelcheck/templates_round1_test.go` (build tag `unix`: symlinks and FIFOs; helpers in `templates_unix_test.go`) plus `Side` added to the fixture repository; all names start `TestTemplateConformance`. Exit-code policy chosen for S1: a symlink, non-regular file, oversize file or symlinked parent directory on an artifact, check target or output path is a refusal (exit 1); the same problems on the template, or on the `-spec-file` and `-card-file` inputs, are execution errors (exit 2).
+
+Command: go test -count=1 -v ./internal/modelcheck -run TestTemplateConformance
+
+```
+--- FAIL: TestTemplateConformanceSymlinkedTaskDir
+--- FAIL: TestTemplateConformanceNonRegularArtifacts
+--- FAIL: TestTemplateConformanceCheckCommandsRefuseSymlinks
+--- FAIL: TestTemplateConformanceBriefGeneratorRefusesSymlinks
+--- FAIL: TestTemplateConformanceRevisionsAreHashes
+--- FAIL: TestTemplateConformanceIdentityNormalisation
+--- FAIL: TestTemplateConformanceSizeCap
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	23.515s
+(42 failing subtests; TaskIDGuard and MinorGaps pass, see below)
+```
+
+Reason-match verdict: MATCH. Failure reasons, from the run: a symlinked task directory, `docs/sdd`, `docs`, or brief/report/review completes with exit 0 and prints "Task 0501: complete (commits 26bc041..e4d8bc5, review approved with corrections)"; a FIFO as an artifact or check target blocks the open (the test's 3 s bound trips: "blocked opening a non-regular file (FIFO)"); `check-*` on a symlinked file exits 0; the brief generator writes through a symlinked task dir, a symlinked `docs/sdd` and a dangling symlink and follows symlinked templates; `HEAD`, `main`, `--help`, `HEAD~1`, `<hash>^`, 6-character and over-long strings are accepted as `-head` or reach git; a 1 MiB+1 file is checked (exit 0 where 1 is wanted); the reviewer `sonnet-5.5`, `sonnet55`, `SONNET_5.5` equals the implementer `Sonnet 5.5` and is not refused.
+
+Passed on first run (suspect, so mutation-proved after the fix): `TestTemplateConformanceTaskIDGuard` (six traversal and garbage ids against genuinely conforming artifact sets at each traversed location) and `TestTemplateConformanceMinorGaps` (M-c to M-h). The guards exist; the tests pin them. Mutant results are in the fix-round GREEN section below.
