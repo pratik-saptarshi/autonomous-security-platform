@@ -1,0 +1,49 @@
+# TASK-0080 report — glossary publication (implementer run 1)
+
+Library skills read (pack from the brief): test-driven-development, domain-modeling, verification-before-completion. Nothing owner-gated skipped; no AEP-specific paths used.
+
+## Part A — carried defects C1–C4: RED record
+
+Tests: `internal/modelcheck/carried_test.go` (names start `TestContextCoverage`). Command: `go test -count=1 ./internal/modelcheck` before any fix:
+
+```
+--- FAIL: TestContextCoverageRelationshipLeadDefects (0.00s)
+    --- FAIL: TestContextCoverageRelationshipLeadDefects/unbolded_lead (0.00s)
+        carried_test.go:42: LoadSpec accepted a relationship row it could not read
+    --- FAIL: TestContextCoverageRelationshipLeadDefects/nested_tag_in_lead (0.00s)
+        carried_test.go:42: LoadSpec accepted a relationship row it could not read
+    --- FAIL: TestContextCoverageRelationshipLeadDefects/empty_lead (0.00s)
+        carried_test.go:42: LoadSpec accepted a relationship row it could not read
+--- FAIL: TestContextCoverageSeparatorWidth (0.00s)
+    --- FAIL: TestContextCoverageSeparatorWidth/narrow_separator (0.00s)
+        carried_test.go:70: want a separator-width error, got []
+    --- FAIL: TestContextCoverageSeparatorWidth/wide_separator (0.00s)
+        carried_test.go:70: want a separator-width error, got []
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.014s
+FAIL
+```
+
+- C2 (three variants) and C4 (two variants) fail for their stated reasons: LoadSpec accepts a row it cannot read; a narrow/wide separator is accepted.
+- C1 and C3 passed on first run (the guards exist; they were untested). Suspect, so mutation-proved: with the guard disabled the new test fails.
+
+C1 mutant (relationships `checkWidths` call removed):
+```
+--- FAIL: TestContextCoverageRelationshipRowWidths (0.00s)
+    --- FAIL: TestContextCoverageRelationshipRowWidths/relationship_row_with_fewer_cells (0.00s)
+        carried_test.go:23: want an error containing "Relationships table row 3 has 2 cells, want 3", got []
+    --- FAIL: TestContextCoverageRelationshipRowWidths/relationship_row_with_an_extra_cell (0.00s)
+        carried_test.go:23: want an error containing "Relationships table row 3 has 4 cells, want 3", got []
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.003s
+FAIL
+```
+C3 mutant (`requiredTerms` loop made empty):
+```
+--- FAIL: TestContextCoverageRequiredTermsDropped (0.00s)
+    carried_test.go:55: dropping the second-instance requirement went undetected: []
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.002s
+FAIL
+```
+Both mutants were reverted (check.go restored byte-identically).
