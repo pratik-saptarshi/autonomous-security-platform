@@ -82,3 +82,115 @@ FAIL
 ```
 
 Reason match: the eval of record fails with the undefined-canonical-terms listing the brief states, from missing files, with a compiling package (not a compile error).
+
+## Domain-model check
+
+Touches the ubiquitous language (plan v2 §2.2), glossary location (GLOSSARY-MAP, TASK-0079) and every context boundary only as a documentation target. No code type, aggregate or event is introduced. Context-local terms are grounded in plan v2 §2.1.1, §2.3, §2.4 and amendment A4-R5; terms I could not ground are not defined (owner questions below).
+
+## Part B — GREEN
+
+Commits: `afb92df feat(modelcheck)` (checker, lexicon, deny set), `b6096d3 docs(glossary)` (seven files), `05988a4 docs(eval)` (registry `planned`→`passing` with files list; README/AGENTS 13 of 117 passing; AGENTS §1/§8, README and GLOSSARY-MAP status). Between the first two the package suite is red only for `TestGlossaryCompleteness` (files absent); at `b6096d3` and after it is green.
+
+`go test -count=1 ./internal/modelcheck -v -run TestGlossaryCompleteness`: all 7 top-level tests PASS (31 negative fixtures, source mutations, extraction subtests, deny-set table). The eval of record reads the real plan, the real breakdown (78 cards), `GLOSSARY-MAP.md` and the seven real files.
+
+Not a tautology: canonical text, contexts and cards are derived from the three source documents on every run; an independent test-side regexp cross-checks the nine names and their order.
+
+Checks on the committed HEAD `05988a4`: `go vet ./...` ok; `gofmt -l .` empty; `doclint`, `vendorpin verify -all`, `skillindex verify` ok; `go run ./cmd/evalpromote audit 105eeb6 HEAD` → `evalpromote: ok`.
+
+`bash scripts/eval/bootstrap.sh` (committed HEAD): `== result: 75 passed, 1 failed ==`. The one failure is the pre-existing root-only `skillindex` `TestBuildFailureKeepsPreviousOutput` (`go vet + go test ./internal/skillindex`), which fails because this sandbox runs as uid 0 (read-only directories are writable to root). It also fails on pre-task commits; it is not caused by this task. The eval therefore does not end "0 failed" here.
+
+## Mutation proofs
+
+Real glossary files, single edit each, `go test -count=1 ./internal/modelcheck -run '^TestGlossaryCompleteness$'` fails (files restored afterwards):
+
+| Edit | Failure |
+|---|---|
+| policy-domain Snapshot definition: "are monotonic"→"are not monotonic" | `canonical term "Snapshot": definition differs from plan §2.2` |
+| evidence-domain: Hard Floor row deleted | `canonical term "Hard Floor" is undefined` |
+| identity-domain: local row named Receipt added | `context term "Receipt" redefines a canonical term` |
+| application-domain: Producer definition names `producers.yaml` | `implementation detail … file name "producers.yaml"` |
+| exception-domain: TTL row deleted | `term "TTL" used in the v1 task cards has no glossary entry` |
+| evidence-domain: context statement names the Policy Domain | `must state that it belongs to the Evidence Domain context` |
+| governance-reporting file deleted | `undefined canonical terms [the nine]: 1 glossary files missing` |
+
+Checker mutations (full package suite run with the mutant; each caught by the named tests):
+
+| Mutant | Caught by |
+|---|---|
+| canonical-definition comparison disabled | `NegativeFixtures/canonical_definition_altered`, `SpecAndSourceMutations/plan_changes_a_canonical_definition` |
+| redefinition check disabled | three `NegativeFixtures/local_*_redefines_a_canonical_term` cases |
+| discovery net disabled | three `ExtractionRule/discovery:*` cases |
+| implementation-detail check disabled | the `implementation_detail:*` cases |
+| resolution check disabled | `candidate_term_unresolved`, `sharpening_note_removed_leaves_a_term_unresolved` |
+
+(A first attempt at the redefinition mutant did not compile — an unused variable — so it was not a valid mutant; the one above replaces the condition instead and was run.)
+
+## Implementation-detail deny set (documented, deterministic)
+
+`ImplementationDetails` in `glossary.go`. Patterns: backtick code span; URL (`http(s)://`, `www.`, `github.com`); file name (word + extension from a fixed list: md go rs json yaml/yml toml sh html txt tsv csv sql proto rego py js ts mod sum lock cfg conf ini xml log); path (leading `./`, `~/`, `/x`, two or more slashes inside a token, or a repo-directory prefix such as `docs/`, `internal/`, `contexts/`); flag (` -x`, ` --x`); and a case-sensitive word list of languages and tools (Python, Rust, Go, Cargo, Dependency-Track, SecObserve, DefectDojo, Faraday, RiskRancher, OPA, Rego, cosign, Sigstore, in-toto, CycloneDX, SPDX, SARIF, GitHub, NeuroStrata, GUAC, Mermaid, gitleaks, OpenCode, PostgreSQL, SQLite, Docker, Kubernetes, JSON, YAML, TOML, SQL, HTTP(S), REST, gRPC, SDK, CLI, MCP). It is applied to the Definition and "not this" cells of canonical, context and sharpening rows. Spec conflict: none. No canonical definition trips it, so the per-term allowance map (`canonicalAllowance`) is empty and no owner-visible conflict arises. Known limit: the list is a fixed denylist, so a tool name not on it passes.
+
+## The term-extraction rule (TASK-0080 defines "term"; the card does not)
+
+1. Text: the plain text of each of the 78 `<article class="task">` cards (title, acceptance criteria, eval asserts, TDD posture, subtasks, definition of done), tags stripped, entities decoded.
+2. Lexicon (`DefaultLexicon`, glossary_lexicon.go): 34 candidate terms, each with case-insensitive whole-word patterns (plural and short forms): the nine canonical terms (`VEX` alone counts as VEX statement) plus 25 other domain words the cards use that plan v2 §2 or an amendment grounds. A lexicon term is "used" when a pattern matches at least one card. A lexicon term that no card uses fails (stale).
+3. Resolution: a canonical term resolves when all seven files define it verbatim; any other term resolves when some glossary has a Context terms row or a Sharpening notes row with that name. Unresolved terms fail, listed by name.
+4. Discovery net (so the fixed lexicon cannot hide a new word): after removing task/sub/feature/capability ids, every ALL-CAPS token (3+ chars) used in 3 or more distinct cards, and every CamelCase token other than `Test*` function names, must match a lexicon pattern or carry a reasoned entry in `DefaultExcluded` (build-loop words RED/GREEN/REFACTOR/TDD; product/tool/format names API, CLI, MCP, OPA, SARIF, SBOM, GitHub, DefectDojo, OpenCode, RiskRancher, SecObserve; CVE; KPI, RTO). An exclusion with no reason, or one matching no token in the cards, fails.
+5. Local entries may never redefine a canonical term (name equal to the term, its plural or short form); `Run record` may not be defined as a receipt (A4-R5).
+
+Does not catch: ordinary-English domain words absent from the lexicon and used in fewer than 3 cards (for example a lower-case noun the cards use twice); ALL-CAPS tokens in only 1–2 cards; misspellings; a term whose glossary definition is wrong but present. It proves that the listed candidates resolve, not that every word in the cards is defined. "Gate" matches all 78 cards (each says "per-task review gate"), so its card count is inflated; "Evidence object" matches the generic word "evidence".
+
+### Candidate terms and resolution (from the real run)
+
+| Term | Cards using it | Resolved in |
+|---|---|---|
+| Finding | 17 | canonical |
+| Disposition | 17 | canonical |
+| Exception | 15 | canonical |
+| VEX statement | 3 | canonical |
+| Receipt | 30 | canonical |
+| Snapshot | 21 | canonical |
+| Revocation | 6 | canonical |
+| Coverage Attestation | 3 | canonical |
+| Hard Floor | 3 | canonical |
+| Producer | 6 | contexts/application-domain/GLOSSARY.md |
+| Provenance | 11 | contexts/application-domain/GLOSSARY.md |
+| Deduplication | 1 | contexts/application-domain/GLOSSARY.md |
+| Exception budget | 1 | contexts/exception-domain/GLOSSARY.md |
+| TTL | 3 | contexts/exception-domain/GLOSSARY.md |
+| Emergency exception | 1 | contexts/exception-domain/GLOSSARY.md |
+| Suppression | 5 | contexts/exception-domain/GLOSSARY.md |
+| Evidence object | 31 | contexts/evidence-domain/GLOSSARY.md |
+| Canonical Event Ledger | 18 | contexts/evidence-domain/GLOSSARY.md |
+| Retention | 3 | contexts/evidence-domain/GLOSSARY.md |
+| Attestation | 9 | contexts/evidence-domain/GLOSSARY.md |
+| Run record | 4 | contexts/evidence-domain/GLOSSARY.md |
+| Policy bundle | 11 | contexts/policy-domain/GLOSSARY.md |
+| Evaluation | 12 | contexts/policy-domain/GLOSSARY.md |
+| Outcome | 28 | contexts/policy-domain/GLOSSARY.md |
+| Gate | 78 | contexts/policy-domain/GLOSSARY.md |
+| Freshness | 10 | contexts/policy-domain/GLOSSARY.md |
+| KEV listing | 6 | contexts/policy-domain/GLOSSARY.md |
+| Canonical entity key | 2 | contexts/identity-domain/GLOSSARY.md |
+| Alias | 3 | contexts/identity-domain/GLOSSARY.md |
+| Quarantine | 2 | contexts/identity-domain/GLOSSARY.md |
+| High-water mark | 3 | contexts/identity-domain/GLOSSARY.md |
+| Drift | 8 | contexts/governance-reporting/GLOSSARY.md |
+| Projection | 1 | contexts/governance-reporting/GLOSSARY.md |
+
+## Owner questions
+
+1. Glossary location scheme `contexts/<slug>/GLOSSARY.md` (from TASK-0079) is still a proposal; files created there. Move = change the map and the files together.
+2. **Bare "attestation"** (9 cards) is wider than the canonical Coverage Attestation. Recorded as a sharpening note in the Evidence glossary, not defined: the other senses (signed provenance or statement formats) are not grounded in plan §2.2. Rule on whether a second term is wanted.
+3. **"Run record"** (4 cards; A4-R5 working name for the A1 run-level record). Recorded as a sharpening note, not defined; the owner's corrective re-issue fixes the final term.
+4. **"Provenance"** is used in two senses in the cards: finding provenance (defined in Application per plan §2.3) and pinned-source notes for vendored upstream material (not a domain term). Confirm the split.
+5. **KPI, RTO** (and the other excluded tokens) are excluded as operational vocabulary; rule if any is a domain term.
+6. **KEV listing** is expanded as "known-exploited-vulnerabilities list" from the user stories; plan v2 §2 does not expand it.
+7. The Governance glossary does not define "Review outcome" or "gate availability" (plan §2.4 events); no card used them, so they were not invented.
+
+## Not verified
+
+- Independent review not done (not my role); the glossary definitions of context-local terms were written by me from plan §2.1.1/§2.3/§2.4/A4-R5 and are unreviewed prose.
+- `bash scripts/eval/bootstrap.sh`: 75 passed, 1 failed (pre-existing root-only skillindex test; see above); not shown to end "0 failed" here.
+- `eval-promotion` CI job (PR-only) not run; `evalpromote audit 105eeb6 HEAD` run offline: ok.
+- Deny set is a fixed denylist; the Mermaid and Markdown were not rendered; no check that glossary prose is accurate beyond the verbatim canonical rows and the rules above.
+- Part A C1 and C3 passed on first run (guards existed untested); proven by mutation, not by a RED failure.
