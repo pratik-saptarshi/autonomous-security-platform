@@ -23,10 +23,13 @@ This glossary belongs to the Evidence Domain context. The canonical terms are sh
 | Evidence object | An artifact held by the Evidence Domain that reaches the state verified only with both a content hash and a valid signature over its canonical serialisation. Parsed and verified are different states. | Not a claim that has only been parsed, and not a log line. |
 | Canonical Event Ledger | The append-only record and transport of signed domain events. Replaying it reproduces a snapshot exactly. | Not a store any context may rewrite, and not a source of meaning: it carries events and decides nothing. |
 | Retention | How long evidence is kept together with the means to verify it: three years. | Not an archive that may retire an object's verification path early. |
+| Verification | The step that moves an evidence object to the state verified. It needs both a content hash and a valid signature over the canonical serialisation; parsed and verified are different states, and no operation skips the second. | Not parsing, and not a hash match alone. |
+| Signature | The asymmetric proof of authenticity over an object's canonical serialisation. A hash gives identity; a signature gives authenticity. | Not a hash, and not a checksum. |
+| Domain event | A fact named in the ubiquitous language in the past tense and carried by the Canonical Event Ledger as a versioned contract. | Not a log line, and not a request: it records something that already happened. |
 
 ## Sharpening notes
 
 | Term | Sharpening note |
 |---|---|
 | Attestation | The cards use bare attestation more widely than the canonical Coverage Attestation. Only the Coverage Attestation is defined in this glossary; the other uses are an open question for the owner and are not defined here. |
-| Run record | The cards and amendment A4-R5 use run record for the run-level record of one run. It is a record of a run, kept apart from the canonical Receipt, which records one gate evaluation. The final term awaits the owner's corrective re-issue. |
+| Run record | The cards and amendment A4-R5 use run record for the run-level record of one run. It records a run of the platform, not a gate evaluation. The final term awaits the owner's corrective re-issue. |

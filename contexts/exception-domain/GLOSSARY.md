@@ -20,7 +20,7 @@ This glossary belongs to the Exception Domain context. The canonical terms are s
 
 | Term | Definition | Not this |
 |---|---|---|
-| Exception budget | The cap on active exceptions: at most 3 active Critical or KEV exceptions and at most 15 active in total. A grant that would exceed it is refused by the aggregate itself. | Not a reporting threshold, and not tunable for one repository. |
+| Exception budget | The cap on active exceptions: at most 3 active Critical or KEV exceptions and at most 15 active in total. A grant that would exceed it is refused by the aggregate itself. | Not a reporting threshold, and no repository-wide Critical exception can be constructed. |
 | TTL | The bounded lifetime of an exception from its grant: 30 days for Critical or KEV, 90 days for High and below, with at most one renewal. | Not a suggestion: an expired exception does not exist. |
 | Emergency exception | An exception granted through the emergency path: at most 72 hours, not renewable, and never waiving a signing or evidence-integrity control. | Not a faster ordinary exception, and not a way around a failed signature. |
 
@@ -29,3 +29,4 @@ This glossary belongs to the Exception Domain context. The canonical terms are s
 | Term | Sharpening note |
 |---|---|
 | Suppression | The cards use suppression for a mute or ignore flag held in a scanner or store. By the canonical Exception entry it is not an exception: native suppression is advisory evidence only, and the gate ignores it as an exception. |
+| Scope | The cards use scope for the set of findings an exception covers (plan v2 section 2.3: every grant carries a scope, and no repository-wide Critical exception can be constructed). They also use it for agent permission scopes and for task scope. Only the first is a domain meaning here; the others are an open question for the owner and are not defined here. |

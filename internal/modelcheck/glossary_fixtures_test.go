@@ -54,7 +54,7 @@ func fixtureLexicon() []LexTerm {
 		{"Finding", []string{`findings?`}},
 		{"Disposition", []string{`dispositions?`}},
 		{"Exception", []string{`exceptions?`}},
-		{"VEX statement", []string{`vex statements?`}},
+		{"VEX statement", []string{`vex(?: statements?)?`}},
 		{"Receipt", []string{`receipts?`}},
 		{"Snapshot", []string{`snapshots?`}},
 		{"Revocation", []string{`revocations?`}},

@@ -71,7 +71,7 @@ func cardText(s string) string {
 
 // LoadGlossarySpec derives the spec from the plan, breakdown and map.
 func LoadGlossarySpec(planHTML, breakdownHTML, mapSrc []byte) (*GlossarySpec, error) {
-	s := &GlossarySpec{Lexicon: DefaultLexicon(), Excluded: DefaultExcluded()}
+	s := &GlossarySpec{Lexicon: DefaultLexicon(), Excluded: DefaultExcluded(), LowerMinCards: DefaultLowerMinCards, StopWords: DefaultStopWords()}
 	plan := string(planHTML)
 	i := strings.Index(plan, termSectionMarker)
 	if i < 0 {
@@ -142,7 +142,14 @@ var denyPatterns = []struct {
 	{"file name", regexp.MustCompile(`(?i)\b[\w-]+\.(?:md|go|rs|json|ya?ml|toml|sh|html?|txt|tsv|csv|sql|proto|rego|py|js|ts|mod|sum|lock|cfg|conf|ini|xml|log)\b`)},
 	{"path", regexp.MustCompile(`(?:^|\s)(?:\./|~/|/[\w.-])|[\w.-]+/[\w.-]+/[\w.-]+|\b(?:internal|cmd|docs|src|pkg|scripts|testdata|contexts)/`)},
 	{"flag", regexp.MustCompile(`(?:^|\s)--?[A-Za-z][\w-]*`)},
-	{"language or tool", regexp.MustCompile(`\b(?:Python|Rust|Go|Cargo|Dependency-Track|SecObserve|DefectDojo|Faraday|RiskRancher|OPA|Rego|[Cc]osign|Sigstore|in-toto|CycloneDX|SPDX|SARIF|GitHub|NeuroStrata|GUAC|Mermaid|gitleaks|OpenCode|PostgreSQL|SQLite|Docker|Kubernetes|JSON|YAML|TOML|SQL|HTTPS?|REST|gRPC|SDK|CLI|MCP)\b`)},
+	{"identifier", regexp.MustCompile(`\b(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*)\b`)},
+	{"call shape", regexp.MustCompile(`\w\(\)`)},
+	{"environment-variable shape", regexp.MustCompile(`\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b`)},
+	{"domain name", regexp.MustCompile(`(?i)\b[a-z0-9-]+\.(?:com|org|net|io|dev|ai|co|app|cloud|info|xyz)\b`)},
+	{"code markup", regexp.MustCompile(`(?i)</?code\b|~~~`)},
+	{"build file", regexp.MustCompile(`\b(?:Makefile|Dockerfile|Jenkinsfile|Procfile|Gemfile|Vagrantfile|Rakefile|CODEOWNERS)\b`)},
+	{"directory path", regexp.MustCompile(`(?:^|[^\w/])(?:data|var|usr|etc|tmp|home|opt|bin|lib|src|pkg|cmd|build|dist|config|configs|receipts|snapshots|logs|out|output|eval|rust|kernel|gateway)/[\w.-]+`)},
+	{"language or tool", regexp.MustCompile(`\b(?:Hugging Face|fastembed|ONNX|Trivy|Semgrep|Redis|Kafka|Terraform|npm|git|curl|Python|Rust|Go|Cargo|Dependency-Track|SecObserve|DefectDojo|Faraday|RiskRancher|OPA|Rego|[Cc]osign|Sigstore|in-toto|CycloneDX|SPDX|SARIF|GitHub|NeuroStrata|GUAC|Mermaid|gitleaks|OpenCode|PostgreSQL|SQLite|Docker|Kubernetes|JSON|YAML|TOML|SQL|HTTPS?|REST|gRPC|SDK|CLI|MCP)\b`)},
 }
 
 // canonicalAllowance holds narrow, documented per-term allowances for
@@ -150,11 +157,19 @@ var denyPatterns = []struct {
 // trips it (see the report).
 var canonicalAllowance = map[string][]string{}
 
-// ImplementationDetails returns the deny-pattern matches found in text.
+// allowedConstants are named gate outcomes, which have the environment-variable
+// shape but are domain vocabulary (plan v2 §2.3).
+var allowedConstants = map[string]bool{"EXECUTION_ERROR": true}
+
+// ImplementationDetails returns the deny-pattern matches found in text. A fixed
+// deny set can never prove that no implementation detail is present.
 func ImplementationDetails(text string) []string {
 	var out []string
 	for _, d := range denyPatterns {
 		for _, m := range d.re.FindAllString(text, -1) {
+			if allowedConstants[strings.TrimSpace(m)] {
+				continue
+			}
 			out = append(out, d.kind+" "+fmt.Sprintf("%q", strings.TrimSpace(m)))
 		}
 	}
@@ -197,8 +212,10 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 		return []error{errors.New("glossary spec is empty (no canonical terms, contexts or cards): failing closed")}
 	}
 
+	canonByName := map[string]CanonTerm{}
 	canonLower := map[string]string{}
 	for _, c := range spec.Canonical {
+		canonByName[c.Name] = c
 		canonLower[strings.ToLower(c.Name)] = c.Name
 	}
 	// Patterns of lexicon entries that are canonical terms: a local entry whose
@@ -265,6 +282,7 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 		if !strings.Contains(text, "canonical terms are shared across all contexts") {
 			addf("%s: must state that the canonical terms are shared across all contexts", p)
 		}
+		errs = append(errs, checkStructure(p, c.Name, text)...)
 		detail := func(section, entry, cellText string) {
 			for _, d := range ImplementationDetails(cellText) {
 				allowed := false
@@ -320,7 +338,9 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 					if _, isCanon := canonLower[strings.ToLower(n)]; !isCanon {
 						addf("%s: unknown term %q in the Canonical terms table (only the plan §2.2 terms belong here)", p, n)
 					}
-					detail("canonical", n, cell(r, idx[1])+" "+cell(r, idx[2]))
+					if ct, known := canonByName[n]; !known || NormalizeText(cell(r, idx[1])) != ct.Definition || NormalizeText(cell(r, idx[2])) != ct.NotThis {
+						detail("canonical", n, n+" "+cell(r, idx[1])+" "+cell(r, idx[2]))
+					}
 				}
 				for _, ct := range spec.Canonical {
 					r, ok := rows[ct.Name]
@@ -369,10 +389,10 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 					if not == "" {
 						addf(`%s: context term %q has an empty "not this"`, p, n)
 					}
-					if strings.EqualFold(n, "run record") && regexp.MustCompile(`(?i)\breceipts?\b`).MatchString(def) {
+					if strings.EqualFold(n, "run record") && runRecordAsReceipt(def) {
 						addf(`%s: "Run record" must not be defined as a receipt (amendment A4-R5: it is not a plan §2.2 Receipt)`, p)
 					}
-					detail("context", n, def+" "+not)
+					detail("context", n, n+" "+def+" "+not)
 				}
 			}
 		}
@@ -395,6 +415,12 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 						addf("%s: sharpening note for %q listed twice", p, n)
 					}
 					seen[strings.ToLower(n)] = true
+					if cn := redefines(n); cn != "" {
+						addf("%s: sharpening note %q carries a canonical term's name (%s); sharpening notes may never stand in for a canonical entry", p, n, cn)
+					}
+					if strings.EqualFold(n, "run record") && runRecordAsReceipt(note) {
+						addf(`%s: "Run record" must not be defined as a receipt (amendment A4-R5: it is not a plan §2.2 Receipt)`, p)
+					}
 					if note == "" {
 						addf("%s: sharpening note for %q is empty", p, n)
 						continue
@@ -402,7 +428,7 @@ func CheckGlossaries(files map[string][]byte, spec *GlossarySpec) []error {
 					if _, dup := index[strings.ToLower(n)]; !dup {
 						index[strings.ToLower(n)] = p
 					}
-					detail("sharpening", n, note)
+					detail("sharpening", n, n+" "+note)
 				}
 			}
 		}
@@ -500,12 +526,17 @@ var (
 	capsRe      = regexp.MustCompile(`\b[A-Z][A-Z0-9]{2,}\b`)
 	camelRe     = regexp.MustCompile(`\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b`)
 	capsMinimum = 3 // an ALL-CAPS token must appear in this many distinct cards to be a candidate
+	lowerRe     = regexp.MustCompile(`\b[a-z]{5,}\b`)
 )
 
-// discover is the safety net of the extraction rule: ALL-CAPS tokens used in at
-// least three distinct cards, and every CamelCase token (other than Test*
-// function names), must be covered by a lexicon pattern or carry a reasoned
-// exclusion. It stops a new domain word from slipping past the fixed lexicon.
+// discover is the safety net of the extraction rule. Three nets, each failing on a
+// token that is neither covered by a lexicon pattern nor excluded with a reason:
+// ALL-CAPS tokens used in at least capsMinimum (3) distinct cards; every
+// CamelCase token other than Test* function names; and (round 1) lowercase
+// words of 5+ letters used in at least spec.LowerMinCards (10) distinct cards,
+// after the stop-word list. It stops a new domain word from slipping past the
+// fixed lexicon, but only at those frequencies: see the report for what it
+// does not catch.
 func discover(spec *GlossarySpec, lexRe map[string]*regexp.Regexp) []error {
 	var errs []error
 	covered := func(tok string) bool {
@@ -519,6 +550,7 @@ func discover(spec *GlossarySpec, lexRe map[string]*regexp.Regexp) []error {
 	caps := map[string]int{}
 	camel := map[string]bool{}
 	present := map[string]bool{}
+	lower := map[string]int{}
 	for _, c := range spec.Cards {
 		text := idRe.ReplaceAllString(c.Text, " ")
 		seen := map[string]bool{}
@@ -527,6 +559,14 @@ func discover(spec *GlossarySpec, lexRe map[string]*regexp.Regexp) []error {
 			if !seen[tok] {
 				seen[tok] = true
 				caps[tok]++
+			}
+		}
+		lseen := map[string]bool{}
+		for _, w := range lowerRe.FindAllString(text, -1) {
+			present[w] = true
+			if !lseen[w] {
+				lseen[w] = true
+				lower[w]++
 			}
 		}
 		for _, tok := range camelRe.FindAllString(text, -1) {
@@ -561,6 +601,20 @@ func discover(spec *GlossarySpec, lexRe map[string]*regexp.Regexp) []error {
 			errs = append(errs, fmt.Errorf("token %q appears in %d task cards and is neither a lexicon term nor excluded with a reason", tok, caps[tok]))
 		}
 	}
+	if spec.LowerMinCards > 0 {
+		var ws []string
+		for w, n := range lower {
+			if n >= spec.LowerMinCards {
+				ws = append(ws, w)
+			}
+		}
+		sort.Strings(ws)
+		for _, w := range ws {
+			if _, ex := spec.Excluded[w]; !ex && !spec.StopWords[w] && !covered(w) {
+				errs = append(errs, fmt.Errorf("word %q appears in %d task cards and is not a lexicon term, a stop word or excluded with a reason", w, lower[w]))
+			}
+		}
+	}
 	var cs []string
 	for tok := range camel {
 		cs = append(cs, tok)
@@ -570,6 +624,85 @@ func discover(spec *GlossarySpec, lexRe map[string]*regexp.Regexp) []error {
 		if _, ex := spec.Excluded[tok]; !ex && !covered(tok) {
 			errs = append(errs, fmt.Errorf("token %q in the v1 task cards is neither a lexicon term nor excluded with a reason", tok))
 		}
+	}
+	return errs
+}
+
+var (
+	receiptWordRe  = regexp.MustCompile(`(?i)\breceipts?\b`)
+	signedWordRe   = regexp.MustCompile(`(?i)\bsigned\b`)
+	gateEvalPhrase = regexp.MustCompile(`(?i)\bgate evaluations?\b`)
+)
+
+// runRecordAsReceipt reports text that describes the run record as a Receipt:
+// it uses the word, or it says "signed" together with "gate evaluation" (the
+// plan §2.2 Receipt definition, which amendment A4-R5 says a run record is not).
+func runRecordAsReceipt(text string) bool {
+	return receiptWordRe.MatchString(text) || (signedWordRe.MatchString(text) && gateEvalPhrase.MatchString(text))
+}
+
+// checkStructure pins the shape of one glossary file: the exact title, the one
+// context-statement line, the three headings in order, tables under them, and
+// no other text. Any other line is rejected (and scanned for implementation
+// detail so the message says what it contained).
+func checkStructure(p, ctxName, text string) []error {
+	var errs []error
+	addf := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
+	title := "# Glossary — " + ctxName
+	stmt := "This glossary belongs to the " + ctxName + " context. The canonical terms are shared across all contexts and are identical in every glossary."
+	want := []string{"Canonical terms", "Context terms", "Sharpening notes"}
+	var headings []string
+	first, sawStmt, inFence := true, false, false
+	stray := func(l string) {
+		addf("%s: unexpected text outside the tables: %q", p, l)
+		for _, d := range ImplementationDetails(l) {
+			addf("%s: implementation detail in unexpected text: %s", p, d)
+		}
+	}
+	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		l := strings.TrimSpace(raw)
+		if l == "" {
+			continue
+		}
+		if first {
+			first = false
+			if l == title {
+				continue
+			}
+			addf("%s: title must be %q", p, title)
+		}
+		switch {
+		case isFence(l) || strings.HasPrefix(l, "~~~"):
+			inFence = !inFence
+			stray(l)
+		case inFence:
+			stray(l)
+		case strings.HasPrefix(l, "## "):
+			h := strings.TrimSpace(strings.TrimPrefix(l, "## "))
+			headings = append(headings, h)
+			if h != want[0] && h != want[1] && h != want[2] {
+				addf("%s: unexpected heading %q", p, h)
+			}
+		case strings.HasPrefix(l, "#"):
+			addf("%s: unexpected heading %q", p, strings.TrimSpace(strings.TrimLeft(l, "#")))
+		case strings.HasPrefix(l, "|"):
+		case !sawStmt && len(headings) == 0:
+			sawStmt = true
+			if l != stmt {
+				addf("%s: context statement must be exactly %q", p, stmt)
+				for _, d := range ImplementationDetails(l) {
+					addf("%s: implementation detail in the context statement: %s", p, d)
+				}
+			}
+		default:
+			stray(l)
+		}
+	}
+	if !sawStmt {
+		addf("%s: context statement must be exactly %q", p, stmt)
+	}
+	if strings.Join(headings, "|") != strings.Join(want, "|") {
+		addf("%s: headings must be exactly %v in this order (found %v)", p, want, headings)
 	}
 	return errs
 }

@@ -758,6 +758,7 @@
         "internal/modelcheck/glossary.go",
         "internal/modelcheck/glossary_lexicon.go",
         "internal/modelcheck/glossary_test.go",
+        "internal/modelcheck/glossary_round1_test.go",
         "internal/modelcheck/glossary_fixtures_test.go"
       ]
     },
