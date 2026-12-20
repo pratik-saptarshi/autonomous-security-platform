@@ -56,10 +56,19 @@
     {
       "task": "TASK-0004",
       "path": "eval/harness/rust-golden-selftest",
-      "runner": "cargo test -p asp-parsers golden_selftest",
+      "runner": "cargo test -p parsers golden_selftest",
       "asserts": "Rust harness, fed the recorded seed SARIF normalized-output bytes, passes against the pinned golden and fails on the tampered copy — a recorded-bytes replay only; the live parse of the seed SARIF fixture is asserted downstream in TASK-0011 (SUB-0011.2), not in this task's completion gate",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "rust/parsers/src/golden.rs",
+        "rust/parsers/src/lib.rs",
+        "rust/parsers/src/manifest.rs",
+        "rust/parsers/tests/golden_selftest.rs",
+        "eval/harness/rust-golden-selftest/README.md",
+        "eval/harness/rust-golden-selftest/seed-outcomes.tsv",
+        "internal/evalcorpus/crossharness_test.go"
+      ]
     },
     {
       "task": "TASK-0005",
@@ -67,7 +76,26 @@
       "runner": "scripts/eval/fuzz-budget.sh",
       "asserts": "All targets complete within budget; zero panics; a planted panicking input (self-test target) is caught and reported",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "scripts/eval/fuzz-budget.sh",
+        "eval/fuzz/budget-run/README.md",
+        "eval/fuzz/budget-run/targets.tsv",
+        "internal/fuzzbudget/fuzzbudget_test.go",
+        "internal/fuzzbudget/exec_test.go",
+        "internal/fuzzbudget/inventory.go",
+        "internal/fuzzbudget/runner.go",
+        "internal/fuzzbudget/crashers.go",
+        "internal/fuzzbudget/exec.go",
+        "internal/fuzzbudget/proc_unix.go",
+        "internal/fuzzbudget/proc_other.go",
+        "cmd/fuzzbudget/main.go",
+        "cmd/fuzzbudget/main_test.go",
+        "internal/fuzztargets/doc.go",
+        "internal/fuzztargets/fuzz_test.go",
+        "internal/fuzzselftest/doc.go",
+        "internal/fuzzselftest/fuzz_test.go"
+      ]
     },
     {
       "task": "TASK-0006",

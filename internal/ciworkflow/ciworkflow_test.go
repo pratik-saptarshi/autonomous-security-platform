@@ -3,6 +3,7 @@ package ciworkflow
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -18,15 +19,16 @@ import (
 // on GitHub shows its behaviour.
 //
 // Permitted job-level conditions (every other `if:`, job- or step-level, fails):
-//   - commit-subjects, promotion-guard: `if: github.event_name == 'pull_request'`
-//     (they need the PR base/head; skipped on push by design)
+//   - commit-subjects, promotion-guard, eval-promotion:
+//     `if: github.event_name == 'pull_request'` (they need the PR base/head;
+//     skipped on push by design)
 //   - ci-required: `if: always() && github.event_name == 'pull_request'`
 //     (the one aggregate context; it must run even when a needed job failed, and
 //     only matters on PRs)
 
 var requiredJobs = []string{
 	"boot-gate",
-	"bootstrap-eval", "commit-subjects", "promotion-guard", "skills-verify",
+	"bootstrap-eval", "commit-subjects", "promotion-guard", "eval-promotion", "skills-verify",
 	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta",
 	"reproducible-build", "cross-runner-compare",
 	"ci-required",
@@ -47,24 +49,33 @@ const (
 	aggIf    = "if: always() && github.event_name == 'pull_request'"
 )
 
-var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true}
-
-var allowedUses = map[string]bool{
-	"actions/checkout@v4": true, "actions/setup-go@v5": true,
-	"actions/upload-artifact@v4": true, "actions/download-artifact@v4": true,
-}
+var prOnlyJobs = map[string]bool{"commit-subjects": true, "promotion-guard": true, "eval-promotion": true}
 
 const (
+	checkoutPin    = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+	setupGoPin     = "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
+	uploadPin      = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+	downloadPin    = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+	setupGoLine    = "      - uses: " + setupGoPin + " # v5.6.0\n"
+	checkoutInputs = "        with:\n          persist-credentials: false"
 	gitleaksSHA256 = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
 	gofmtLine      = `test -z "$out" || { echo "gofmt needed:"; echo "$out"; exit 1; }`
 )
 
+var allowedUses = map[string]bool{
+	checkoutPin: true, setupGoPin: true, uploadPin: true, downloadPin: true,
+}
+
 // every job must contain all of these (what makes it that family's check)
 var mustContain = map[string][]string{
-	"boot-gate":        {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
-	"bootstrap-eval":   {"scripts/eval/bootstrap.sh"},
-	"commit-subjects":  {"scripts/ci/commit-subjects.sh"},
-	"promotion-guard":  {"ciguard promotion"},
+	"boot-gate":       {"scripts/ci/bootgate.sh boot", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
+	"bootstrap-eval":  {"scripts/eval/record-verdict.sh", "bootstrap-verdict", "scripts/eval/apply-verdict.sh", uploadPin, "name: fuzz-crashers", "path: ${{ runner.temp }}/asp-fuzz-crashers", "if-no-files-found: ignore"},
+	"commit-subjects": {"scripts/ci/commit-subjects.sh"},
+	"promotion-guard": {"ciguard promotion"},
+	"eval-promotion": {"fetch-depth: 0", "go build -trimpath -o bin/evalpromote ./cmd/evalpromote",
+		`bin/evalpromote audit "$BASE_SHA" "$HEAD_SHA"`,
+		"BASE_SHA: ${{ github.event.pull_request.base.sha }}",
+		"HEAD_SHA: ${{ github.event.pull_request.head.sha }}"},
 	"skills-verify":    {"go run ./cmd/skillindex verify"},
 	"go-checks":        {"gofmt", "go vet", "go test", gofmtLine},
 	"rust-checks":      {"cargo fmt", "cargo clippy", "cargo test", "-- -D warnings"},
@@ -73,10 +84,10 @@ var mustContain = map[string][]string{
 	"docs-lint":        {"go run ./cmd/doclint"},
 	"shell-lint":       {"shellcheck"},
 	"policy-delta":     {"scripts/ci/bootgate.sh notrun policy-delta"},
-	"reproducible-build": {"scripts/eval/reproducible_build.sh build", "actions/upload-artifact@v4",
+	"reproducible-build": {"scripts/eval/reproducible_build.sh build", uploadPin,
 		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error",
 		"RUNNER_LABEL: ${{ matrix.os }}"},
-	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", "actions/download-artifact@v4"},
+	"cross-runner-compare": {"needs: reproducible-build", "scripts/eval/reproducible_build.sh compare", downloadPin},
 	"ci-required":          {"scripts/ci/bootgate.sh needs", "NEEDS: ${{ toJSON(needs) }}", "go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate"},
 }
 
@@ -86,6 +97,7 @@ var mustNotContain = map[string][]string{
 	"boot-gate":            {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"go-checks":            {"cargo", "shellcheck", "gitleaks"},
 	"rust-checks":          {"go ", "setup-go", "shellcheck", "gitleaks"},
+	"eval-promotion":       {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"security":             {"cargo", "shellcheck", "go vet", "go test", "gofmt", "curl", "wget", "sha256sum", "tar "},
 	"vendor-integrity":     {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"docs-lint":            {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
@@ -109,20 +121,18 @@ var (
 	shellcheckL = regexp.MustCompile(`(?m)xargs -0 shellcheck( -S (warning|info|style))?$`)
 )
 
-// expectedSecurityJob is the whole security job exactly as it must appear,
-// with comments and blank lines omitted (normalizeBlock drops them from both
-// sides). Every remaining line is significant: a new step, key, flag, quoted
-// key, flow mapping or inline comment fails until this block and ci.yml change
-// together, on purpose.
+// expectedSecurityJob is the whole security job exactly as it must appear.
+// normalizeBlock drops blank lines and full-line comments. New steps, keys,
+// flags, quoted keys, flow mappings and changes to inline comments require an
+// explicit update to this block.
 const expectedSecurityJob = `  security:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
+      - uses: ` + checkoutPin + ` # v4.4.0
+` + checkoutInputs + `
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
+` + setupGoLine + `        with:
           go-version: "1.27.5"
       - name: Build the scan gate
         run: go build -trimpath -o bin/bootgate ./control-plane/cmd/bootgate
@@ -192,10 +202,40 @@ func checkBootFiles(body string) []string {
 	return problems
 }
 
+// checkBootstrapHandoff pins the ordered verdict handoff of the bootstrap-eval
+// job: the eval's verdict is recorded first, the bounded artifact is uploaded
+// next, and a mandatory final step applies the verdict. Without the recorded
+// verdict the upload is skipped on failure by GitHub's default success()
+// condition; without the final step a failed eval could leave the job green.
+func checkBootstrapHandoff(body string) []string {
+	var problems []string
+	// Exact step lines, not substrings: a step that prints or comments a
+	// command is not that command.
+	recordLine := "        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+	applyLine := "        run: scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+	uploadLine := "      - uses: " + uploadPin + " # v4.6.2\n"
+	record := strings.Index(body, recordLine)
+	upload := strings.Index(body, uploadLine)
+	apply := strings.Index(body, applyLine)
+	switch {
+	case record < 0:
+		problems = append(problems, `job bootstrap-eval: lacks the exact invocation "scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"" (the bootstrap verdict is not recorded)`)
+	case upload < 0:
+		problems = append(problems, "job bootstrap-eval: the fuzz crasher artifact is not uploaded")
+	case apply < 0:
+		problems = append(problems, `job bootstrap-eval: lacks the exact invocation "scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"" (the recorded bootstrap verdict is not applied)`)
+	case !(record < upload && upload < apply):
+		problems = append(problems, "job bootstrap-eval: verdict handoff out of order (record, upload, apply)")
+	}
+	if n := strings.Count(body, "name: fuzz-crashers"); n != 1 {
+		problems = append(problems, fmt.Sprintf("job bootstrap-eval: %d fuzz crasher uploads, want exactly 1", n))
+	}
+	return problems
+}
+
 // normalizeBlock returns s's lines without blank lines and full-line comments.
 // A line is a comment only when its first non-space character is '#'. Inline
-// comments are kept: after a value a '#' is data to this check, and the
-// expected block has none, so any inline comment fails the comparison. A real
+// comments are kept and must match the expected block exactly. A real
 // line that is commented out is therefore removed, not matched, and its
 // absence fails the comparison.
 func normalizeBlock(s string) []string {
@@ -397,6 +437,7 @@ func checkWorkflow(text string) []string {
 	jobs, problems := parseJobs(text)
 	problems = append(problems, checkTopLevel(text)...)
 	problems = append(problems, checkPlainScalars(text)...)
+	problems = append(problems, checkoutCredentialProblems(text)...)
 	add := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }
 
 	count := map[string]int{}
@@ -534,6 +575,9 @@ func checkWorkflow(text string) []string {
 	if bg, ok := byID["boot-gate"]; ok {
 		problems = append(problems, checkBootFiles(bg.body)...)
 	}
+	if be, ok := byID["bootstrap-eval"]; ok {
+		problems = append(problems, checkBootstrapHandoff(be.body)...)
+	}
 	if rc, ok := byID["rust-checks"]; ok {
 		for _, bad := range []string{"-A ", "--allow", "--cap-lints", "RUSTFLAGS"} {
 			if strings.Contains(rc.body, bad) {
@@ -628,6 +672,40 @@ func TestRealWorkflowShape(t *testing.T) {
 	}
 }
 
+func TestActionsPinnedToCommitSHAs(t *testing.T) {
+	commitRef := regexp.MustCompile(`@[0-9a-fA-F]{40}$`)
+	for i, line := range strings.Split(realWorkflow(t), "\n") {
+		if m := usesLine.FindStringSubmatch(line); m != nil && !commitRef.MatchString(m[1]) {
+			t.Fatalf("ci.yml:%d: %s must use a full 40-hex commit SHA", i+1, m[1])
+		}
+	}
+}
+
+func TestCheckoutDoesNotPersistCredentials(t *testing.T) {
+	if p := checkoutCredentialProblems(realWorkflow(t)); len(p) != 0 {
+		t.Fatalf("ci.yml: %s", p[0])
+	}
+}
+
+var checkoutStep = regexp.MustCompile(`(?m)^      (?:- |  )uses: actions/checkout@[^\n]+\n(?:^ {8,}[^\n]*\n)*`)
+
+func checkoutCredentialProblems(text string) []string {
+	steps := checkoutStep.FindAllString(strings.Join(normalizeBlock(text), "\n")+"\n", -1)
+	if len(steps) == 0 {
+		return []string{"no actions/checkout step in workflow"}
+	}
+	var problems []string
+	// Compare the whole input block so duplicate or nested settings cannot
+	// satisfy the check in place of the expected checkout input.
+	for _, step := range steps {
+		line, inputs, _ := strings.Cut(strings.TrimSuffix(step, "\n"), "\n")
+		if inputs != checkoutInputs && inputs != checkoutInputs+"\n          fetch-depth: 0" {
+			problems = append(problems, fmt.Sprintf("checkout must set with.persist-credentials: false: %q", strings.TrimSpace(line)))
+		}
+	}
+	return problems
+}
+
 // The boot gate must run in CI over the real required files (T10). The GREEN
 // commit wires it and moves the detail into checkWorkflow (mustContain and
 // expectedBootFiles), where mutants cover each required spec.
@@ -676,6 +754,16 @@ func TestCheckerCatchesMutants(t *testing.T) {
 	}
 	rep := mutator(t)
 	gofmtHdr := "  go-checks:\n    runs-on: ubuntu-latest\n"
+	evalHdr := "  eval-promotion:\n    " + prOnlyIf + "\n"
+	replaceInEvalJob := func(old, new string) func(string) string {
+		return func(s string) string {
+			i := strings.Index(s, "  eval-promotion:\n")
+			if i < 0 {
+				return s
+			}
+			return s[:i] + strings.Replace(s[i:], old, new, 1)
+		}
+	}
 	cases := []struct {
 		name   string
 		mutate func(string) string
@@ -692,7 +780,33 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"matrix: a leg dropped", rep("        os: [ubuntu-latest, macos-latest]", "        os: [ubuntu-latest]"), "strategy must be exactly matrix.os"},
 		{"matrix: runs-on not the matrix", rep("    runs-on: ${{ matrix.os }}", "    runs-on: ubuntu-latest"), "runs-on must be exactly ${{ matrix.os }}"},
 		{"matrix: another job gains a strategy", rep(gofmtHdr, gofmtHdr+"    strategy:\n"), "only reproducible-build may use a matrix strategy"},
-		{"matrix: upload step removed", rep("      - uses: actions/upload-artifact@v4\n", ""), `job reproducible-build: lacks "actions/upload-artifact@v4"`},
+		{"matrix: upload step removed", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: kernel-sha-${{ matrix.os }}\n          path: ${{ runner.temp }}/repro/kernel.sha256\n          if-no-files-found: error\n"
+			return rep(step, "")(s)
+		}, `job reproducible-build: lacks "actions/upload-artifact@`},
+		{"bootstrap-eval: fuzz crasher artifact upload removed", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
+			return rep(step, "")(s)
+		}, `job bootstrap-eval: lacks "name: fuzz-crashers"`},
+		{"bootstrap-eval: verdict not recorded before the upload", func(s string) string {
+			step := "      - name: bootstrap eval (verdict recorded)\n        run: scripts/eval/record-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+			return rep(step, "      - run: scripts/eval/bootstrap.sh\n")(s)
+		}, "the bootstrap verdict is not recorded"},
+		{"bootstrap-eval: verdict path dropped from the record step", rep(`scripts/eval/record-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, "scripts/eval/record-verdict.sh"), "lacks the exact invocation"},
+		{"bootstrap-eval: upload before the verdict", func(s string) string {
+			step := "      - uses: " + uploadPin + " # v4.6.2\n        with:\n          name: fuzz-crashers\n          path: ${{ runner.temp }}/asp-fuzz-crashers\n          if-no-files-found: ignore\n"
+			s = strings.Replace(s, step, "", 1)
+			anchor := "      - name: bootstrap eval (verdict recorded)\n"
+			return strings.Replace(s, anchor, step+anchor, 1)
+		}, "verdict handoff out of order"},
+		{"bootstrap-eval: final verdict step removed", func(s string) string {
+			step := "      - name: apply the bootstrap verdict\n        run: scripts/eval/apply-verdict.sh \"$RUNNER_TEMP/bootstrap-verdict\"\n"
+			return rep(step, "")(s)
+		}, "verdict is not applied"},
+		{"bootstrap-eval: artifact upload made mandatory on green", rep("if-no-files-found: ignore", "if-no-files-found: error"), `lacks "if-no-files-found: ignore"`},
+		{"bootstrap-eval: verdict error swallowed", rep(`run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict" || true`), "error swallowing"},
+		{"bootstrap-eval: apply command only printed", rep(`        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `        run: echo scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`), "lacks the exact invocation"},
+		{"bootstrap-eval: apply command only commented", rep(`        run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`, `        # run: scripts/eval/apply-verdict.sh "$RUNNER_TEMP/bootstrap-verdict"`), "lacks the exact invocation"},
 		{"matrix: runner label dropped", rep("        env:\n          RUNNER_LABEL: ${{ matrix.os }}\n", ""), `job reproducible-build: lacks "RUNNER_LABEL: ${{ matrix.os }}"`},
 		{"compare: no need on the matrix", rep("    needs: reproducible-build\n", ""), `job cross-runner-compare: lacks "needs: reproducible-build"`},
 		{"duplicate job", func(s string) string { return s + "\n  docs-lint:\n    runs-on: ubuntu-latest\n" }, "duplicate job id docs-lint"},
@@ -701,7 +815,11 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"if skips go-checks", rep(gofmtHdr, "  go-checks:\n    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-latest\n"), "job go-checks: if: condition could skip"},
 		{"always() on go-checks", rep(gofmtHdr, "  go-checks:\n    if: always()\n    runs-on: ubuntu-latest\n"), "job go-checks: if: condition could skip"},
 		{"step-level if", rep("      - run: go run ./cmd/doclint", "      - if: always()\n        run: go run ./cmd/doclint"), "job docs-lint: if: condition could skip"},
-		{"pr-only condition removed", rep("    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0", "    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0"), "job commit-subjects: must carry the explicit condition"},
+		{"pr-only condition removed", rep("    "+prOnlyIf+"\n", ""), "job commit-subjects: must carry the explicit condition"},
+		{"eval-promotion: PR-only condition removed", rep(evalHdr, "  eval-promotion:\n"), "job eval-promotion: must carry the explicit condition"},
+		{"eval-promotion: shallow checkout", replaceInEvalJob("          fetch-depth: 0\n", ""), `job eval-promotion: lacks "fetch-depth: 0"`},
+		{"eval-promotion: audit command removed", replaceInEvalJob(`      - run: bin/evalpromote audit "$BASE_SHA" "$HEAD_SHA"`, "      - run: echo skipped"), "job eval-promotion: lacks"},
+		{"eval-promotion: base SHA source changed", replaceInEvalJob("BASE_SHA: ${{ github.event.pull_request.base.sha }}", "BASE_SHA: ${{ github.sha }}"), "job eval-promotion: lacks"},
 		{"aggregate: bare always()", rep(aggIf, "if: always()"), "job ci-required: if: condition could skip"},
 		{"aggregate: success() condition", rep(aggIf, "if: success()"), "job ci-required: if: condition could skip"},
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
@@ -739,8 +857,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"workflow-level defaults", rep("permissions:\n  contents: read\n", "permissions:\n  contents: read\n\ndefaults:\n  run:\n    shell: bash\n"), `top-level key "defaults" is not allowed`},
 		{"duplicate top-level key", rep("jobs:\n", "permissions:\n  contents: read\njobs:\n"), `top-level key "permissions" appears 2 times`},
 		{"quoted top-level key", rep("permissions:\n  contents: read\n", "\"permissions\":\n  contents: read\n"), "top-level key"},
-		{"unlisted action", rep("actions/setup-go@v5", "evil/setup@v1"), "not in the pinned allowlist"},
-		{"floating action ref", rep("actions/checkout@v4", "actions/checkout@main"), "not in the pinned allowlist"},
+		{"unlisted action", rep(setupGoPin, "example/setup@"+strings.Repeat("a", 40)), "not in the pinned allowlist"},
+		{"floating action ref", rep(checkoutPin, "actions/checkout@v4"), "not in the pinned allowlist"},
+		{"checkout credential input removed", rep(checkoutInputs+"\n", ""), "checkout must set with.persist-credentials: false"},
+		{"checkout credential input overridden", rep(checkoutInputs, checkoutInputs+"\n          persist-credentials: true"), "checkout must set with.persist-credentials: false"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
 		{"go inside rust-checks", rep("cargo fmt", "go version; cargo fmt"), "job rust-checks: mixes toolchains"},
 		{"policy-delta claims PASS", rep("scripts/ci/bootgate.sh notrun policy-delta", "echo PASS && scripts/ci/bootgate.sh notrun policy-delta"), "job policy-delta: mixes toolchains: contains \"PASS\""},
@@ -794,8 +914,8 @@ func TestCheckerAcceptsPermittedForms(t *testing.T) {
 		}
 	}
 	// the permitted if: forms exist exactly where allowed
-	if !strings.Contains(base, "    "+aggIf+"\n") || strings.Count(base, "    "+prOnlyIf+"\n") != 2 {
-		t.Errorf("expected the aggregate condition once and the PR-only condition twice")
+	if !strings.Contains(base, "    "+aggIf+"\n") || strings.Count(base, "    "+prOnlyIf+"\n") != len(prOnlyJobs) {
+		t.Errorf("expected the aggregate condition once and one PR-only condition per PR-only job")
 	}
 }
 
@@ -836,5 +956,125 @@ func TestCheckerCatchesEmptiedAggregateLists(t *testing.T) {
 		if !found {
 			t.Errorf("%s: no problem containing %q; got %q", c.name, c.want, got)
 		}
+	}
+}
+
+// The verdict helper is the mandatory final step of bootstrap-eval: a failed
+// bootstrap verdict must keep the job red, and a missing or invalid verdict
+// must fail closed rather than passing.
+func TestApplyVerdictScript(t *testing.T) {
+	script := filepath.Join("..", "..", "scripts", "eval", "apply-verdict.sh")
+	cases := []struct {
+		name    string
+		content string
+		missing bool
+		want    int
+		wantOut string
+	}{
+		{"success", "0\n", false, 0, ""},
+		{"failure is propagated", "7\n", false, 7, "exited 7"},
+		{"two digits", "42\n", false, 42, "exited 42"},
+		{"maximum", "255\n", false, 255, "exited 255"},
+		{"missing verdict", "", true, 1, "missing"},
+		{"empty verdict", "", false, 1, "invalid"},
+		{"not a number", "x\n", false, 1, "invalid"},
+		{"NUL byte after the digit", "0\x00\n", false, 1, "invalid"},
+		{"two records", "0\n0\n", false, 1, "invalid"},
+		{"negative", "-1\n", false, 1, "invalid"},
+		{"out of range", "256\n", false, 1, "out of range"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := filepath.Join(t.TempDir(), "verdict")
+			if !c.missing {
+				if err := os.WriteFile(f, []byte(c.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, err := exec.Command("bash", script, f).CombinedOutput()
+			code := 0
+			if err != nil {
+				ee, ok := err.(*exec.ExitError)
+				if !ok {
+					t.Fatalf("run: %v", err)
+				}
+				code = ee.ExitCode()
+			}
+			if code != c.want {
+				t.Fatalf("exit %d, want %d (output %q)", code, c.want, out)
+			}
+			if c.wantOut != "" && !strings.Contains(string(out), c.wantOut) {
+				t.Fatalf("output %q lacks %q", out, c.wantOut)
+			}
+		})
+	}
+}
+
+// runVerdictChain stages the real record/apply helpers around a synthetic
+// bootstrap exit, so the failed-run export handoff is exercised end to end.
+func runVerdictChain(t *testing.T, bootstrapExit int, mutateRecord func(string) string) (applyCode int, applyOut string) {
+	t.Helper()
+	repo := filepath.Join("..", "..")
+	recordSrc, err := os.ReadFile(filepath.Join(repo, "scripts", "eval", "record-verdict.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	applySrc, err := os.ReadFile(filepath.Join(repo, "scripts", "eval", "apply-verdict.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := string(recordSrc)
+	if mutateRecord != nil {
+		record = mutateRecord(record)
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "scripts", "eval"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"scripts/eval/bootstrap.sh":      fmt.Sprintf("#!/usr/bin/env bash\nexit %d\n", bootstrapExit),
+		"scripts/eval/record-verdict.sh": record,
+		"scripts/eval/apply-verdict.sh":  string(applySrc),
+	} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	verdict := filepath.Join(root, "verdict")
+	rec := exec.Command("bash", "scripts/eval/record-verdict.sh", verdict)
+	rec.Dir = root
+	if out, err := rec.CombinedOutput(); err != nil {
+		t.Fatalf("record failed: %v (%s)", err, out)
+	}
+	app := exec.Command("bash", "scripts/eval/apply-verdict.sh", verdict)
+	app.Dir = root
+	out, err := app.CombinedOutput()
+	if err == nil {
+		return 0, string(out)
+	}
+	ee, ok := err.(*exec.ExitError)
+	if !ok {
+		t.Fatalf("apply: %v", err)
+	}
+	return ee.ExitCode(), string(out)
+}
+
+// TestVerdictHandoffPreservesFailure: a failed bootstrap is recorded exactly,
+// exported (the record step succeeds), and applied so the job stays red. A
+// mutation that records success instead of $? must be observable.
+func TestVerdictHandoffPreservesFailure(t *testing.T) {
+	if code, out := runVerdictChain(t, 7, nil); code != 7 || !strings.Contains(out, "exited 7") {
+		t.Fatalf("failed bootstrap verdict = %d, %q; want 7", code, out)
+	}
+	if code, _ := runVerdictChain(t, 0, nil); code != 0 {
+		t.Fatalf("successful bootstrap verdict = %d, want 0", code)
+	}
+	if code, _ := runVerdictChain(t, 7, func(s string) string {
+		if !strings.Contains(s, "status=$?") {
+			t.Fatalf("record helper no longer captures $?: %q", s)
+		}
+		return strings.Replace(s, "status=$?", "status=0", 1)
+	}); code != 0 {
+		t.Fatalf("mutation was not observable: apply exit %d, want 0", code)
 	}
 }

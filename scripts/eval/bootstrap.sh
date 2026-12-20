@@ -61,6 +61,9 @@ echo "-- TASK-0002 fixture corpus integrity (root module)"
 check_in "$A" "corpus manifest integrity (go test ./internal/evalcorpus)" "go vet ./internal/... && go test -count=1 ./internal/evalcorpus"
 echo "-- TASK-0008 eval registry (index <-> filesystem <-> manifest)"
 check_in "$A" "eval index consistency (go test ./internal/evalcorpus -run TestEvalIndex)" "go test -count=1 ./internal/evalcorpus -run TestEvalIndex"
+echo "-- TASK-0005 fuzz infrastructure (A5-R1 M0 scope: native Go targets, budget runner)"
+check_in "$A" "fuzz budget library and targets (go vet + go test)" 'go vet ./internal/fuzzbudget ./cmd/fuzzbudget ./internal/fuzztargets ./internal/fuzzselftest && go test -count=1 ./internal/fuzzbudget ./cmd/fuzzbudget ./internal/fuzztargets ./internal/fuzzselftest'
+check_in "$A" "fuzz budget run (scripts/eval/fuzz-budget.sh)" 'bash scripts/eval/fuzz-budget.sh'
 echo "-- TASK-0003 golden-file harness"
 check_in "$A" "golden harness self-test (go test ./internal/goldentest -run TestSelf)" "go vet ./internal/goldentest && go test -count=1 ./internal/goldentest -run TestSelf"
 check_in "$A" "golden harness self-test under CI=true (update mode refused)" "CI=true go test -count=1 ./internal/goldentest -run TestSelf"
@@ -103,13 +106,26 @@ GUARD="$TMP/ciguard"
 if (cd "$A" && go build -trimpath -o "$GUARD" ./control-plane/cmd/ciguard) >"$TMP/guard-build.log" 2>&1; then
   pass "ciguard builds"
   check "valid subjects accepted" bash -c "'$GUARD' subjects < '$A/testdata/commit-subjects/valid.txt'"
+  NEG=0
   while IFS= read -r line; do
-    if printf '%s\n' "$line" | "$GUARD" subjects >/dev/null 2>&1; then
+    [ -n "$line" ] || continue
+    NEG=$((NEG + 1))
+    printf '%s\n' "$line" | "$GUARD" subjects >/dev/null 2>&1
+    code=$?
+    if [ "$code" -eq 0 ]; then
       fail "non-conventional subject ACCEPTED: '$line'"
+    elif [ "$code" -ne 1 ]; then
+      # 1 is a rejection; 2 is a usage/input error, so a crash is not a control.
+      fail "invalid subject exited $code (want 1, a rejection): '$line'"
     else
       pass "rejected: '$line'"
     fi
   done < "$A/testdata/commit-subjects/invalid.txt"
+  if [ "$NEG" -eq 0 ]; then
+    fail "negative controls: the invalid-subject corpus is empty, so nothing was tested"
+  else
+    pass "negative controls: $NEG invalid subjects, each rejected with exit 1"
+  fi
   check "empty input rejected (fail closed)" bash -c "! '$GUARD' subjects < /dev/null"
   R=owner/repo
   check "promotion develop->main same repo allowed" "$GUARD" promotion main develop $R $R
@@ -119,7 +135,9 @@ if (cd "$A" && go build -trimpath -o "$GUARD" ./control-plane/cmd/ciguard) >"$TM
   check "promotion without head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop"
   check "promotion with empty head repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop $R ''"
   check "promotion with empty base repo rejected (fail closed)" bash -c "! '$GUARD' promotion main develop '' $R"
-  check "shim fails closed without binary" bash -c "cd '$A' && ASP_CIGUARD=/nonexistent bash scripts/ci/commit-subjects.sh HEAD HEAD; test \$? -ne 0"
+  # A non-empty range, so the test cannot pass on an empty commit range alone;
+  # the shim must exit 2 (binary not found), not merely non-zero.
+  check "shim fails closed without binary" bash -c "cd '$A' && ASP_CIGUARD=/nonexistent bash scripts/ci/commit-subjects.sh HEAD~1 HEAD; test \$? -eq 2"
 else
   fail "ciguard builds (no Go workspace / control-plane/cmd/ciguard yet)"
   sed 's/^/    | /' "$TMP/guard-build.log" | tail -n 8
@@ -164,7 +182,7 @@ if grep -qiF "toolchains are not pinned" "$A/README.md"; then fail "README still
 if grep -qF "different runners" "$A/README.md"; then pass "README keeps the cross-runner limitation"; else fail "README dropped the cross-runner reproducibility limitation"; fi
 
 echo "-- CI workflow wiring"
-check_in "$A" "ci.yml runs the bootstrap eval" 'grep -q "scripts/eval/bootstrap.sh" .github/workflows/ci.yml'
+check_in "$A" "ci.yml runs the bootstrap eval" 'grep -Fxq "        run: scripts/eval/record-verdict.sh \"\$RUNNER_TEMP/bootstrap-verdict\"" .github/workflows/ci.yml && grep -Fxq "scripts/eval/bootstrap.sh || status=\$?" scripts/eval/record-verdict.sh'
 check_in "$A" "ci.yml runs the commit-subject check" 'grep -q "scripts/ci/commit-subjects.sh" .github/workflows/ci.yml'
 check_in "$A" "ci.yml runs the promotion guard" 'grep -q "promotion" .github/workflows/ci.yml'
 check_in "$A" "ci.yml passes head repo and base repo to promotion guard" 'grep -q "github.event.pull_request.head.repo.full_name" .github/workflows/ci.yml && grep -q "github.repository" .github/workflows/ci.yml'

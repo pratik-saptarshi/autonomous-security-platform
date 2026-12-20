@@ -146,6 +146,12 @@ func TestFetchProjectFailsClosed(t *testing.T) {
 				"nodes":    []any{},
 			}}},
 		}, "cursor"},
+		{"fields connection missing", map[string]any{
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a"}},
+		}, "fields"},
+		{"fields pageInfo missing", map[string]any{
+			"repositoryOwner": map[string]any{"projectV2": map[string]any{"id": "A", "title": "a", "fields": map[string]any{"nodes": []any{}}}},
+		}, "pageInfo"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -229,6 +235,15 @@ func TestFetchItemsFailsClosed(t *testing.T) {
 		{"unknown item without title", itemsPage([]any{map[string]any{"id": "I", "content": nil}}, false, nil), "unknown item"},
 		{"partial page without cursor", itemsPage([]any{itemNode("I_1", "T")}, true, nil), "cursor"},
 		{"empty page claims more", itemsPage([]any{}, true, "c"), "partial"},
+		// An omitted connection is not an empty one: partial data must fail
+		// closed, never read as "the board has nothing".
+		{"items connection missing", map[string]any{"node": map[string]any{}}, "items"},
+		{"items pageInfo missing", map[string]any{"node": map[string]any{"items": map[string]any{"nodes": []any{}}}}, "pageInfo"},
+		{"fieldValues missing", itemsPage([]any{map[string]any{"id": "I_1", "content": map[string]any{"title": "TASK-0001"}}}, false, nil), "fieldValues"},
+		{"fieldValues pageInfo missing", itemsPage([]any{map[string]any{
+			"id": "I_1", "content": map[string]any{"title": "TASK-0001"},
+			"fieldValues": map[string]any{"nodes": []any{}},
+		}}, false, nil), "pageInfo"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

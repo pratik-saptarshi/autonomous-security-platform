@@ -230,10 +230,30 @@ func TestInstallRejectsDuplicateMember(t *testing.T) {
 	}
 }
 
+func TestScanSpecsUseIndependentPolicy(t *testing.T) {
+	work := filepath.Join(string(filepath.Separator), "outside-scan")
+	for _, s := range scanSpecs("gitleaks", work, work) {
+		for _, flag := range []string{"--config", "--gitleaks-ignore-path", "--ignore-gitleaks-allow"} {
+			found := false
+			for i, arg := range s.args {
+				if arg == flag {
+					found = true
+					if flag != "--ignore-gitleaks-allow" && (i+1 == len(s.args) || !strings.HasPrefix(s.args[i+1], work+string(filepath.Separator))) {
+						t.Errorf("%s: %s must use an external workdir path", s.name, flag)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("%s: missing %s", s.name, flag)
+			}
+		}
+	}
+}
+
 func TestScanSpecsKeepFlagsAndGate(t *testing.T) {
 	work := filepath.Join(string(filepath.Separator), "work")
 	bin := filepath.Join(work, "gitleaks")
-	got := scanSpecs(bin, work)
+	got := scanSpecs(bin, work, work)
 	want := []scan{
 		{
 			name: "gitleaks-tree",
@@ -241,6 +261,7 @@ func TestScanSpecsKeepFlagsAndGate(t *testing.T) {
 			args: []string{
 				"scan", "-name", "gitleaks-tree", "-out", filepath.Join(work, "gitleaks-tree.json"), "--",
 				bin, "dir", "--no-banner", "--redact", "--report-format", "json",
+				"--config", filepath.Join(work, "policy.toml"), "--gitleaks-ignore-path", filepath.Join(work, ".gitleaksignore"), "--ignore-gitleaks-allow",
 				"--report-path", filepath.Join(work, "gitleaks-tree.json"), ".",
 			},
 		},
@@ -250,6 +271,7 @@ func TestScanSpecsKeepFlagsAndGate(t *testing.T) {
 			args: []string{
 				"scan", "-name", "gitleaks-history", "-out", filepath.Join(work, "gitleaks-history.json"), "--",
 				bin, "git", "--no-banner", "--redact", "--report-format", "json",
+				"--config", filepath.Join(work, "policy.toml"), "--gitleaks-ignore-path", filepath.Join(work, ".gitleaksignore"), "--ignore-gitleaks-allow",
 				"--report-path", filepath.Join(work, "gitleaks-history.json"), ".",
 			},
 		},
@@ -274,7 +296,7 @@ func TestRunScansStopsAtFirstFailure(t *testing.T) {
 		calls = append(calls, append([]string{name}, args...))
 		return boom
 	}
-	err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", "work")
+	err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", t.TempDir())
 	if !errors.Is(err, boom) {
 		t.Fatalf("want the scanner error, got %v", err)
 	}
@@ -286,13 +308,37 @@ func TestRunScansStopsAtFirstFailure(t *testing.T) {
 	}
 }
 
+// reportAfter is the -out value the gate was given.
+func reportAfter(t *testing.T, args []string) string {
+	t.Helper()
+	for i, a := range args {
+		if a == "-out" && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	t.Fatalf("no -out in %q", args)
+	return ""
+}
+
+// TestRunScansRefusesFindings: the gate checks that the report parses, not that
+// it is empty, so a gitleaks JSON report that contains findings must still fail.
+func TestRunScansRefusesFindings(t *testing.T) {
+	run := func(_ context.Context, name string, args ...string) error {
+		return os.WriteFile(reportAfter(t, args), []byte(`[{"RuleID":"generic-api-key","File":"a"}]`), 0o644)
+	}
+	err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "finding") {
+		t.Fatalf("error = %v, want a findings refusal", err)
+	}
+}
+
 func TestRunScansRunsBothThroughBootgate(t *testing.T) {
 	var calls [][]string
 	run := func(_ context.Context, name string, args ...string) error {
 		calls = append(calls, append([]string{name}, args...))
-		return nil
+		return os.WriteFile(reportAfter(t, args), []byte(`[]`), 0o644)
 	}
-	if err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", "work"); err != nil {
+	if err := runScans(context.Background(), run, "bootgate", "gitleaks-bin", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if len(calls) != 2 {
@@ -302,6 +348,65 @@ func TestRunScansRunsBothThroughBootgate(t *testing.T) {
 		if c[0] != "bootgate" || c[1] != "scan" {
 			t.Fatalf("call %d did not go through bootgate scan: %q", i, c)
 		}
+	}
+}
+
+func TestRunScansWritesDefaultPolicy(t *testing.T) {
+	run := func(_ context.Context, _ string, args ...string) error {
+		for i, a := range args {
+			if a == "--config" {
+				b, err := os.ReadFile(args[i+1])
+				if err != nil || string(b) != "[extend]\nuseDefault = true\n" {
+					t.Fatalf("config = %q, error %v", b, err)
+				}
+			}
+			if a == "--gitleaks-ignore-path" {
+				b, err := os.ReadFile(args[i+1])
+				if err != nil || len(b) != 0 {
+					t.Fatalf("ignore = %q, error %v", b, err)
+				}
+			}
+		}
+		return os.WriteFile(reportAfter(t, args), []byte(`[]`), 0o644)
+	}
+	if err := runScans(context.Background(), run, "gate", "gitleaks", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunScansRejectsPolicyInsideTree(t *testing.T) {
+	called := false
+	run := func(_ context.Context, _ string, _ ...string) error { called = true; return nil }
+	if err := runScans(context.Background(), run, "gate", "gitleaks", "."); err == nil || called {
+		t.Fatal("accepted a workdir inside the scanned tree")
+	}
+}
+
+// A checkout under a symlinked temp path (macOS /var -> /private/var) leaves
+// os.Getwd returning the logical PWD while EvalSymlinks resolves the tree to
+// the physical path. A relative workdir must still be resolved through the
+// same chain and rejected as inside the tree.
+func TestRunScansRejectsPolicyInsideSymlinkedTree(t *testing.T) {
+	real := t.TempDir()
+	linkParent := t.TempDir()
+	link := filepath.Join(linkParent, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	oldwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldwd) })
+	if err := os.Chdir(link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PWD", link)
+
+	called := false
+	run := func(_ context.Context, _ string, _ ...string) error { called = true; return nil }
+	if err := runScans(context.Background(), run, "gate", "gitleaks", "."); err == nil || called {
+		t.Fatal("accepted a workdir inside a symlinked scanned tree")
 	}
 }
 

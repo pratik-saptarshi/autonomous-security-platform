@@ -1,0 +1,9 @@
+# TASK-0005 target inventory. Columns:
+#   package  fuzz  kind  budget_seconds  seeds
+# kind: working | selftest (exactly one self-test). seeds: "-" or a
+# comma-separated list of repo-relative golden seed files.
+# The 60-second working budget is the pilot value ruled with A5-R1 and is
+# revisited at R0 exit. The self-test is a detection control, not coverage.
+./internal/fuzztargets	FuzzManifestParse	working	60	testdata/manifest.json
+./internal/fuzztargets	FuzzEvalIndexParse	working	60	eval/index.json
+./internal/fuzzselftest	FuzzSelfTest	selftest	1	-

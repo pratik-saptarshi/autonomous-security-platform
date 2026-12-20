@@ -3,3 +3,5 @@
 /skills/aep/** -text
 /eval/vendor/** -text
 /.github/vendor/** -text
+# The cross-harness outcome ledger is read line by line by two harnesses: pin LF.
+/eval/harness/rust-golden-selftest/seed-outcomes.tsv text eol=lf
