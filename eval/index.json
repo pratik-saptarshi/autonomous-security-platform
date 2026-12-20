@@ -906,8 +906,11 @@
         "internal/modelcheck/templates_git.go",
         "internal/modelcheck/templates_report.go",
         "internal/modelcheck/templates_gate.go",
+        "internal/modelcheck/templates_fs.go",
         "internal/modelcheck/templates_test.go",
         "internal/modelcheck/templates_fixtures_test.go",
+        "internal/modelcheck/templates_round1_test.go",
+        "internal/modelcheck/templates_unix_test.go",
         "cmd/sddgate/main.go"
       ]
     },
