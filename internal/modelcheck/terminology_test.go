@@ -626,3 +626,27 @@ func TestTerminologyLintTableOverlappingRows(t *testing.T) {
 		}
 	})
 }
+
+// Added after mutation testing showed that two ACL-only guards were untested:
+// the "acl" element name is the only accepted spelling, and the matcher itself
+// re-checks the path even for a configuration built without ParseTermConfig.
+func TestTerminologyLintACLOnlyIsEnforcedByTheMatcher(t *testing.T) {
+	for _, p := range []string{"gateway/adapter", "gateway/adapters", "gateway/anticorruption", "gateway/acl-trivy", "gateway/anti-corruption-layer"} {
+		if IsACLPath(p) {
+			t.Errorf("IsACLPath(%q) = true, want false", p)
+		}
+	}
+	tb := mustTable(t)
+	rows := tb.Check("alert")
+	if len(rows) != 1 {
+		t.Fatalf("want one banned row for alert, got %d", len(rows))
+	}
+	hand := &TermConfig{Allowlist: []AllowEntry{{Path: "gateway/trivy", Words: []string{"alert"}, Reason: "hand-built entry that bypasses ParseTermConfig"}}}
+	if hand.allowed("gateway/trivy/x.go", rows[0]) {
+		t.Fatal("a non-ACL allowlist entry was honoured by the matcher")
+	}
+	acl := &TermConfig{Allowlist: []AllowEntry{{Path: "gateway/acl/trivy", Words: []string{"alert"}, Reason: "upstream type name"}}}
+	if !acl.allowed("gateway/acl/trivy/x.go", rows[0]) {
+		t.Fatal("an ACL allowlist entry was not honoured")
+	}
+}
