@@ -1,0 +1,67 @@
+package modelcheck
+
+import (
+	"errors"
+	"fmt"
+	"html"
+	"regexp"
+	"strings"
+)
+
+// Capability is one v1 capability as listed in the execution breakdown.
+type Capability struct{ ID, Name string }
+
+// ContextSpec is one bounded context as listed in plan v2 §2.1.
+type ContextSpec struct{ Name, Kind, MapsTo string }
+
+// Spec is the source-derived expectation the map is checked against. It is
+// derived from the plan and breakdown documents on every run, never copied.
+type Spec struct {
+	Capabilities []Capability
+	Contexts     []ContextSpec
+}
+
+var (
+	capHeadingRe = regexp.MustCompile(`<h3>(CAP-\d+) · ([^<]*)</h3>`)
+	ctxRowRe     = regexp.MustCompile(`(?s)<tr><td><strong>([^<]+)</strong></td><td>([^<]+)</td><td>.*?</td><td>(.*?)</td></tr>`)
+	tagRe        = regexp.MustCompile(`<[^>]*>`)
+)
+
+const planSectionMarker = "2.1 Bounded-context map</h3>"
+
+// LoadSpec derives the Spec from the plan (§2.1 table) and breakdown
+// (capability headings) HTML.
+func LoadSpec(planHTML, breakdownHTML []byte) (*Spec, error) {
+	var s Spec
+	seen := map[string]bool{}
+	for _, m := range capHeadingRe.FindAllStringSubmatch(string(breakdownHTML), -1) {
+		if seen[m[1]] {
+			return nil, fmt.Errorf("breakdown lists %s twice", m[1])
+		}
+		seen[m[1]] = true
+		s.Capabilities = append(s.Capabilities, Capability{ID: m[1], Name: html.UnescapeString(strings.TrimSpace(m[2]))})
+	}
+	if len(s.Capabilities) == 0 {
+		return nil, errors.New("breakdown: no capability headings found")
+	}
+	plan := string(planHTML)
+	i := strings.Index(plan, planSectionMarker)
+	if i < 0 {
+		return nil, fmt.Errorf("plan: section %q not found", planSectionMarker)
+	}
+	sec := plan[i+len(planSectionMarker):]
+	if j := strings.Index(sec, "</table>"); j >= 0 {
+		sec = sec[:j]
+	}
+	for _, m := range ctxRowRe.FindAllStringSubmatch(sec, -1) {
+		s.Contexts = append(s.Contexts, ContextSpec{
+			Name:   html.UnescapeString(strings.TrimSpace(m[1])),
+			Kind:   html.UnescapeString(strings.TrimSpace(m[2])),
+			MapsTo: html.UnescapeString(strings.TrimSpace(tagRe.ReplaceAllString(m[3], ""))),
+		})
+	}
+	if len(s.Contexts) == 0 {
+		return nil, errors.New("plan: no context rows found in §2.1")
+	}
+	return &s, nil
+}
