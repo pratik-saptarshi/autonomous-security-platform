@@ -896,7 +896,20 @@
       "runner": "go test ./internal/modelcheck -run TestTemplateConformance",
       "asserts": "Template-conformance fixtures (complete and pillar-missing briefs, reports and reviews): a brief without a spec excerpt and anchor, a report without the eval failing-run record and RED/GREEN evidence, or a review without separate spec and compliance verdicts is refused by the generator or the ledger completion helper [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "docs/sdd/templates/brief.md",
+        "docs/sdd/templates/report.md",
+        "docs/sdd/templates/review.md",
+        "docs/sdd/templates/ledger-line.md",
+        "internal/modelcheck/templates.go",
+        "internal/modelcheck/templates_git.go",
+        "internal/modelcheck/templates_report.go",
+        "internal/modelcheck/templates_gate.go",
+        "internal/modelcheck/templates_test.go",
+        "internal/modelcheck/templates_fixtures_test.go",
+        "cmd/sddgate/main.go"
+      ]
     },
     {
       "task": "TASK-0098",
