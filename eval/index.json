@@ -728,7 +728,16 @@
       "runner": "go test ./internal/modelcheck -run TestContextCoverage",
       "asserts": "Enumerates v1 CAP-0 to CAP-9 and asserts each maps to at least one context of the bounded-context map; fails with \"no GLOSSARY-MAP\" before any map content exists [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "GLOSSARY-MAP.md",
+        "internal/modelcheck/doc.go",
+        "internal/modelcheck/md.go",
+        "internal/modelcheck/spec.go",
+        "internal/modelcheck/check.go",
+        "internal/modelcheck/coverage_test.go",
+        "internal/modelcheck/fixtures_test.go"
+      ]
     },
     {
       "task": "TASK-0080",
