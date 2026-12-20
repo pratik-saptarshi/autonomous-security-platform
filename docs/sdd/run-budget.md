@@ -51,7 +51,7 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 | TASK-0029 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
 | TASK-0030 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
 | TASK-0079 | complete (2026-12-20) | 4 (implementer, review, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and `docs/sdd/REVIEWS.md`; at the 4-run cap, defects carried to TASK-0080 |
-| TASK-0080 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
+| TASK-0080 | complete (2026-12-20) | 4 (implementer, review, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and `docs/sdd/REVIEWS.md`; at the 4-run cap, defects S1, M10, R1, L1 carried to TASK-0096 |
 | TASK-0081 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
 | TASK-0084 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
 | TASK-0085 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
