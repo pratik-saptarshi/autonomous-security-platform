@@ -29,6 +29,11 @@ How it works:
 - `policy-delta` is `-reported`: it must be `success` (it fails if `policy/` appears) but it is
   printed as `SKIP: policy-delta: reported only ...`, never `PASS`. The list is explicit in the workflow and
   covered by `internal/ciworkflow`. When a real policy-delta check exists, move it to `-required`.
+- `terminology-lint` (TASK-0096) is `-reported` the same way: it must be `success`, and its own `SKIP:` line is
+  printed, never `PASS`. While `kernel/`, `control-plane/` (minus the excluded CI gate helpers) and `gateway/` declare
+  no identifiers it prints `SKIP` and checks nothing. It fails on a banned synonym, on a malformed table or
+  configuration, or on a symlinked, oversize or unparsable input. It has never run on GitHub (added after PR #11);
+  move it to `-required` only after it has run green there and a platform root holds real code.
 
 If `ci-required` is not marked required, nothing changes; and a required status check that is
 skipped counts as passing on GitHub, which is why this job's `if:` is limited to PRs, where every needed job runs.
@@ -64,6 +69,7 @@ procedural control; otherwise accept and record the bounded risk. Main protectio
 | `promotion-guard` | `main` accepts only same-repo `develop` | pull_request only, by design |
 | `eval-promotion` | SUB-0008.3: audit eval status promotions against the PR diff | pull_request only, by design; a forward transition, or a new entry at implemented or passing, requires `eval/index.json` and at least one listed eval file to change; a promotion-only diff, a promotion with no listed files, a backwards status and a git or index error all fail; added in PR #17 |
 | `policy-delta` | placeholder: SKIP while no `policy/` exists | reported, not required; D5 dated bounded deferral until TASK-0023 activation gate (see below) |
+| `terminology-lint` | banned synonyms for glossary terms in identifiers, schema names and event names (`cmd/termlint`, table `contexts/terminology.tsv`) | reported, not required; prints SKIP today because the platform roots hold stubs; lexical matching only; never run on GitHub yet |
 | `reproducible-build` | ubuntu + macos matrix: two clean kernel builds per runner | SUB-0001.4; fixed linux/amd64 target; uploads one record per runner (`runner`, `commit`, `target`, `sha256`), written only after the two local builds agree; first passed on PR #11 (2026-12-13), for the empty kernel stub only |
 | `cross-runner-compare` | compares the per-runner kernel records | requires exactly one `ubuntu-latest` and one `macos-latest` record, all at the expected commit (`GITHUB_SHA`) and `linux/amd64` target, with equal hashes; a duplicate or missing runner, wrong commit/target, different hash, or empty/malformed record fails; first passed on PR #11 (2026-12-13), for the empty kernel stub only |
 

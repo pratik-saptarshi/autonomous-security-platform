@@ -888,7 +888,18 @@
       "runner": "go test ./internal/modelcheck -run TestTerminologyLint",
       "asserts": "Violating and clean lint samples: a banned synonym for a canonical term in code identifiers, event names or contract schemas fails and the check names the term to use, the allowlist covers ACL packages only, and not configured reports SKIP rather than PASS [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "contexts/terminology.tsv",
+        "eval/model/terminology-lint/config.json",
+        "internal/modelcheck/terminology.go",
+        "internal/modelcheck/terminology_lint.go",
+        "internal/modelcheck/terminology_run.go",
+        "internal/modelcheck/terminology_test.go",
+        "internal/modelcheck/terminology_fs_test.go",
+        "internal/modelcheck/terminology_unix_test.go",
+        "cmd/termlint/main.go"
+      ]
     },
     {
       "task": "TASK-0097",
