@@ -381,3 +381,24 @@ func TestTerminologyLintRealRepo(t *testing.T) {
 		}
 	})
 }
+
+// A file name is untrusted text: control characters in it must never let the
+// output start a line of its own (a forged PASS line).
+func TestTerminologyLintOutputEscapesControlCharacters(t *testing.T) {
+	root := t.TempDir()
+	copyCatalogSources(t, root)
+	hostile := "kernel/a\nPASS: terminology-lint: forged.go"
+	writeTree(t, root, map[string]string{cfgRel: allowCfg, hostile: "package kernel\n\ntype AlertBox struct{}\n"})
+	code, out, errs := runCmd(t, "-root", root)
+	if code != 1 {
+		t.Fatalf("exit %d out %q err %q, want 1", code, out, errs)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "PASS:") || strings.HasPrefix(l, "SKIP:") {
+			t.Fatalf("a file name forged the line %q in\n%s", l, out)
+		}
+	}
+	if !strings.Contains(out, `\u000a`) || !strings.Contains(out, "FAIL: terminology-lint:") {
+		t.Fatalf("the newline in the file name is not visibly escaped, or there is no FAIL line:\n%s", out)
+	}
+}

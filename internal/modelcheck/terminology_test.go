@@ -602,3 +602,27 @@ func TestTerminologyLintEventNames(t *testing.T) {
 		t.Fatalf("dotted event names: %s", messages(fs))
 	}
 }
+
+// Rows that overlap by inflection are one row written twice.
+func TestTerminologyLintTableOverlappingRows(t *testing.T) {
+	for _, extra := range []string{
+		"alerts\tFinding\tNot an \"alert\"",
+		"alerted\tFinding\tNot an \"alert\"",
+		"ignored flags\tException\tNot a suppression, mute, or ignore flag",
+		"muting\tException\tNot a suppression, mute, or ignore flag",
+	} {
+		t.Run(extra[:strings.Index(extra, "\t")], func(t *testing.T) {
+			_, err := ParseTermTable([]byte(cleanTSV()+extra+"\n"), testCatalog())
+			if err == nil || !strings.Contains(err.Error(), "overlaps") {
+				t.Fatalf("want an overlap error, got %v", err)
+			}
+		})
+	}
+	t.Run("different phrases that share one word do not overlap", func(t *testing.T) {
+		for _, extra := range []string{"alert flag\tFinding\tNot an \"alert\"", "dump database\tSnapshot\tnot a database dump"} {
+			if _, err := ParseTermTable([]byte(cleanTSV()+extra+"\n"), testCatalog()); err != nil {
+				t.Errorf("%q: %v", extra, err)
+			}
+		}
+	})
+}
