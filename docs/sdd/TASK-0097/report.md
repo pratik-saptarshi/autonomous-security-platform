@@ -176,3 +176,76 @@ FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelchec
 Reason-match verdict: MATCH. Failure reasons, from the run: a symlinked task directory, `docs/sdd`, `docs`, or brief/report/review completes with exit 0 and prints "Task 0501: complete (commits 26bc041..e4d8bc5, review approved with corrections)"; a FIFO as an artifact or check target blocks the open (the test's 3 s bound trips: "blocked opening a non-regular file (FIFO)"); `check-*` on a symlinked file exits 0; the brief generator writes through a symlinked task dir, a symlinked `docs/sdd` and a dangling symlink and follows symlinked templates; `HEAD`, `main`, `--help`, `HEAD~1`, `<hash>^`, 6-character and over-long strings are accepted as `-head` or reach git; a 1 MiB+1 file is checked (exit 0 where 1 is wanted); the reviewer `sonnet-5.5`, `sonnet55`, `SONNET_5.5` equals the implementer `Sonnet 5.5` and is not refused.
 
 Passed on first run (suspect, so mutation-proved after the fix): `TestTemplateConformanceTaskIDGuard` (six traversal and garbage ids against genuinely conforming artifact sets at each traversed location) and `TestTemplateConformanceMinorGaps` (M-c to M-h). The guards exist; the tests pin them. Mutant results are in the fix-round GREEN section below.
+
+## Fix round 1 (run 3) — GREEN record
+
+Fix commit: ed39c4c. New file `internal/modelcheck/templates_fs.go`; changes in `templates_gate.go`, `templates.go`, `templates_git.go`.
+
+- **S1.** Every artifact, template, `-spec-file` and `-card-file` is read through `readRegular`: `Lstat` first (symlink, directory, FIFO, device refused before any open, so nothing blocks or follows), 1 MiB cap, then a bounded read. Directory components are `Lstat`-ed one by one: `docs`, `docs/sdd`, the task directory and `templates` for `complete` and `brief`; for `check-*`, every component from `docs/sdd` down to the parent (or the immediate parent when the path is not under `docs/sdd`). The brief writer creates directories component by component and the file with `O_EXCL` (no overwrite, no following of a dangling symlink). Exit codes: violations on an artifact, check target or output path exit 1; on a template or a spec/card input exit 2. A path in a symlinked parent that is not under `docs/sdd` and not the immediate parent is not checked.
+- **S2.** `TestTemplateConformanceTaskIDGuard` places a conforming artifact set at each traversed location (`docs/x`, `TASK-0500` at the root, `docs/sdd/TASK-0500x`, a directory named with a trailing newline, `TASK-0500/sub`); `GenerateBrief` is checked with the same ids.
+- **Q1.** `CompleteTask` returns an execution error (CLI exit 2) unless `-base` and `-head` match `^[0-9a-f]{7,40}$`; git is called with `--end-of-options` for `rev-parse` and `merge-base` (git 2.43 here; an older git that rejects the flag fails closed).
+- **Q2.** 1 MiB cap on every input; a file of exactly 1 MiB passes, 1 MiB + 1 is refused with a "1 MiB" message.
+- **Q3.** Reviewer and implementer are compared after lower-casing and removing every non-alphanumeric: `Sonnet 5.5`, `sonnet-5.5`, `SONNET_5.5` and `sonnet55` are one identity. The model-family field stays separate and is not compared.
+- **AGENTS.md section 8 / README staleness.** Nothing to fix at this commit: AGENTS.md section 8 already states that `GLOSSARY-MAP.md` and the seven `contexts/<slug>/GLOSSARY.md` files exist as definitions only, and a search of README.md, AGENTS.md and docs/ARCHITECTURE.md for "still planned", "not present" and "0079/0080" finds nothing. No edit was made.
+
+Full-suite command: bash scripts/eval/bootstrap.sh
+Full-suite result: 75 passed, 1 failed (the pre-existing root-only skillindex TestBuildFailureKeepsPreviousOutput, uid 0 sandbox, unrelated to this task)
+
+```
+$ go test -count=1 ./internal/modelcheck ./internal/ciworkflow ./internal/evalcorpus ./cmd/...
+ok  	.../internal/modelcheck	3.288s
+ok  	.../internal/ciworkflow	0.616s
+ok  	.../internal/evalcorpus	0.591s
+ok  	.../cmd/fuzzbudget	0.010s
+$ go vet ./...  -> vet-ok;  gofmt -l . -> empty;  doclint ok;  vendorpin verify ok;  skillindex verify ok
+$ go run ./cmd/evalpromote audit 36e8572 HEAD -> evalpromote: ok
+$ go run ./cmd/sddgate check-brief docs/sdd/TASK-0097/brief.md -> conforms
+$ go run ./cmd/sddgate check-report -repo . docs/sdd/TASK-0097/report.md -> conforms
+$ bash scripts/eval/bootstrap.sh
+FAIL: skillindex build/verify tool (go vet + go test ./internal/skillindex)
+== result: 75 passed, 1 failed ==
+```
+
+### Fix round 1 — mutation results
+
+Run on the committed fix (`go test ./internal/modelcheck -run TestTemplateConformance`, file restored after each; git status clean). "Killed" names the failing test.
+
+| Mutant | Result |
+|---|---|
+| S2a `reTaskID` without `^` | killed (TaskIDGuard, leading garbage) |
+| S2b `reTaskID` without `$` | killed (TaskIDGuard, traversal and trailing garbage) |
+| M-c GREEN-in-head check disabled | killed (MinorGaps M-c) |
+| M-d verdict whitespace not collapsed | killed (M-d) |
+| M-e hash regex `{1,40}`, and `{7,}` | both killed (RevisionsAreHashes, MinorGaps M-e) |
+| M-f fenced `## ` starts a section | killed (M-f) |
+| M-g commit list not required | killed (M-g) |
+| M-h TODO/TBD word rule removed | killed (M-h) |
+| Q3 identity keeps non-alphanumerics; keeps case | both killed (IdentityNormalisation) |
+| Q1 base/head not constrained to hashes | killed (RevisionsAreHashes, `HEAD`) |
+| Q1b `--end-of-options` removed | SURVIVED: unreachable by test, because every revision is hash-validated before git is called; it is defence in depth only |
+| S1a directory symlink check removed; S1b file symlink case removed; S1c non-regular case removed (FIFO blocks, the 3 s bound trips) | all killed |
+| S1d ancestor check for `check-*` removed; S1e task-dir chain check removed (`complete`); S1f output dir chain check removed (`brief`); S1h templates dir chain removed | all killed |
+| S1g output opened with `O_TRUNC` instead of `O_EXCL` | killed (dangling symlink) |
+| Q2a Lstat size check removed alone; Q2b read-length check removed alone | each SURVIVED (redundant: the other check catches it); both removed together: killed |
+
+Invalid first attempts that did not compile (an unused variable) were redone as compiling mutants: M-c, Q3a, S1e, S1f, S1h. One earlier multi-line attempt applied no change and was reported as a survivor until redone (M-c); the table shows the redone result.
+
+### Fix round 1 — limits (stated, not coded)
+
+- The INTERNAL feature class is self-declared: neither the generator nor the validator checks it against user-stories sections 4.1 and 4.2 or amendment A5-R2.
+- The spec excerpt is not verified as verbatim from its cited source; a one-character excerpt passes.
+- Reviewer differs from implementer is checked within one review file only: not against the report's author and not across review rounds.
+- The latest review is chosen by file number. A later APPROVE review-N+1 supersedes an earlier REJECT with no check that it addresses it. That is policy, not a defect of the helper.
+- The brief generator does not escape its inputs: a spec or card containing a `## Anchor` line or a `{{TOKEN}}` injects structure or is substituted. The generator still demands an anchor of its own, so a brief cannot be generated without one, but the injected text can add or shadow sections.
+- `-base` and `-head` were accepted as arbitrary git revisions before this round; they are now restricted to hashes.
+- A byte-order mark before the first heading is refused only incidentally (the heading is not recognised), not by design.
+- Headings written with lookalike Unicode characters were not examined.
+- Windows and case-insensitive filesystems are unverified. The symlink and FIFO tests carry the `unix` build tag and do not run elsewhere.
+- Lstat-then-open is not atomic: a file swapped between the two calls is not covered.
+
+## Fix round 1 — commits
+
+- 5e885c8 test(modelcheck): TASK-0097 fix round 1 RED (symlinks, task-id guard, revisions, size cap, identity)
+- ed39c4c fix(modelcheck): refuse symlinks and non-regular files, cap input size, hashes only, normalised identities
+- edc0e5c docs(eval): list the fix-round files for eval/model/pillar-template-conformance
+- the report update (next commit)
