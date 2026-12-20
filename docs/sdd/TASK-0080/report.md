@@ -194,3 +194,96 @@ Does not catch: ordinary-English domain words absent from the lexicon and used i
 - `eval-promotion` CI job (PR-only) not run; `evalpromote audit 105eeb6 HEAD` run offline: ok.
 - Deny set is a fixed denylist; the Mermaid and Markdown were not rendered; no check that glossary prose is accurate beyond the verbatim canonical rows and the rules above.
 - Part A C1 and C3 passed on first run (guards existed untested); proven by mutation, not by a RED failure.
+
+## Fix round 1 (review findings F1, F2, F3, F4, F6, F9) — RED record
+
+Tests: `internal/modelcheck/glossary_round1_test.go` (all names start `TestGlossaryCompleteness`). The RED commit also adds two declaration-only fields to `GlossarySpec` (`LowerMinCards`, `StopWords`) so the tests compile; no checking logic changed.
+
+| Finding | Tests | Expected failure before the fix |
+|---|---|---|
+| F1 | `StructureAndProse` (11 cases), `RealFileProbes` (the reviewer's probes on the real evidence glossary) | prose, extra section, free text, fences, wrong title/heading order are accepted; term-name detail not scanned |
+| F2 | `SharpeningAndRunRecord` (7 rejections + 1 accepted note) | sharpening rows named Receipt / Hard Floor / `findings` / `VEX` accepted; run-record check applied to the Context terms table only, and only for the word "receipt" |
+| F3 | `LowercaseNet` | an unlisted lowercase word used in 4 cards is accepted; real exclusions and defaults absent |
+| F4 | `DenySetWidened` | 26 new bad shapes not caught |
+| F6 | `CanonicalWithoutLexiconEntry` | passes on first run: the guard exists untested; proven by mutation (below) |
+| F9 | `ExceptionBudgetWording` | real file still says "tunable for one repository" |
+
+Command: `go test -count=1 ./internal/modelcheck` before any fix. Failing lines (from the real run):
+
+```
+--- FAIL: TestGlossaryCompletenessStructureAndProse (0.03s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/prose_with_a_file_name,_code_span_and_tool_name_appended_to_the_context_sentence (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/extra_section_with_prose (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/free_prose_under_a_section_heading (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/code_fence_outside_the_tables (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/second_prose_line_before_the_first_heading (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/title_line_wrong (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/no_title_line (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/headings_out_of_order (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/duplicate_heading (0.00s)
+    --- FAIL: TestGlossaryCompletenessStructureAndProse/implementation_detail_in_a_term_name (0.00s)
+--- FAIL: TestGlossaryCompletenessRealFileProbes (0.59s)
+    --- FAIL: TestGlossaryCompletenessRealFileProbes/context_sentence_extended (0.15s)
+    --- FAIL: TestGlossaryCompletenessRealFileProbes/implementation_notes_section (0.14s)
+    --- FAIL: TestGlossaryCompletenessRealFileProbes/real_Run_record_note_edited_to_say_receipt (0.15s)
+--- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord (0.02s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/sharpening_row_named_Receipt (0.00s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/sharpening_row_named_Hard_Floor (0.00s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/sharpening_row_named_with_a_plural (0.00s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/sharpening_row_named_with_the_short_form_VEX (0.00s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/sharpening_Run_record_says_receipt (0.00s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/sharpening_Run_record_describes_a_signed_gate_evaluation (0.00s)
+    --- FAIL: TestGlossaryCompletenessSharpeningAndRunRecord/context_term_Run_record_describes_a_signed_gate_evaluation (0.00s)
+--- FAIL: TestGlossaryCompletenessLowercaseNet (0.03s)
+    --- FAIL: TestGlossaryCompletenessLowercaseNet/an_unlisted_lowercase_word_used_in_enough_cards_fails (0.00s)
+    --- FAIL: TestGlossaryCompletenessLowercaseNet/the_real_interim_exclusions_say_pending_owner (0.00s)
+    --- FAIL: TestGlossaryCompletenessLowercaseNet/the_real_defaults_are_wired_into_the_spec (0.01s)
+--- FAIL: TestGlossaryCompletenessDenySetWidened (0.00s)
+--- FAIL: TestGlossaryCompletenessExceptionBudgetWording (0.00s)
+FAIL
+FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.987s
+FAIL
+
+        glossary_round1_test.go:70: defective glossary accepted
+        glossary_round1_test.go:74: want an error containing "headings must be exactly", got [contexts/evidence-domain/GLOSSARY.md: "Sharpening notes" table appears 2 times term "Attestation" used in 
+        glossary_round1_test.go:74: want an error containing "implementation detail", got [term "Canonical Event Ledger" used in the v1 task cards has no glossary entry (add a context term or a sharpe
+        glossary_round1_test.go:124: want an error containing "context statement must be exactly", got []
+        glossary_round1_test.go:124: want an error containing "unexpected heading \"Implementation notes\"", got []
+        glossary_round1_test.go:124: want an error containing "\"Run record\" must not be defined as a receipt", got []
+        glossary_round1_test.go:164: want an error containing "sharpening note \"Receipt\" carries a canonical term's name", got []
+        glossary_round1_test.go:164: want an error containing "sharpening note \"Hard Floor\" carries a canonical term's name", got []
+        glossary_round1_test.go:164: want an error containing "sharpening note \"findings\" carries a canonical term's name", got []
+        glossary_round1_test.go:164: want an error containing "sharpening note \"VEX\" carries a canonical term's name", got []
+        glossary_round1_test.go:164: want an error containing "\"Run record\" must not be defined as a receipt", got []
+        glossary_round1_test.go:190: want an uncovered-word error, got []
+        glossary_round1_test.go:239: exclusion "agents" must say 'pending owner', got ""
+        glossary_round1_test.go:239: exclusion "artifact" must say 'pending owner', got ""
+        glossary_round1_test.go:239: exclusion "digest" must say 'pending owner', got ""
+        glossary_round1_test.go:239: exclusion "contract" must say 'pending owner', got ""
+        glossary_round1_test.go:239: exclusion "decision" must say 'pending owner', got ""
+        glossary_round1_test.go:239: exclusion "store" must say 'pending owner', got ""
+        glossary_round1_test.go:249: want LowerMinCards 10 and a stop-word list, got 0 / 0 words
+    glossary_round1_test.go:281: implementation detail not caught: "parsed by parseFinding"
+    glossary_round1_test.go:281: implementation detail not caught: "the fooBar value"
+    glossary_round1_test.go:281: implementation detail not caught: "calls run() first"
+    glossary_round1_test.go:281: implementation detail not caught: "set EVIDENCE_DIR first"
+    glossary_round1_test.go:281: implementation detail not caught: "a value in ANOTHER_VAR_NAME"
+    glossary_round1_test.go:281: implementation detail not caught: "hosted at example.com"
+    glossary_round1_test.go:281: implementation detail not caught: "see example.org/page"
+    glossary_round1_test.go:281: implementation detail not caught: "wrapped in <code>x</code>"
+    glossary_round1_test.go:281: implementation detail not caught: "a ~~~ fence"
+    glossary_round1_test.go:281: implementation detail not caught: "built by the Makefile"
+    glossary_round1_test.go:281: implementation detail not caught: "a Dockerfile step"
+    glossary_round1_test.go:281: implementation detail not caught: "stored under data/receipts"
+    glossary_round1_test.go:281: implementation detail not caught: "kept in var/log"
+    glossary_round1_test.go:281: implementation detail not caught: "listed in config/policy"
+    glossary_round1_test.go:281: implementation detail not caught: "via Hugging Face"
+    glossary_round1_test.go:281: implementation detail not caught: "using fastembed"
+    glossary_round1_test.go:281: implementation detail not caught: "an ONNX model"
+    glossary_round1_test.go:281: implementation detail not caught: "scanned by Trivy"
+    glossary_round1_test.go:281: implementation detail not caught: "scanned by Semgrep"
+    glossary_round1_test.go:281: implementation detail not caught: "cached in Redis"
+    glossary_round1_test.go:281: implementation detail not caught: "published to Kafka"
+```
+
+Two cases of `StructureAndProse` passed already ("belongs-to sentence differs in a letter": the substring check existed). F6 passes at RED as noted.

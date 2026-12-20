@@ -38,6 +38,11 @@ type GlossarySpec struct {
 	Cards     []Card
 	Lexicon   []LexTerm
 	Excluded  map[string]string // token -> reason it is not a domain term
+	// LowerMinCards and StopWords configure the lowercase-word frequency net:
+	// a lowercase word of 5+ letters used in at least LowerMinCards distinct
+	// cards must be a lexicon term, a stop word or a reasoned exclusion.
+	LowerMinCards int
+	StopWords     map[string]bool
 }
 
 // ExtractedTerm is one candidate found in the cards and where it resolved
