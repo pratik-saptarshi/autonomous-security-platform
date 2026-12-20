@@ -160,7 +160,7 @@ func TestTerminologyLint(t *testing.T) {
 	})
 
 	t.Run("not configured reports SKIP, never PASS", func(t *testing.T) {
-		out := RunTerminologyLint(t.TempDir(), "eval/terminology/config.json", func() (*TermCatalog, error) { return testCatalog(), nil })
+		out := RunTerminologyLint(t.TempDir(), "eval/model/terminology-lint/config.json", func() (*TermCatalog, error) { return testCatalog(), nil })
 		if out.Status != TermSkip || !strings.Contains(out.Reason, "configuration") {
 			t.Fatalf("outcome = %+v, want SKIP naming the missing configuration", out)
 		}
@@ -283,7 +283,7 @@ func TestTerminologyLintTable(t *testing.T) {
 		{"grounding from another term's cell", replaceOnce(t, cleanTSV(), "database dump\tSnapshot\tnot a database dump", "database dump\tReceipt\tnot a database dump"), "not in the \"Not this\" cell of Receipt"},
 		{"upper-case banned word", replaceOnce(t, cleanTSV(), "alert\tFinding", "Alert\tFinding"), "lower-case letters, digits and single spaces"},
 		{"punctuation in the banned word", replaceOnce(t, cleanTSV(), "alert\tFinding", "alert!\tFinding"), "lower-case letters, digits and single spaces"},
-		{"double space in a phrase", replaceOnce(t, cleanTSV(), "ignore flag", "ignore  flag"), "lower-case letters, digits and single spaces"},
+		{"double space in a phrase", replaceOnce(t, cleanTSV(), "ignore flag\tException", "ignore  flag\tException"), "lower-case letters, digits and single spaces"},
 		{"five-word phrase", replaceOnce(t, cleanTSV(), "database dump\tSnapshot\tnot a database dump", "a b c d e\tSnapshot\tnot a database dump"), "at most four words"},
 	}
 	for _, c := range bad {

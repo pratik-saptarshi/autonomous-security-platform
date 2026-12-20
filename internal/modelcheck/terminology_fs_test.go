@@ -12,7 +12,7 @@ import (
 // TASK-0096 file-system level tests of the terminology lint. Names start with
 // TestTerminologyLint so the registered runner runs them.
 
-const cfgRel = "eval/terminology/config.json"
+const cfgRel = "eval/model/terminology-lint/config.json"
 
 func writeTree(t *testing.T, root string, files map[string]string) {
 	t.Helper()
