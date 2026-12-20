@@ -137,7 +137,7 @@ Checker mutations (full package suite run with the mutant; each caught by the na
 4. Discovery net (so the fixed lexicon cannot hide a new word): after removing task/sub/feature/capability ids, every ALL-CAPS token (3+ chars) used in 3 or more distinct cards, and every CamelCase token other than `Test*` function names, must match a lexicon pattern or carry a reasoned entry in `DefaultExcluded` (build-loop words RED/GREEN/REFACTOR/TDD; product/tool/format names API, CLI, MCP, OPA, SARIF, SBOM, GitHub, DefectDojo, OpenCode, RiskRancher, SecObserve; CVE; KPI, RTO). An exclusion with no reason, or one matching no token in the cards, fails.
 5. Local entries may never redefine a canonical term (name equal to the term, its plural or short form); `Run record` may not be defined as a receipt (A4-R5).
 
-Does not catch: ordinary-English domain words absent from the lexicon and used in fewer than 3 cards (for example a lower-case noun the cards use twice); ALL-CAPS tokens in only 1–2 cards; misspellings; a term whose glossary definition is wrong but present. It proves that the listed candidates resolve, not that every word in the cards is defined. "Gate" matches all 78 cards (each says "per-task review gate"), so its card count is inflated; "Evidence object" matches the generic word "evidence".
+Superseded by "Fix round 1 — what the rule does not catch" below, which matches the code exactly.
 
 ### Candidate terms and resolution (from the real run)
 
@@ -287,3 +287,93 @@ FAIL
 ```
 
 Two cases of `StructureAndProse` passed already ("belongs-to sentence differs in a letter": the substring check existed). F6 passes at RED as noted.
+
+## Fix round 1 — GREEN
+
+Commit `26bc205 fix(modelcheck)` (after RED `81629e3`). Changes:
+
+- **F1.** `checkStructure` pins each glossary file: the title line `# Glossary — <Context>`, exactly one context-statement line (exact sentence), the three headings `Canonical terms`, `Context terms`, `Sharpening notes` in that order and no others, tables under them, and no other text (prose, fences, extra sections are rejected, and scanned so the message names the implementation detail). Term names, definitions, "not this" cells and sharpening notes are all scanned. Verbatim canonical rows are exempt (only a canonical row that differs from the plan, or an unknown row, is scanned).
+- **F2.** A sharpening row may not carry a canonical term's name (name, plural, short form like `VEX`, case-insensitive). The run-record check now runs on Context terms definitions and Sharpening notes, and rejects the word "receipt" and also "signed" together with "gate evaluation". The real Run record note was reworded accordingly ("It records a run of the platform, not a gate evaluation.").
+- **F3.** Lowercase frequency net (below) with stop words, new lexicon entries and reasoned exclusions.
+- **F4.** Deny set widened (below).
+- **F6.** Guard now tested (`CanonicalWithoutLexiconEntry`, plan gains a tenth term); it passed at RED, so it is proven by mutation M5.
+- **F9.** Exception budget "not this" now reads "Not a reporting threshold, and no repository-wide Critical exception can be constructed." (plan §2.3 wording).
+
+### Results (committed `26bc205`)
+
+```
+$ go test -count=1 ./internal/modelcheck
+ok  	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.951s
+$ go vet ./...            -> vet ok
+$ gofmt -l .              -> (empty)
+$ go run ./cmd/doclint    -> doclint: ok
+$ go run ./cmd/vendorpin verify -all -> vendorpin verify: ok
+$ go run ./cmd/skillindex verify     -> skillindex verify: ok
+$ go run ./cmd/evalpromote audit 105eeb6 HEAD -> evalpromote: ok
+$ bash scripts/eval/bootstrap.sh  -> == result: 75 passed, 1 failed ==
+```
+
+The one bootstrap failure is again the pre-existing root-only `skillindex` `TestBuildFailureKeepsPreviousOutput` (this sandbox runs as uid 0). `eval/index.json` `files` for the eval gained `internal/modelcheck/glossary_round1_test.go`.
+
+### Mutation proofs (round 1; full package suite with the mutant, each restored)
+
+| Mutant | Caught by |
+|---|---|
+| M1 structure check disabled | `StructureAndProse` cases (appended prose, extra section, …) |
+| M2 sharpening canonical-name check disabled | `SharpeningAndRunRecord` Receipt / Hard Floor / `findings` / `VEX` rows |
+| M3 run-record check on sharpening disabled | `RealFileProbes/real_Run_record_note_edited_to_say_receipt`, `SharpeningAndRunRecord` |
+| M4 lowercase net disabled | `LowercaseNet/an_unlisted_lowercase_word_used_in_enough_cards_fails` |
+| M5 "canonical term has no lexicon entry" guard disabled (F6) | `CanonicalWithoutLexiconEntry` |
+| M6 "signed + gate evaluation" clause removed | two `SharpeningAndRunRecord` cases |
+
+### Widened deny set (F4)
+
+Added to the earlier set: CamelCase identifiers, `()` call shapes, ALL_CAPS_WITH_UNDERSCORE shapes (the named outcome `EXECUTION_ERROR` is allowed), bare domain names (word.tld), `<code>` and `~~~`, build-file words (Makefile, Dockerfile, Jenkinsfile, Procfile, Gemfile, Vagrantfile, Rakefile, CODEOWNERS), single-slash paths under a fixed directory list (data/, var/, config/, receipts/, snapshots/, …), and tool names from the dependency register (Hugging Face, fastembed, ONNX, NeuroStrata, Trivy, Semgrep, Redis, Kafka, Terraform, npm, git, curl). Tests pin that `Governance / Reporting`, `D4`, `P9`, `e.g.`, `KEV-listed`, `true/false`, `and/or`, `upstream/downstream` do not trip it. **A fixed deny set can never prove absence of implementation detail**: it catches the shapes and names listed and nothing else.
+
+### Lowercase-word net (F3) and its resolution
+
+Rule: after removing task ids, every lowercase word of 5+ letters (`\b[a-z]{5,}\b`, case-sensitive so ALL-CAPS and Capitalised words are not seen) used in 10 or more distinct cards must match a lexicon pattern, be in `DefaultStopWords` (ordinary English, card boilerplate, build-loop and test vocabulary), or have a reasoned entry in `DefaultExcluded`. A flagged word fails by name; an exclusion with no reason, or matching no token in the cards, fails.
+
+Words the net flagged on the real cards (before resolution) and how each resolved:
+
+| Word(s) | Cards | Resolution |
+|---|---|---|
+| verification, verified, verify | 25 / 14 / 11 (entry total 36) | new lexicon entry **Verification** (Evidence Context term, grounded in plan §2.3: "parsed" and "verified" are different states; hash + signature pairing) |
+| signature, signed, signing | 11 / 24 / 17 (entry total 34) | new lexicon entry **Signature** (Evidence Context term; P3 hashing ≠ signing, plan §2.3) |
+| event(s) | 13 | new lexicon entry **Domain event** (Evidence Context term, grounded in plan §2.4) |
+| scope | 13 (entry total 17) | new lexicon entry **Scope** as a Sharpening note in the Exception glossary: the plan §2.3 sense (exception scope) is the only one defined; agent scopes and task scope are not (owner question 8) |
+| component, domain, governance, identity, policy | 12 / 15 / 12 / 13 / 19 | reasoned exclusion: bounded-context names, defined in `GLOSSARY-MAP.md` |
+| kernel, service, controlplane | 23 / 12 / 10 | reasoned exclusion: architecture component names |
+| pilot, pinned, upstream, canonical, reason | 24 / 15 / 13 / 14 / 13 | reasoned exclusions (programme, supply-chain, relationship-pattern, qualifier, ordinary word) |
+| agents, artifact, digest, contract, decision, store, closed | 10 / 21 / 21 / 18 / 23 / 25 / 11 | **interim reasoned exclusions, each saying "pending owner"** — not grounded in plan v2 §2 or A1–A5, so not defined (owner questions 9–14) |
+| ~85 other words (above, because, fixture, golden, release, …) | various | stop words (`DefaultStopWords`) |
+
+Words already covered by existing lexicon entries (finding, disposition, exception, receipt, snapshot, ledger, bundle, evaluation, evidence, provenance, freshness, outcome, …) are not listed. Tightening not done: **"Gate" still matches 78 of 78 cards** (boilerplate "per-task review gate") and **"Evidence object" matches the generic word "evidence" (31 cards)**; both card counts are inflated and say nothing about use of the defined sense.
+
+### Fix round 1 — what the rule does not catch (matches the code)
+
+- Lowercase words of 5+ letters used in fewer than 10 distinct cards, and lowercase words shorter than 5 letters, at any frequency.
+- Capitalised words mid-sentence and Title Case phrases (the net sees only lowercase-initial words).
+- ALL-CAPS tokens used in fewer than 3 distinct cards.
+- Compound or synonym semantic redefinitions (review finding F5): e.g. a local entry that restates a canonical definition under another name ("sign-off record" for Receipt) is not detected; only the name, plural and short form of a canonical term are guarded.
+- Implementation details outside the fixed deny set (F4 limit above), and wrong or misleading prose in a context-local definition.
+- The fixed lexicon proves only that the listed candidates resolve; a stop word could hide a domain word (stop words are a reviewed list, not derived).
+
+Review finding F7 is not addressed (as instructed); its limit is the one stated in the previous bullet.
+
+## Owner questions added in fix round 1
+
+(continuing the list above)
+8. "Scope": agent permission scopes and task scope are used in the cards; only the exception-scope sense (plan §2.3) is defined. Rule on the others.
+9. "Agents" (CAP-9 agent surface): plan v2 maps no context; define or leave.
+10. "Artifact": synonym of Evidence object, or a separate term?
+11. "Digest": hash vocabulary; part of Evidence object or a term of its own?
+12. "Contract" (canonical contract, versioned contracts): which context owns it?
+13. "Decision": gate decision (Outcome) vs owner decisions and decision records.
+14. "Store" (sole-writer store, evidence store) and "closed" ("fail closed", P4/P5): which context owns the vocabulary, and does "fail closed" get an entry?
+
+## Not verified (round 1)
+
+- Re-review is run 4 and not done by me. New definitions (Verification, Signature, Domain event, Scope note, rewording of Run record) are my prose from plan §2.3/§2.4, P3 and A4-R5, unreviewed.
+- `eval-promotion` CI job (PR-only) not run; offline `evalpromote audit` ok.
+- Bootstrap ran on the `26bc205` tree; this report commit changes only a Markdown file.
