@@ -42,6 +42,9 @@ func patternPhrases(p string) []string {
 
 func checkWidths(t Table, label string) []error {
 	var errs []error
+	if t.SepCells != len(t.Header) {
+		errs = append(errs, fmt.Errorf("%s table separator has %d cells, want %d", label, t.SepCells, len(t.Header)))
+	}
 	for i, r := range t.Rows {
 		if len(r) != len(t.Header) {
 			errs = append(errs, fmt.Errorf("%s table row %d has %d cells, want %d", label, i+1, len(r), len(t.Header)))

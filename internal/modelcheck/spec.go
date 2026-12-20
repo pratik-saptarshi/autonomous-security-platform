@@ -82,11 +82,19 @@ func LoadSpec(planHTML, breakdownHTML []byte) (*Spec, error) {
 	if e := strings.Index(rel, "</table>"); e >= 0 {
 		rel = rel[:e]
 	}
+	dataRows := strings.Count(rel, "<tr><td")
 	for _, m := range relRowRe.FindAllStringSubmatch(rel, -1) {
+		pat := strings.TrimSuffix(html.UnescapeString(strings.TrimSpace(m[2])), ".")
+		if strings.TrimSpace(pat) == "" {
+			return nil, fmt.Errorf("plan §2.1.1: relationship %q has an empty pattern lead", html.UnescapeString(strings.TrimSpace(m[1])))
+		}
 		s.Relationships = append(s.Relationships, RelSpec{
 			Name:    html.UnescapeString(strings.TrimSpace(m[1])),
-			Pattern: strings.TrimSuffix(html.UnescapeString(strings.TrimSpace(m[2])), "."),
+			Pattern: pat,
 		})
+	}
+	if dataRows != len(s.Relationships) {
+		return nil, fmt.Errorf("plan §2.1.1: %d table rows but only %d have a plain bold pattern lead (a lead unbolded or with a nested tag cannot be read)", dataRows, len(s.Relationships))
 	}
 	if len(s.Relationships) == 0 {
 		return nil, errors.New("plan: no relationship rows found in §2.1.1")

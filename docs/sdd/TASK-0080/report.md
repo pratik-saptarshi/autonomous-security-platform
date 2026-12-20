@@ -47,3 +47,7 @@ FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelchec
 FAIL
 ```
 Both mutants were reverted (check.go restored byte-identically).
+
+## Part A — GREEN
+
+Fix: `md.go` records the separator-row cell count (`Table.SepCells`); `checkWidths` rejects a separator whose width differs from the header ("<label> table separator has N cells, want M"); `LoadSpec` counts the §2.1.1 `<tr><td` rows, errors when the count differs from the rows with a plain bold lead ("N table rows but only M have a plain bold pattern lead") and rejects an empty lead ("empty pattern lead"). `go test -count=1 ./internal/modelcheck` is green (all TASK-0079 tests plus the new ones).

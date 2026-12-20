@@ -11,6 +11,8 @@ type Table struct {
 	Heading string
 	Header  []string
 	Rows    [][]string
+	// SepCells is the cell count of the separator row under the header.
+	SepCells int
 }
 
 // Col returns the index of the named header column, or -1.
@@ -74,7 +76,7 @@ func ParseTables(src []byte) []Table {
 			continue
 		}
 		if strings.HasPrefix(strings.TrimSpace(l), "|") && i+1 < len(lines) && isSeparator(lines[i+1]) {
-			t := Table{Heading: heading, Header: splitRow(l)}
+			t := Table{Heading: heading, Header: splitRow(l), SepCells: len(splitRow(lines[i+1]))}
 			i += 2
 			for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
 				t.Rows = append(t.Rows, splitRow(lines[i]))
