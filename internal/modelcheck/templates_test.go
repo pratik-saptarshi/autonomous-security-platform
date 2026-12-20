@@ -553,6 +553,10 @@ func TestTemplateConformanceCompletion(t *testing.T) {
 		_, refusals, _ := run(t, f, r.Base, r.Later)
 		wantRefused(t, refusals, "review-1.md")
 	})
+	t.Run("base equals head is not a range", func(t *testing.T) {
+		_, refusals, _ := run(t, all(), r.Later, r.Later)
+		wantRefused(t, refusals, "strict ancestor")
+	})
 	t.Run("unknown base", func(t *testing.T) {
 		_, refusals, _ := run(t, all(), "deadbeefdeadbeef", r.Later)
 		wantRefused(t, refusals, "commit range")
