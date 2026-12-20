@@ -32,7 +32,12 @@ var (
 	tagRe        = regexp.MustCompile(`<[^>]*>`)
 )
 
-const planSectionMarker = "2.1 Bounded-context map</h3>"
+const (
+	planSectionMarker = "2.1 Bounded-context map</h3>"
+	relSectionMarker  = "2.1.1 Context relationships</h3>"
+)
+
+var relRowRe = regexp.MustCompile(`<tr><td>([^<]+)</td><td><strong>([^<]*)</strong>`)
 
 // LoadSpec derives the Spec from the plan (§2.1 table) and breakdown
 // (capability headings) HTML.
@@ -67,6 +72,24 @@ func LoadSpec(planHTML, breakdownHTML []byte) (*Spec, error) {
 	}
 	if len(s.Contexts) == 0 {
 		return nil, errors.New("plan: no context rows found in §2.1")
+	}
+	rel := plan[i+len(planSectionMarker):]
+	k := strings.Index(rel, relSectionMarker)
+	if k < 0 {
+		return nil, fmt.Errorf("plan: section %q not found", relSectionMarker)
+	}
+	rel = rel[k+len(relSectionMarker):]
+	if e := strings.Index(rel, "</table>"); e >= 0 {
+		rel = rel[:e]
+	}
+	for _, m := range relRowRe.FindAllStringSubmatch(rel, -1) {
+		s.Relationships = append(s.Relationships, RelSpec{
+			Name:    html.UnescapeString(strings.TrimSpace(m[1])),
+			Pattern: strings.TrimSuffix(html.UnescapeString(strings.TrimSpace(m[2])), "."),
+		})
+	}
+	if len(s.Relationships) == 0 {
+		return nil, errors.New("plan: no relationship rows found in §2.1.1")
 	}
 	return &s, nil
 }

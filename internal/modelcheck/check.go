@@ -16,22 +16,38 @@ const (
 var capRefRe = regexp.MustCompile(`CAP-\d+\b`)
 var slugRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
-// expectedRelationship is one of the six relationships of plan v2 §2.1.1.
-// Patterns are matched as lower-case substrings of the Pattern cell; they are
-// the pattern names as the plan states them and must not be paraphrased.
-type expectedRelationship struct {
-	Name     string
-	Patterns []string
-	Terms    []string // substrings the Terms cell must contain
+// Relationship names and pattern names are derived from the plan's §2.1.1
+// table on every run (Spec.Relationships). Only this one extra requirement is
+// hard-coded: the plan's "second instance" sentence for the first relationship.
+var requiredTerms = map[string][]string{
+	"Dependency-Track → Component Domain": {"SecObserve → Application Domain"},
 }
 
-var relationships = []expectedRelationship{
-	{"Dependency-Track → Component Domain", []string{"anti-corruption layer"}, []string{"SecObserve → Application Domain"}},
-	{"Component / Application → Policy", []string{"upstream/downstream", "conformist downstream"}, nil},
-	{"Exception Domain → Policy", []string{"upstream/downstream"}, nil},
-	{"All contexts → Identity", []string{"conformist on keys only"}, nil},
-	{"All contexts → Evidence", []string{"shared transport discipline"}, nil},
-	{"Governance / Reporting ← all", []string{"downstream projection"}, nil},
+// patternPhrases splits the plan's pattern lead ("Upstream/downstream with
+// conformist downstream", "Shared transport discipline, not a shared kernel
+// of domain logic") into the phrases the map's Pattern cell must contain.
+func patternPhrases(p string) []string {
+	p = strings.ToLower(p)
+	if i := strings.Index(p, ", not "); i >= 0 {
+		p = p[:i]
+	}
+	var out []string
+	for _, s := range strings.Split(p, " with ") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func checkWidths(t Table, label string) []error {
+	var errs []error
+	for i, r := range t.Rows {
+		if len(r) != len(t.Header) {
+			errs = append(errs, fmt.Errorf("%s table row %d has %d cells, want %d", label, i+1, len(r), len(t.Header)))
+		}
+	}
+	return errs
 }
 
 type diagramEdge struct{ From, Label, To string }
@@ -89,6 +105,7 @@ func Check(mapSrc []byte, spec *Spec) []error {
 	if !ok {
 		addf(`no "Contexts" table`)
 	} else {
+		errs = append(errs, checkWidths(ct, "Contexts")...)
 		ni, ki, si, gi := ct.Col("Context"), ct.Col("Kind"), ct.Col("Slug"), ct.Col("Glossary location")
 		if ni < 0 || ki < 0 || si < 0 || gi < 0 {
 			addf(`"Contexts" table needs columns Context, Slug, Kind, Glossary location (have %v)`, ct.Header)
@@ -143,6 +160,7 @@ func Check(mapSrc []byte, spec *Spec) []error {
 	if !ok {
 		addf(`no "Capability coverage" table`)
 	} else {
+		errs = append(errs, checkWidths(kt, "Capability coverage")...)
 		ci, ni, xi, bi, ji := kt.Col("Capability"), kt.Col("Name"), kt.Col("Contexts"), kt.Col("Basis"), kt.Col("Justification")
 		if ci < 0 || ni < 0 || xi < 0 || bi < 0 || ji < 0 {
 			addf(`"Capability coverage" table needs columns Capability, Name, Contexts, Basis, Justification (have %v)`, kt.Header)
@@ -224,23 +242,38 @@ func Check(mapSrc []byte, spec *Spec) []error {
 		if ri < 0 || pi < 0 || ti < 0 {
 			addf(`"Relationships" table needs columns Relationship, Pattern, Terms (have %v)`, rt.Header)
 		} else {
+			errs = append(errs, checkWidths(rt, "Relationships")...)
+			if len(spec.Relationships) == 0 {
+				addf("spec has no relationships (plan §2.1.1 table not loaded)")
+			}
+			planRel := map[string]bool{}
+			for _, e := range spec.Relationships {
+				planRel[e.Name] = true
+			}
 			byName := map[string][]string{}
 			for _, r := range rt.Rows {
-				byName[cell(r, ri)] = r
+				n := cell(r, ri)
+				if _, dup := byName[n]; dup {
+					addf("relationship %q listed twice", n)
+				}
+				byName[n] = r
+				if !planRel[n] {
+					addf("unknown relationship %q (not in plan §2.1.1)", n)
+				}
 			}
-			for _, e := range relationships {
+			for _, e := range spec.Relationships {
 				r, present := byName[e.Name]
 				if !present {
 					addf("relationship %q missing", e.Name)
 					continue
 				}
 				pat := strings.ToLower(cell(r, pi))
-				for _, p := range e.Patterns {
+				for _, p := range patternPhrases(e.Pattern) {
 					if !strings.Contains(pat, p) {
 						addf("relationship %q: pattern %q lacks %q", e.Name, cell(r, pi), p)
 					}
 				}
-				for _, term := range e.Terms {
+				for _, term := range requiredTerms[e.Name] {
 					if !strings.Contains(cell(r, ti), term) {
 						addf("relationship %q: terms must name %q", e.Name, term)
 					}

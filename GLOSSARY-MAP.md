@@ -75,7 +75,7 @@ The Canonical Event Ledger is the Evidence Domain's transport. The Evidence Doma
 | Exception Domain → Policy | upstream/downstream | Policy consumes the exception snapshot and revocation feed as signed evidence. It can refuse a stale or unsigned snapshot (INDETERMINATE); it can never create, extend or forgive an exception. |
 | All contexts → Identity | conformist on keys only | Contexts adopt the canonical entity key verbatim; alias resolution and quarantine are the Identity Domain's alone. A context that invents a local join key has forked the model. |
 | All contexts → Evidence | shared transport discipline | Not a shared kernel of domain logic. Everything that crosses a context boundary as a claim is an evidence object: hashed, signed, retained. Evidence owns authenticity, never meaning. |
-| Governance / Reporting ← all | downstream projection, read-only | Governance / Reporting is downstream of every other context and projects their events; it writes nothing back. |
+| Governance / Reporting ← all | downstream projection, read-only | Consumes domain events only. It may detect drift (a projection disagreeing with a signed snapshot) and must report it; it may never resolve drift by writing back. |
 
 ## Owner decisions pending
 

@@ -126,3 +126,11 @@ FAIL
 FAIL	github.com/pratik-saptarshi/autonomous-security-platform/internal/modelcheck	0.002s
 FAIL
 ```
+
+## Fix round 1 — GREEN, derived vs hard-coded, accepted residuals
+
+Fix commit: `feat(modelcheck): derive relationships ...` (after RED `c2a6ccf`). Changes: `LoadSpec` now also reads the plan §2.1.1 relationship table (name and the bold pattern lead) and fails closed if it is missing; `Check` uses `Spec.Relationships` (no hard-coded relationship list), rejects unknown and duplicate relationship rows, rejects any table row whose cell count differs from the header (Contexts, Capability coverage, Relationships), and fails closed with "spec has no relationships". The sixth relationship's Terms in the map again carry the plan's detective-only drift wording.
+
+Derived on every run: capability ids/names (breakdown), contexts/kinds/capability mappings (plan §2.1), the six relationship names and pattern names (plan §2.1.1 table; the pattern phrases are the lower-cased lead split on " with " and cut at ", not "). Hard-coded, and why: the eleven labelled diagram edges (`diagramEdges`; the plan holds the diagram only as ASCII art, so a change to it is NOT detected and the list is checked against §2.1.1 by eye), and the requirement that the first relationship's Terms name "SecObserve → Application Domain" (`requiredTerms`; plan prose). Recorded in `doc.go`.
+
+Accepted residuals (findings 6, 7, 9): checker not changed for them; they stand as reviewed and accepted. The empty-document guard (finding 5) was already correct; the new test pins its exact message "no GLOSSARY-MAP: document is empty".
