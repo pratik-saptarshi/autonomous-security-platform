@@ -109,12 +109,25 @@ func CompleteTask(root, task, base, head string, g Git) (string, []string, error
 	if !reTaskID.MatchString(task) {
 		return "", nil, fmt.Errorf("task %q is not of the form TASK-<4 digits>", task)
 	}
+	if !reHash.MatchString(base) || !reHash.MatchString(head) {
+		return "", nil, fmt.Errorf("base and head must be commit hashes of 7 to 40 lowercase hex digits (got %q and %q); names such as HEAD or a branch are not accepted", base, head)
+	}
 	dir := filepath.Join(root, "docs", "sdd", task)
+	if _, err := checkDirChain(root, "docs", "sdd", task); err != nil {
+		if r, ok := asRefusal(err); ok {
+			return "", []string{r.msg}, nil
+		}
+		return "", nil, err
+	}
 	var refuse []string
 	read := func(name string) []byte {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := readRegular(filepath.Join(dir, name))
 		if err != nil {
-			refuse = append(refuse, fmt.Sprintf("missing artifact %s: %s has no readable %s", name, dir, name))
+			if r, ok := asRefusal(err); ok {
+				refuse = append(refuse, r.msg)
+			} else {
+				refuse = append(refuse, fmt.Sprintf("missing artifact %s: %s has no readable %s", name, dir, name))
+			}
 			return nil
 		}
 		return b
@@ -158,9 +171,13 @@ func CompleteTask(root, task, base, head string, g Git) (string, []string, error
 		refuse = append(refuse, "missing artifact: no review-<n>.md file (a review round is review-1.md, review-2.md, ...)")
 	}
 	for i, r := range reviews {
-		b, err := os.ReadFile(filepath.Join(dir, r.name))
+		b, err := readRegular(filepath.Join(dir, r.name))
 		if err != nil {
-			refuse = append(refuse, fmt.Sprintf("%s: unreadable: %v", r.name, err))
+			if fr, ok := asRefusal(err); ok {
+				refuse = append(refuse, fr.msg)
+			} else {
+				refuse = append(refuse, fmt.Sprintf("%s: unreadable: %v", r.name, err))
+			}
 			continue
 		}
 		for _, f := range CheckReview(b) {
@@ -272,8 +289,11 @@ func RunSDDGate(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		path := fset.Arg(0)
-		b, err := os.ReadFile(path)
+		b, err := readChecked(path)
 		if err != nil {
+			if r, ok := asRefusal(err); ok {
+				return refused([]string{r.msg})
+			}
 			return fail(err)
 		}
 		var fs []string
@@ -344,14 +364,14 @@ func RunSDDGate(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		if *specFile != "" {
-			b, err := os.ReadFile(*specFile)
+			b, err := readRegular(*specFile)
 			if err != nil {
 				return fail(err)
 			}
 			p.SpecExcerpt = string(b)
 		}
 		if *cardFile != "" {
-			b, err := os.ReadFile(*cardFile)
+			b, err := readRegular(*cardFile)
 			if err != nil {
 				return fail(err)
 			}
@@ -361,7 +381,7 @@ func RunSDDGate(args []string, stdout, stderr io.Writer) int {
 		if _, fs := GenerateBrief("", p); len(fs) > 0 {
 			return refused(fs)
 		}
-		tpl, err := os.ReadFile(filepath.Join(*root, "docs", "sdd", "templates", "brief.md"))
+		tpl, err := readTemplate(*root)
 		if err != nil {
 			return fail(fmt.Errorf("brief template: %w (no template means no brief; this is not a skip)", err))
 		}
@@ -369,14 +389,11 @@ func RunSDDGate(args []string, stdout, stderr io.Writer) int {
 		if len(fs) > 0 {
 			return refused(fs)
 		}
-		dst := filepath.Join(*root, "docs", "sdd", p.Task, "brief.md")
-		if _, err := os.Stat(dst); err == nil {
-			return refused([]string{dst + " already exists; the generator never overwrites"})
-		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return fail(err)
-		}
-		if err := os.WriteFile(dst, []byte(out), 0o644); err != nil {
+		dst, err := writeBrief(*root, p.Task, out)
+		if err != nil {
+			if r, ok := asRefusal(err); ok {
+				return refused([]string{r.msg})
+			}
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "wrote %s (conforms only once every placeholder is filled: run check-brief)\n", dst)
@@ -384,4 +401,35 @@ func RunSDDGate(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprint(stderr, sddgateUsage)
 	return 2
+}
+
+// readTemplate reads docs/sdd/templates/brief.md under root through the
+// filesystem guards; every problem is an execution error.
+func readTemplate(root string) ([]byte, error) {
+	if _, err := checkDirChain(root, "docs", "sdd", "templates"); err != nil {
+		return nil, err
+	}
+	return readRegular(filepath.Join(root, "docs", "sdd", "templates", "brief.md"))
+}
+
+// writeBrief creates docs/sdd/<task>/brief.md under root. Directory
+// components are Lstat-ed (a symlink is refused) and the file is created with
+// O_EXCL, which neither overwrites nor follows a symlink, dangling or not.
+func writeBrief(root, task, content string) (string, error) {
+	dst := filepath.Join(root, "docs", "sdd", task, "brief.md")
+	if err := ensureDirChain(root, "docs", "sdd", task); err != nil {
+		return dst, err
+	}
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if os.IsExist(err) {
+			return dst, &fsRefusal{dst + " already exists; the generator never overwrites"}
+		}
+		return dst, err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		return dst, err
+	}
+	return dst, f.Close()
 }

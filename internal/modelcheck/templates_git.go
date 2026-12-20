@@ -58,7 +58,7 @@ func (g Git) ready() error {
 
 // resolve returns the full hash of the commit named by h, or "" when unknown.
 func (g Git) resolve(h string) (string, error) {
-	out, code, err := g.run("rev-parse", "--verify", "--quiet", h+"^{commit}")
+	out, code, err := g.run("rev-parse", "--verify", "--quiet", "--end-of-options", h+"^{commit}")
 	if err != nil {
 		return "", err
 	}
@@ -70,7 +70,7 @@ func (g Git) resolve(h string) (string, error) {
 
 // isAncestor reports whether a is an ancestor of (or equal to) b.
 func (g Git) isAncestor(a, b string) (bool, error) {
-	_, code, err := g.run("merge-base", "--is-ancestor", a, b)
+	_, code, err := g.run("merge-base", "--is-ancestor", "--end-of-options", a, b)
 	if err != nil {
 		return false, err
 	}
