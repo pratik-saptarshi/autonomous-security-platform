@@ -48,3 +48,24 @@ Registered eval (already in `eval/index.json`, status `planned`; provenance `doc
 ## Independently stated RED reason
 
 Before implementation `internal/modelcheck` has no template validator and `cmd/sddgate` does not exist. Create a compiling stub validator/generator that accepts everything (and the failing eval) FIRST: `TestTemplateConformance` must fail because the stub accepts a brief missing its spec excerpt (and the other pillar-missing fixtures), not because of a compile error.
+
+## Spec excerpt
+Source: docs/plans/2026-12-08-execution-plan-v2.html, TASK-0097 card (Acceptance), quoted again in the task card above
+> Acceptance: the SDD workspace templates (implementer brief, task report, reviewer brief, ledger) carry the five pillar checks as mandatory fields — a brief cannot be generated without a spec excerpt + story anchor (for a task under an INTERNAL feature, the task-level fixture anchor stands in for the story anchor — §1 P-SPEC exception), a report cannot be filed without the eval failing-run record and RED/GREEN evidence, a review cannot be filed without separate spec-compliance and quality verdicts and the domain-model check result; the ledger completion helper refuses a completion line whose task lacks all three artifacts.
+
+## Anchor
+Feature class: INTERNAL
+Fixture anchor: eval/model/pillar-template-conformance
+
+## Eval
+Eval id: eval/model/pillar-template-conformance
+Eval path: go test ./internal/modelcheck -run TestTemplateConformance
+
+## Domain-model check
+Documentation and build-lane tooling only: no glossary term, aggregate or context boundary is introduced beyond the SDD process words; state the answer in the report.
+
+## Library skills
+Pack recorded above ("Library skills for this task"): test-driven-development, verification-before-completion, different-family-reviewer; about 4k tokens.
+
+## Run budget
+Run 1 of at most 4 (hard cap of 4 agent runs including reviews).
