@@ -29,7 +29,7 @@ Files:
 
 Interfaces:
 - Add a tree-presence helper using `git ls-tree -z --full-tree <commit> -- eval/index.json` (and a parent-path check as needed).
-- Change `indexAt` to return presence and resolved content in a form that also lets `Run` print the merge-base SHA already resolved by `auditRevisions` (e.g. `indexAt` returns `(idx *Index, present bool, err error)` and `auditRevisions` returns `(initialRegistration bool, err error)` while `Run` keeps/prints `mergeBase` SHA it already has; or `auditRevisions` returns merge-base too). The implementation PR must pin this shape in tests; do not lose merge-base SHA.
+- Change `indexAt` to return presence: `(idx *Index, present bool, err error)`. `auditRevisions` currently computes `mb` internally and returns `([]error, error)`; it must also return the resolved merge-base SHA and the initial-registration signal, e.g. `(problems []error, initialBase string, initialRegistration bool, err error)` (or a small struct). `Run` does not have `mergeBase` today, so do not claim it already does. The implementation PR must pin this shape in tests; do not lose `problems` or the merge-base SHA.
 - Let `auditRevisions` substitute `&Index{SchemaVersion: IndexSchemaVersion}` only for a genuinely absent merge-base registry and report `initialRegistration bool` to `Run`.
 - Keep `CheckPromotion` API and nil-index fail-closed contract unchanged.
 - `Run` prints an initial-registration stdout note before the final `evalpromote: ok`; wording must be pinned by test and must include the resolved merge-base SHA.
@@ -68,23 +68,23 @@ Negative controls:
 - N7: head registry absent, base absent or present → exit 2.
 - N8: head malformed/symlink/directory/executable/gitlink → exit 2.
 - N9: merge-base absent but base tip present → exit 2 (recommended tip condition; owner decision required before implementation — if rejected, remove N9 and revise P3/initial-registration scope explicitly).
-- N10: unknown revision, non-git root, or helper-level ls-tree error → exit 2.
+- N10: unknown revision, non-git root, or helper-level ls-tree error → exit 2; the helper-level case requires a direct unit test of the presence helper because `Run`-level unknown revision/non-git root fails at `git merge-base` before `indexAt`.
 - N11: parseable wrong-mode fixture (e.g. valid JSON content reachable only through wrong mode/path shape where applicable) must still fail for mode/shape reason, not parse success.
 
 Mutation proofs for independent reviewer (each must fail for the stated reason):
-- Treat any `git ls-tree`/helper error as absent → N3–N6, N6b, N10 must fail with exit-2/absence confusion.
+- Treat any `git ls-tree`/helper error as absent → N6, N6b, and the direct helper-level N10 unit test must fail (N3–N5 fail in ParseIndex, not in ls-tree; Run-level N10 fails at merge-base).
 - Drop `--full-tree` → P6 must fail.
 - Drop tip check → N9 must fail (if tip condition approved).
-- Drop mode/type check → N6/N8/N11 must fail for wrong reason.
+- Drop mode/type check → N6/N8/N11 tests must fail; N6/N8 must assert mode-rejection diagnostics so JSON-parse failures cannot mask a dropped mode check, and N11 executable valid JSON would otherwise exit 0.
 - Treat empty ls-tree as absent without parent validation → N6b must fail.
 
 No workflow or `internal/ciworkflow` text change is planned; the CI job line stays identical.
 
 ## Review, budget, and sequencing
 
-- Required-check executable code: no docs-only exemption. **Operative default is full 6A** (three fresh different-family panelists + fresh independent judge, ~7–9 runs) with investigation requirement satisfied by the existing Phase 0/F21 evidence plus preserved RED proof and reviewer first-hand reproduction. Sonnet's proportional scope **B** (implementer + two independent reviewers, no judge, ~5 runs) is a recommendation only; it is **not authorized**. Any relaxation requires a dated owner ruling that names exactly which controls are replaced (panel/judge count, investigation requirement, push conditions), preserves separate spec/quality verdicts, mutation verification, and re-review after fixes.
+- Required-check executable code: no docs-only exemption. **Operative default is full 6A** (three fresh different-family panelists + fresh independent judge, ~7–9 runs). The F21 investigation basis (PR #27 CI log, Codex P1, local git semantics, preserved RED proof, reviewer first-hand reproduction) is documented, but Phase 0 verified only F01–F20; whether it satisfies the Phase 0 investigation requirement for F21 needs an explicit owner ruling. No fresh investigator is dispatched by this addendum without that ruling. Sonnet's proportional scope **B** (implementer + two independent reviewers, no judge, ~5 runs) is a recommendation only; it is **not authorized**. Any relaxation requires a dated owner ruling that names exactly which controls are replaced (panel/judge count, investigation requirement, push conditions), preserves separate spec/quality verdicts, mutation verification, and re-review after fixes.
 - Family pairing: exclude Anthropic from F21 review (already heavily used and anchored by predicting F21). Suggested pairs (subject to owner seat authorization and family-map verification): implementer Mistral → OpenAI spec + Google test/mutation; implementer OpenAI → Google + Mistral. Controller must verify the live catalog, extend the owner-adopted family map (currently does not include `codex/gpt-6.1-terra`), and re-pin base before dispatch. No seat counts as independent until planned/executed model+session+family are recorded and match.
-- Charging bucket recommendation: named **F21 / SUB-0008.3 Option A directly-blocking reserve**, separate from TASK-0008 (which is already at 5 reported runs; runs 6+ need named rulings). Allowance is owner-pending: 7–9 runs under operative 6A default; 5 runs only if B is later owner-authorized. Reported spend is provisional 58 pending ledger reconciliation (includes this plan-review run); F21 is an incremental estimate against the ledger-confirmed balance at dispatch, not a fixed total.
+- Charging bucket recommendation: named **F21 / SUB-0008.3 Option A directly-blocking reserve**, separate from TASK-0008 (which is already at 5 reported runs; runs 6+ need named rulings). Allowance is owner-pending: 7–9 runs under operative 6A default; 5 runs only if B is later owner-authorized. Reported spend is provisional 58 pending ledger reconciliation (itemized: 53 baseline + 1 batch-1 consultation + 2 extra consultations + 1 plan review + 1 correction re-review); F21 is an incremental estimate against the ledger-confirmed balance at dispatch, not a fixed total.
 - Investigation: no fresh investigator dispatch is required by this addendum beyond existing evidence, but the implementation/review must preserve RED failure output and first-hand mutation/gate evidence; any owner ruling that relaxes investigation must be explicit.
 - Sequence: TASK-0079 → TASK-0080 → TASK-0097 (template/method fix first) → F21 gate-repair cluster and F18 before any bundle path as applicable → fresh green probe. F21 is not a precondition for ordinary `develop` PRs; it blocks the F17 re-probe and the first real promotion.
 - Do not implement F21 before TASK-0097; the stale implementer template (F14) must be corrected first, and no bootstrap exception was authorized.
@@ -108,11 +108,17 @@ No workflow or `internal/ciworkflow` text change is planned; the CI job line sta
 5. Rule that real `main` promotions require a true merge commit, not squash or rebase, if tip condition is adopted.
 6. Give fresh authorization for the green probe at that time (draft or ready) and decide whether to reply/resolve Codex thread.
 7. Complete the still-pending Option A scope matrix, calendar, expiry, metric/waivers, publication/adoption route for records, F14 template patch, and future allowance procedure before TASK-0097 is dispatched.
+8. Rule whether the F21 investigation basis (PR #27 log + Codex P1 + preserved RED) satisfies Phase 0, and approve the N6b invalid-parent and head mode checks.
+9. Reconcile TASK-0082/0092 "Include design work" with the 12-task M0-only slice, and resolve the `asp-*` rename-vs-add fork before registry edits.
+10. Extend the family map to every referenced seat (`codex/gpt-6.1-terra`, `codex/gpt-6.3-astra`, `antigravity/gemini-4-neon`, `opencode-go/iceman-contributor-free` if retained) and ratify the extra consultation/review runs.
 
 ## Acceptance criteria for F21
 
+### Candidate acceptance (before push/merge of the fix)
 - RED test evidence exists for P1/P2 exact missing-base failure before implementation.
-- All P1–P7 and N1–N10 tests pass; existing evalcorpus/ciworkflow suites remain green; mutation proofs fail as listed.
+- All P1–P7 and N1–N11 (including N6b) tests pass; existing evalcorpus/ciworkflow suites remain green; mutation proofs fail as listed for the intended reason.
 - `go vet`/tests, doclint, governed bootstrap, and full combined gate pass at the reviewed head; no workflow text change unless separately approved.
-- Independent reviewers (and judge if 6A) sign off all findings CLOSED; no push/merge without separate owner authorization.
-- Fresh green promotion probe completes with recorded checks and is closed unmerged; F17 evidence updated; no production promotion.
+- Independent reviewers (and judge under 6A) sign off all candidate-scope findings CLOSED; no push/merge without separate owner authorization.
+
+### Operational closure (after fix merge, separately authorized)
+- Fresh green promotion probe completes with recorded checks and is closed unmerged; F17 evidence updated; no production promotion. Candidate acceptance does not claim this.
