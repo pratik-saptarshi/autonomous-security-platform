@@ -28,21 +28,21 @@ Files:
 - Modify only after fix: `docs/deps/REQUIRED-CHECKS.md`, `docs/BRANCHING.md` one-line notes; `docs/sdd/panel-followups.md` appended dated note. No edits to adopted plans, historical TASK-0008 report, or PR #27 history.
 
 Interfaces:
-- Add a tree-presence helper using `git ls-tree -z --full-tree <commit> -- eval/index.json`.
-- Change `indexAt` to `(idx *Index, present bool, err error)`.
+- Add a tree-presence helper using `git ls-tree -z --full-tree <commit> -- eval/index.json` (and a parent-path check as needed).
+- Change `indexAt` to return presence and resolved content in a form that also lets `Run` print the merge-base SHA already resolved by `auditRevisions` (e.g. `indexAt` returns `(idx *Index, present bool, err error)` and `auditRevisions` returns `(initialRegistration bool, err error)` while `Run` keeps/prints `mergeBase` SHA it already has; or `auditRevisions` returns merge-base too). The implementation PR must pin this shape in tests; do not lose merge-base SHA.
 - Let `auditRevisions` substitute `&Index{SchemaVersion: IndexSchemaVersion}` only for a genuinely absent merge-base registry and report `initialRegistration bool` to `Run`.
 - Keep `CheckPromotion` API and nil-index fail-closed contract unchanged.
-- `Run` prints an initial-registration stdout note before the final `evalpromote: ok`; wording must be pinned by test.
+- `Run` prints an initial-registration stdout note before the final `evalpromote: ok`; wording must be pinned by test and must include the resolved merge-base SHA.
 
 Presence rules:
-- `git ls-tree` exit 0 with empty output means the path is genuinely absent.
-- A single `100644 blob <oid>\teval/index.json` record means present; then `git show` and strict `ParseIndex` apply.
-- Any other mode/type (symlink `120000`, tree `040000`, gitlink `160000`), multiple records, wrong path, or git error returns exit 2. Never treat an error as absence.
+- `git ls-tree -z --full-tree <commit> -- eval/index.json` exit 0 with a single `100644 blob <oid>\teval/index.json` record means present; then `git show` and strict `ParseIndex` apply.
+- Exit 0 with empty output means the target path is absent **only after** invalid-parent discrimination: if `eval` exists as a non-tree (blob/symlink/gitlink) or `eval/index.json` cannot exist because a parent path component is not a tree, treat as invalid tree state → exit 2 (not "absent"). The implementation must check parent component(s) (`git ls-tree -z --full-tree <commit> -- eval`) or equivalent explicit rule; add tests proving a non-directory parent does not trigger initial-registration.
+- Any other target mode/type (symlink `120000`, tree `040000`, gitlink `160000`, executable `100755`), multiple records, wrong path, malformed output, or git error returns exit 2. Never treat an error or ambiguous output as absence.
 - `--full-tree` is mandatory so `-root` from a repository subdirectory still resolves the full path.
 
-Initial-registration scope and tip condition:
-- Accept an absent merge-base registry only if the **BASE tip also lacks** `eval/index.json`; if the merge-base lacks it but the BASE tip has it (possible after squash/rebase-merged main), exit 2. This prevents every later promotion from silently degrading into an "everything is new" audit.
-- Head registry absence always exits 2 (base absent or present). Malformed/0-byte/wrong-schema/unknown-status head or base exits 2. Empty head `entries` is valid and exits 0.
+Initial-registration scope and tip condition (recommended; owner confirmation required before implementation):
+- Accept an absent merge-base registry only if the **BASE tip also lacks** `eval/index.json`; if the merge-base lacks it but the BASE tip has it (possible after squash/rebase-merged main), exit 2. This prevents every later promotion from silently degrading into an "everything is new" audit. If owner rejects this condition, the plan/tests must be revised before coding.
+- Head registry absence always exits 2 (base absent or present). Malformed/0-byte/wrong-schema/unknown-status head or base exits 2. Empty head `entries` is valid and exits 0 (pinned).
 - For initial registration, all head entries are new. `CheckPromotion`'s existing checks still require registry and a listed implementation file for new implemented/passing entries; new planned entries are allowed.
 - Honest limit: initial registration proves co-addition of registry and implementation files, not per-PR historical promotion attribution. A green re-probe proves the mechanical initial path only once; later merge-base-present promotions are not live-tested by this probe.
 
@@ -63,26 +63,29 @@ Positive cases (exit 0, stderr empty):
 
 Negative controls:
 - N1/N2: initial registration adds passing/implemented entry whose listed file exists at base and is not in the diff → exit 1.
-- N3–N6: merge-base registry malformed JSON, 0 bytes, wrong schema/unknown status, symlink/directory → exit 2.
+- N3–N6: merge-base registry malformed JSON, 0 bytes, wrong schema/unknown status, symlink (`120000`), directory (`040000`), executable blob (`100755`), or gitlink (`160000`) → exit 2.
+- N6b: `eval/index.json` path is absent but parent `eval` exists as a non-tree (or another non-directory parent condition) → exit 2, not initial-registration.
 - N7: head registry absent, base absent or present → exit 2.
-- N8: head malformed/symlink/directory → exit 2.
-- N9: merge-base absent but base tip present → exit 2 (if tip condition is approved).
+- N8: head malformed/symlink/directory/executable/gitlink → exit 2.
+- N9: merge-base absent but base tip present → exit 2 (recommended tip condition; owner decision required before implementation — if rejected, remove N9 and revise P3/initial-registration scope explicitly).
 - N10: unknown revision, non-git root, or helper-level ls-tree error → exit 2.
+- N11: parseable wrong-mode fixture (e.g. valid JSON content reachable only through wrong mode/path shape where applicable) must still fail for mode/shape reason, not parse success.
 
-Mutation proofs for independent reviewer:
-- Treat any error as absent → N3–N6, N10 must fail.
+Mutation proofs for independent reviewer (each must fail for the stated reason):
+- Treat any `git ls-tree`/helper error as absent → N3–N6, N6b, N10 must fail with exit-2/absence confusion.
 - Drop `--full-tree` → P6 must fail.
-- Drop tip check → N9 must fail.
-- Drop mode check → N6 must fail.
+- Drop tip check → N9 must fail (if tip condition approved).
+- Drop mode/type check → N6/N8/N11 must fail for wrong reason.
+- Treat empty ls-tree as absent without parent validation → N6b must fail.
 
 No workflow or `internal/ciworkflow` text change is planned; the CI job line stays identical.
 
 ## Review, budget, and sequencing
 
-- Required-check executable code: no docs-only exemption. Plan 6A default is three panelists + judge (~7–9 runs). Sonnet recommends proportional scope **B**: implementer + two independent reviewers (spec/correctness; first-hand mutation/gate re-run), re-review after any fix round, no judge (~5 runs), subject to explicit owner relaxation.
-- Family pairing: exclude Anthropic from F21 review (already heavily used and anchored by predicting F21). Suggested pairs: implementer Mistral → OpenAI spec + Google test/mutation; implementer OpenAI → Google + Mistral. Controller must verify the live catalog, extend the owner-adopted family map (currently does not include `codex/gpt-6.1-terra`), and re-pin base before dispatch.
-- Charging bucket recommendation: named **F21 / SUB-0008.3 Option A directly-blocking reserve**, separate from TASK-0008 (which is already at 5 reported runs; runs 6+ need named rulings). Minimum allowance recommendation: 5 runs for proportional B; full 6A 7–9. Reported spend is currently 56 provisional; F21 would bring it to about 61–65 pending ledger update.
-- No fresh investigator run is recommended: CI log + Codex P1 + local git semantics + RED test + re-probe suffice; the RED test must be preserved.
+- Required-check executable code: no docs-only exemption. **Operative default is full 6A** (three fresh different-family panelists + fresh independent judge, ~7–9 runs) with investigation requirement satisfied by the existing Phase 0/F21 evidence plus preserved RED proof and reviewer first-hand reproduction. Sonnet's proportional scope **B** (implementer + two independent reviewers, no judge, ~5 runs) is a recommendation only; it is **not authorized**. Any relaxation requires a dated owner ruling that names exactly which controls are replaced (panel/judge count, investigation requirement, push conditions), preserves separate spec/quality verdicts, mutation verification, and re-review after fixes.
+- Family pairing: exclude Anthropic from F21 review (already heavily used and anchored by predicting F21). Suggested pairs (subject to owner seat authorization and family-map verification): implementer Mistral → OpenAI spec + Google test/mutation; implementer OpenAI → Google + Mistral. Controller must verify the live catalog, extend the owner-adopted family map (currently does not include `codex/gpt-6.1-terra`), and re-pin base before dispatch. No seat counts as independent until planned/executed model+session+family are recorded and match.
+- Charging bucket recommendation: named **F21 / SUB-0008.3 Option A directly-blocking reserve**, separate from TASK-0008 (which is already at 5 reported runs; runs 6+ need named rulings). Allowance is owner-pending: 7–9 runs under operative 6A default; 5 runs only if B is later owner-authorized. Reported spend is provisional 58 pending ledger reconciliation (includes this plan-review run); F21 is an incremental estimate against the ledger-confirmed balance at dispatch, not a fixed total.
+- Investigation: no fresh investigator dispatch is required by this addendum beyond existing evidence, but the implementation/review must preserve RED failure output and first-hand mutation/gate evidence; any owner ruling that relaxes investigation must be explicit.
 - Sequence: TASK-0079 → TASK-0080 → TASK-0097 (template/method fix first) → F21 gate-repair cluster and F18 before any bundle path as applicable → fresh green probe. F21 is not a precondition for ordinary `develop` PRs; it blocks the F17 re-probe and the first real promotion.
 - Do not implement F21 before TASK-0097; the stale implementer template (F14) must be corrected first, and no bootstrap exception was authorized.
 
@@ -101,7 +104,7 @@ No workflow or `internal/ciworkflow` text change is planned; the CI job line sta
 1. Confirm F21 finding/severity/addendum and its placement under F17 in the Option A matrix (owner already ruled sequence after TASK-0097 and fresh probe).
 2. Approve tip condition, mode/type check, `--full-tree`, stdout note wording, and empty-head exit 0.
 3. Approve eval anchor naming (`TestEvalIndexPromotion...` selected by `eval/registry/index-consistency`) and charging bucket with exact run count (5 proportional B vs 7–9 full 6A).
-4. Choose review scope B or full 6A; provide seat families/implementer; extend owner-adopted family map to list all selected models (including `codex/gpt-6.1-terra` if used/referenced).
+4. Review scope: **6A is operative default**. Choose B only by dated owner ruling naming replaced controls; provide seat families/implementer; extend owner-adopted family map to list all selected models (including `codex/gpt-6.1-terra` and `opencode-go/iceman-contributor-free` if referenced/used).
 5. Rule that real `main` promotions require a true merge commit, not squash or rebase, if tip condition is adopted.
 6. Give fresh authorization for the green probe at that time (draft or ready) and decide whether to reply/resolve Codex thread.
 7. Complete the still-pending Option A scope matrix, calendar, expiry, metric/waivers, publication/adoption route for records, F14 template patch, and future allowance procedure before TASK-0097 is dispatched.
