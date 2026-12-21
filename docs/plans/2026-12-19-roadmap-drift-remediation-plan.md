@@ -58,6 +58,7 @@ Claims are intake allegations until the fresh Phase 0 investigator verifies them
 | F18 | Important | `bootgate notrun policy-delta policy` checks only root `policy/`; alternate executable bundle paths can bypass the intended fail-closed behavior. |
 | F19 | Important | Four passing evals belong to in-progress tasks; their scope must be reconciled in the evidence manifest without automatic demotion or promotion. |
 | F20 | Minor | Volatile counts and unnecessary new document layers can reintroduce stale-count review defects; use dated evidence pins and minimize new records. |
+| F21 | Important | `eval-promotion` exits 2 on the first `develop→main` promotion when merge-base `main` lacks `eval/index.json`, so protected `main` is unpromotable. Fix initial-registration handling after TASK-0097, then run a fresh green promotion probe. See `docs/sdd/remediation-2026-12-19/f21-addendum.md`. |
 
 ## Phase 0A — Pre-intake Authorization and Clean Census Workspace
 
@@ -99,6 +100,18 @@ Claims are intake allegations until the fresh Phase 0 investigator verifies them
 - [ ] Name the ratification route for the proposed execution plan and any bootstrap exception. Default: no implementation dispatch before TASK-0097; any earlier exception requires an explicit spec amendment and corrected template first.
 
 **Exit:** verbatim owner rulings name the authorized bundle, scope matrix, run allowances, and every unresolved fork. Unruled items remain parked with re-entry conditions.
+
+## Owner-ruled execution sequence (2026-12-21)
+
+The owner selected Option A (M0-only slice; denominator 12, midpoint threshold 6), accepted TASK-0003's 6-run and TASK-0006's 8-run overruns, confirmed 53 reported before the clarification consultations (controller-derived 56 pending ledger confirmation), ruled D5 fixture-first with the real gate at TASK-0023, chose TDD board expansion, adopted `asp-*` naming (exact rename/add contract pending), chose to include TASK-0082/0092 design work (scope conflict pending), selected reconcile-with-no-bootstrap-exceptions, and ruled: **"Fix F21 as its own reviewed small change after TASK-0097, then run one fresh green promotion probe."** The following ordered sequence is the working execution path, still subject to the remaining owner approvals named in the plan and in `f21-addendum.md`:
+
+1. **Publish records/rulings and small records cluster:** commit supplemental rulings, update `progress.md`/`run-budget.md` with 53→54→56 pending confirmation and TASK-0003/0006 dispositions, fix F14 template, fix F04 table, create reconciliation amendment, provisional manifest skeleton.
+2. **Execute M0 chain:** TASK-0008 closure (runs 6/7 authorized) → 0079 → 0080 → 0097 → 0096 → 0007 if a genuine second pin exists.
+3. **F21 fix cluster after TASK-0097:** RED tests for genuine absent base + all negative controls → implement detection/representation → independent reviewers/mutations → merge on owner word.
+4. **Fresh green promotion probe:** local preflight, fresh owner authorization, outgoing-text-gate body, draft PR, observe checks, close unmerged, capture F17 evidence. Do not reopen #27.
+5. **M0 manifest/validator/tap at day 14–15**, with F17 remaining NOT VERIFIABLE until the green re-probe.
+
+Before step 1 dispatch, the owner must still provide the exact Option A scope matrix (included F-items, calendar, preserved gates, expiry/review date), metric/waiver definition, publication/adoption route for the records, F14 template approval and future per-cluster allowances/family map. No implementation begins before those rulings and the corrected template.
 
 ## Phase 2 — M0 Method Chain and Evidence Foundation
 
@@ -152,6 +165,15 @@ Claims are intake allegations until the fresh Phase 0 investigator verifies them
 - [ ] **RED:** add bootgate and ciworkflow negative fixtures proving an alternate executable bundle path currently escapes the root-only `notrun policy-delta policy` check. Run `go test -count=1 ./control-plane/cmd/bootgate ./internal/ciworkflow` and preserve the exact failure reason before implementation.
 - [ ] **GREEN:** implement the smallest owner-approved path/check change that makes every named alternate path fail closed while preserving the existing root-`policy/` behavior and all prior gate regression chains. Update workflow/text pins only through the adopted D5 amendment; never weaken or delete an existing negative test.
 - [ ] Re-run the focused tests, bootgate eval, and full combined gate; record actual output and any path left outside the approved set as a blocking residual.
+
+### 3E — F21 initial-registration handling in the promotion audit (after TASK-0097)
+
+**Files:** `internal/evalcorpus/promote_run.go`, `internal/evalcorpus/promote_run_test.go`; after the fix, append notes to `docs/sdd/panel-followups.md`, `docs/deps/REQUIRED-CHECKS.md`, and `docs/BRANCHING.md`. Full design and P1–P7/N1–N10 matrix: `docs/sdd/remediation-2026-12-19/f21-addendum.md`.
+
+- [ ] **RED:** add `TestEvalIndexPromotion...` cases reproducing the exact PR #27 failure when the base lacks `eval/index.json` (on-disk and off-disk variants) plus negative controls for malformed base/head, wrong modes, missing head, unknown revision, and base-tip-present squash case. Run `go test -count=1 ./internal/evalcorpus -run TestEvalIndex` and preserve the failure reason before implementation.
+- [ ] **GREEN:** implement presence-aware base lookup with `git ls-tree -z --full-tree <commit> -- eval/index.json`, substitute an empty schema-v1 index only for genuinely absent merge-base when the base tip is also absent, keep head absence/malformed errors at exit 2, print the initial-registration stdout note, leave `CheckPromotion` unchanged, and update the file header. No workflow or `ciworkflow` change unless separately approved.
+- [ ] Run mutation proofs for any-error-as-absent, dropped `--full-tree`, dropped tip condition, and dropped mode check; obtain the approved independent review scope (proportional B ~5 runs requiring owner relaxation, otherwise full 6A), different-family seats, and merge on the owner's word.
+- [ ] Only after fix merge, execute the fresh green promotion probe plan in `f21-addendum.md`: local `evalpromote audit origin/main origin/develop` preflight, fresh owner authorization, outgoing-text-gate body, draft probe PR, observe checks, close unmerged, capture F17 evidence; do not reopen #27.
 
 ## Phase 4 — Project #6 Reconciliation Plan (no mutation yet)
 
@@ -239,6 +261,7 @@ A finding closes only as `CORRECTED` against the complete comparison below, `OWN
 | F18 | 1B, 3D | Alternate-bundle-path bootgate negative fixture produced in Phase 3D | Root `policy/` and every owner-named alternate executable path fail closed in RED/GREEN bootgate/ciworkflow tests; dependency-safe D5 test passes | Unchecked path remains a blocking gap |
 | F19 | 0, 2, 5 | Passing-eval/in-progress-task scope reconciliation | Each of the four entries has task/eval scope and evidence mapped; no automatic status change | Unexplained scope mismatch blocks affected gate credit |
 | F20 | 3A | Minimal document-set diff and dated evidence pins | Reviewer judgment: no volatile test counts or duplicate current-state records; each new record has one owner and purpose | Extra layers are removed or justified by owner review |
+| F21 | 1B, 3E, 5, 6B | Approved F21 addendum, RED/GREEN fix PR, mutation/review record, fresh green probe evidence | Absent-base and negative tests match P1–P7/N1–N10; check promotions closed otherwise; fix merged after TASK-0097 review; fresh draft probe goes green on required checks and closes unmerged | Initial-registration path exercised only once live; later merge-base-present promotions remain untested and F17 stays NOT VERIFIABLE until probe |
 
 ## Plan Review Record
 
