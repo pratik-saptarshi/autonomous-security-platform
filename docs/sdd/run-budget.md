@@ -64,7 +64,7 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 
 ## Totals and remaining capacity
 
-- **2026-12-21 update:** the 51 figure below is historical; the dated reconciliation section at the end records 60 provisional reported. The 51 arithmetic remains as originally recorded.
+- **2026-12-21 update:** the 51 figure below is historical; the dated reconciliation section at the end records 61 provisional reported. The 51 arithmetic remains as originally recorded.
 - Reported charges on six original tasks: `TASK-0001` 4 + `TASK-0002` 4 + `TASK-0003` 6 +
   `TASK-0006` 7 + `TASK-0007` 2 + `TASK-0008` 4 = **27 reported**.
 - **Develop baseline (post-#21 and merged #22, `bde310e`):** add `TASK-0004` 12 and
@@ -122,6 +122,6 @@ than editing adopted plans in place.
 
 - Owner confirmed **53 reported** (51 develop baseline + 1 for TASK-0006 changing 7→8 + 1 for the TASK-0008 census).
 - TASK-0003's 6-run count is accepted retrospectively; TASK-0006's 8-run count/overrun is accepted as a dated exception (CI/gate fix rounds only; no further runs).
-- Runs since the 53 confirmation: 7 (3 consultations, 2 plan reviews, 1 final re-review, 1 outgoing-text gate) → **60 provisional**. They charge to the directly blocking remediation/planning reserve and need owner ratification beyond the single authorized consultation batch.
+- Runs since the 53 confirmation: 7 (3 consultations, 1 plan review, 1 correction re-review, 1 final re-review, 1 outgoing-text gate) → **60 provisional**; the 2026-12-21 records-cluster review adds 1 → **61 provisional**. The itemized seven match `progress.md` entry for entry. They charge to the directly blocking remediation/planning reserve and need owner ratification beyond the single authorized consultation batch.
 - Remaining against the 164 ceiling: at most 104, conditional on every report and before unknown charges. This is an exposure count, not a guarantee.
 - 124-run trigger: not tripped at 60 reported; unknown spend cannot clear it. The 41-task midpoint trigger remains formally in force until Option A (12 tasks / threshold 6) is recorded in an amendment; the owner confirmed 12/6 on 2026-12-21.

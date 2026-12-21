@@ -7,8 +7,10 @@ an SDD evidence record, not a platform artifact, and it does not amend any adopt
 Scope: the A5-R1 core M0 set of 12 tasks (TASK-0001–0008, TASK-0079, TASK-0080,
 TASK-0096, TASK-0097), confirmed as the Option A denominator by the owner on 2026-12-21.
 The exact Option A F-item matrix, calendar, preserved gates and expiry date are still
-pending. TASK-0106–0111 are build-lane work tracked separately; TASK-0112–0114 follow
-A5-R6.
+pending. The 12-task denominator organizes M0 evidence only: it does not operationally
+replace the adopted A4-R2 41-task denominator, and interim trigger reporting continues to
+cite the 21-of-41 and 124-run rules, until the pending reconciliation amendment is adopted.
+TASK-0106–0111 are build-lane work tracked separately; TASK-0112–0114 follow A5-R6.
 
 Rules for filling this manifest:
 
@@ -46,7 +48,7 @@ Rules for filling this manifest:
 |---|---|---|---|---|
 | C1 every M0 task has an admissible completion record (`evidence-and-gates.md` §2 fields 1–7) | section 1 rows | NOT VERIFIABLE (carried) | M0 reviewer verdict pending | Blocks |
 | C2 eval registry state recorded: passing/planned split, and the four passing evals attached to in-progress tasks reconciled by scope (F19) | `eval/index.json`; census pending | NOT VERIFIABLE (carried) | No automatic demotion or promotion | Blocks |
-| C3 budget ledger state recorded: reported versus unknown runs, run-cap dispositions | `docs/sdd/run-budget.md` (60 provisional reported) | NOT VERIFIABLE (carried) | Owner ratification of runs beyond the authorized batch pending | Blocks until ratified |
+| C3 budget ledger state recorded: reported versus unknown runs, run-cap dispositions | `docs/sdd/run-budget.md` (61 provisional reported) | NOT VERIFIABLE (carried) | Owner ratification of runs beyond the authorized batch pending | Blocks until ratified |
 | C4 owner-decision records for D4–D8, the midpoint option, and the Option A scope matrix | `docs/sdd/remediation-2026-12-19/phase-1a-rulings.md`, `phase-1-supplemental-rulings.md` | NOT VERIFIABLE (carried) | Exact F-item matrix, calendar, expiry and metric pending | Blocks |
 | C5 ledger-to-board sync evidence where claimed | Project #6; `projectsync` read-only diff | NOT VERIFIABLE (carried) | No board mutation authorized; TDD expansion pending | Blocks any board-sync claim |
 | C6 honesty updates to `README.md`/`AGENTS.md`/`docs/deps/REQUIRED-CHECKS.md` | pending cluster 3A | NOT MET | Reviewer inspection pending | Blocks |
