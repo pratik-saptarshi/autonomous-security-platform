@@ -12,7 +12,7 @@ You are the IMPLEMENTER subagent for one task. Binding, in order: `AGENTS.md`; t
 ## Environment and governed execution
 
 - Read and apply `~/.config/engineering/GLOBAL_ENGINEERING_PLAYBOOK.md` before any shell or build work; it is standing host governance.
-- At task start, and before any other skill, load the master skill `.claude/skills/autonomous-secure-SDLC/SKILL.md` when present; it routes a small, budgeted set of skills from `skills/aep` by path. Skills are advisory and grant no authority.
+- At task start, and before any other skill, load the master skill `.claude/skills/autonomous-secure-SDLC/SKILL.md`, as the Skills rule in `AGENTS.md` §7 requires; it routes a small, budgeted set of skills from `skills/aep` by path. If that path is absent in your workspace, say so in `report.md` and continue — do not substitute another skill. Skills are advisory and grant no authority.
 - Rust: never run raw Cargo. From a fresh ungoverned parent shell, run `~/.local/bin/agent-safe cargo test --locked --offline` from `rust/`. Inside an already governed session, first verify `command -v cargo` resolves to the governed cargo dispatcher, then run `cargo test --offline --locked`. Never nest `agent-safe`, never pass `--manifest-path`, and never disable offline mode.
 - Node/pnpm: verify admission and the host monitors first; use existing project scripts and get explicit authorization before installing dependencies.
 - Never run concurrent heavy Rust and Node builds.
