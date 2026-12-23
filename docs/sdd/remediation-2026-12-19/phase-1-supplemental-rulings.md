@@ -41,3 +41,34 @@ Channel: OpenCode chat, owner question/answer.
 - This instruction adopts Sonnet 5.5's recommended classification as Phase 3 gate-code item "3E" after TASK-0097 and rejects reopening PR #27 for the green re-probe.
 - Consultation note: two additional read-only runs occurred (Sonnet 5.5 PR #27/F21 consultation and an independent GPT-6.1 Terra immediate-blocker probe). Controller-derived reported spend becomes **56** (`53 + 1 + 2`) pending ledger confirmation; GPT-6.1 Terra still needs an owner-adopted family-map entry.
 - 2026-12-21 addendum (post-review correction): one plan-review run (`codex/gpt-6.3-astra`; executed-model field unset, no session ID → not independent gate credit) and one correction re-review (`antigravity/gemini-4-neon`, Google family, session `d5601f6c-…`, not yet in the owner-adopted family map) completed. Provisional reported spend is **57** before the re-review (`53 + 1 + 2 + 1`) and **58** including it (`+ 1`), pending ledger reconciliation/owner confirmation. The runs beyond the single authorized clarification batch are disclosed and require owner ratification/charging disposition (they were not pre-authorized as separate named allowances beyond the standing instruction's "one run ... for this batch" note). Board route remains owner-selected TDD expansion but **no board mutation authorized**; PR #27 fuzz-artifact-upload obligation remains **UNVERIFIED**. Later on 2026-12-21 five further runs were charged — the final re-review (`acpRegistry_mistal_vibe`/`mistral-large-4-0`, APPROVED), the outgoing-text gate validation (`codex`/`gpt-6.2-sol`), the records-cluster review (`codex`/`gpt-6-luna`) plus a void same-thread follow-up, the records-cluster re-review (`antigravity`/`gemini-helium`, executed `gemini-helium-high`), and the confirmation review (`acpRegistry_mistal_vibe`/`mistral-5-0-flash`, APPROVED) — bringing the operative reported figure to **64 provisional**. `docs/sdd/run-budget.md` §2026-12-21 reconciliation carries the itemized ledger and is the only operative figure; the 54/56/57/58 statements above are dated history.
+
+## Owner ruling batch 4 — ratification, TASK-0008 allowance, fuzz evidence, board freeze (2026-12-21)
+
+Owner's message, verbatim (four items):
+
+> 4.1 Ratify all five extra runs (53→59) charged to the Option A clarification reserve with no gate credit; extend the family map: gpt-6.1-terra→OpenAI, gemini-4-neon→Google, mistral-large-4-0→Mistral, and [owner rules iceman-contributor-free's family]. 4.2 Authorize TASK-0008 runs 6/7 (implementer + independent reviewer, cap 2); further runs need a new ruling. 4.3 Check existing fuzz artifacts first; if none, exercise the failed-campaign upload on a throwaway probe PR closed unmerged. 4.4 Board stays frozen (no mutation) until TDD projectsync expansion is authorized/validated; record drift as read-only residual.
+
+### 4.1 — ratification, recorded arithmetic, family map
+
+- The five extra runs beyond the single authorized consultation batch are **ratified as spend** charged to the Option A clarification reserve. Ratified spend is not gate credit: none of them counts as independence, panel or judge composition, or any completion-gate evidence.
+- The ruling's count and its endpoint differ, and both are recorded rather than smoothed: at the time of the ruling the ledger carried **58 provisional** (`53 + 5`), while the ruling writes the endpoint as **59**. Fifty-three plus five is 58; reaching 59 takes six runs. The ratification is recorded as covering the five runs it names, and the ledger's own itemized count remains the operative figure. A dated owner correction supersedes this note if the intent was six runs or a different set.
+- `docs/sdd/run-budget.md` §2026-12-21 reconciliation now reports **64 provisional**, because six later runs were charged after 58: final re-review (`acpRegistry_mistal_vibe`/`mistral-large-4-0`), outgoing-text gate validation (`codex`/`gpt-6.2-sol`), records-cluster review (`codex`/`gpt-6-luna`), a void same-thread follow-up to that reviewer, records-cluster re-review (`antigravity`/`gemini-helium`, executed `gemini-helium-high`), and confirmation review (`acpRegistry_mistal_vibe`/`mistral-5-0-flash`). **These six are not covered by this ruling** and stay unratified pending an owner disposition.
+- Family map extended by this ruling: `codex`/`gpt-6.1-terra` → **OpenAI**, `antigravity`/`gemini-4-neon` → **Google**, `acpRegistry_mistal_vibe`/`mistral-large-4-0` → **Mistral** (`phase-0a-authorization.md`).
+- The `opencode-go/iceman-contributor-free` entry is **not set** by this message: the owner left it as a bracketed placeholder ("owner rules iceman-contributor-free's family"). It stays unmapped, and by the map's own rule an unlisted or ambiguous model stops for an owner ruling. That seat therefore carries no family-independent credit, and the records-cluster corrections it drafted remain content-checked only.
+
+### 4.2 — TASK-0008 runs 6 and 7 authorized
+
+- Individually named authorization for **two** runs: one implementer plus one independent reviewer, **cap 2**. Further TASK-0008 runs require a new ruling; this does not reopen the closed TASK-0006 exception and authorizes no other task.
+- The two runs are an **allowance, not reported spend**, until each is actually executed; the ledger adds them on execution, not on approval.
+- Scope stays what the task already carries: D8 closure work that keeps the historical record with the dated exception and the validator, **without claiming re-registration proof**. Runs 6/7 do not authorize board writes, push, PR creation, merge, or any change to `eval/index.json` outside the task's own card.
+
+### 4.3 — fuzz artifact evidence: none exist, so the exercise branch is live
+
+- Check performed read-only before any mutation: `gh api repos/pratik-saptarshi/autonomous-security-platform/actions/artifacts` returns 100 artifacts whose only distinct names are `kernel-sha-ubuntu-latest` and `kernel-sha-macos-latest`; `?name=fuzz-crashers` returns `total_count: 0`. No failed-campaign reproducer artifact has ever been produced.
+- The upload step exists in `.github/workflows/ci.yml` inside the bootstrap-eval job (`name: fuzz-crashers`, `path: ${{ runner.temp }}/asp-fuzz-crashers`, `if-no-files-found: ignore`) and has never been exercised.
+- Therefore the owner's "if none" branch applies: exercise the failed-campaign upload on a throwaway probe PR, closed unmerged. PR #27's obligation stays **UNVERIFIED** as history; it is superseded by the throwaway exercise, not retrospectively satisfied.
+
+### 4.4 — board frozen
+
+- No board mutation until TDD `projectsync` expansion is authorized and validated. Project #6 drift is recorded as a **read-only residual**, and it blocks any ledger-to-board sync claim (manifest C5) without blocking docs or code work.
+- The owner-performed board-correction default stays superseded; only a new dated ruling revives it.
