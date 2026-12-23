@@ -53,7 +53,7 @@ Rules for filling this manifest:
 | C5 ledger-to-board sync evidence where claimed | Project #6; `projectsync` read-only diff | NOT VERIFIABLE (carried) | Board frozen by ruling 4.4 (2026-12-21); Project #6 drift is a read-only residual | Blocks any board-sync claim |
 | C6 honesty updates to `README.md`/`AGENTS.md`/`docs/deps/REQUIRED-CHECKS.md` | pending cluster 3A | NOT MET | Reviewer inspection pending | Blocks |
 | C7 independent M0 reviewer verdict | none yet | NOT MET | Seat must be named and family-verified | Blocks |
-| C8 protected `develop`→`main` promotion probe (F17/F21) | `docs/sdd/remediation-2026-12-19/probe-main-pr27.md` (failed, closed unmerged) | NOT VERIFIABLE (carried) | Fresh green probe after the F21 fix; the failed-campaign `fuzz-crashers` upload has never been exercised (0 artifacts on 2026-12-21) and is scheduled as a throwaway probe per ruling 4.3 | Blocks F17; disclosure alone does not close |
+| C8 protected `develop`→`main` promotion probe (F17/F21) | `docs/sdd/remediation-2026-12-19/probe-main-pr27.md` (failed, closed unmerged); `probe-fuzz-artifact.md` (ruling 4.3 exercise, passed) | NOT VERIFIABLE (carried) | Fresh green probe after the F21 fix. The failed-campaign `fuzz-crashers` upload is now exercised evidence (PR #29, run `51269634255`: `bootstrap-eval` failed, 311 B artifact published, closed unmerged), which is not promotion evidence | Blocks F17; disclosure alone does not close |
 | C9 owner tap | none | NOT MET | Owner-only | Blocks |
 
 ## 3. Fixtures
