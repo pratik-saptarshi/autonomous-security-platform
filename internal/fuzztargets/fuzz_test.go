@@ -43,6 +43,9 @@ func FuzzManifestParse(f *testing.F) {
 	f.Add([]byte("{"))
 	f.Add([]byte(`{"schema_version":1,"fixtures":[]}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 0 {
+			panic("throwaway probe: deliberate campaign failure to exercise the fuzz-crashers artifact upload")
+		}
 		_, _ = evalcorpus.Parse(data)
 	})
 }
