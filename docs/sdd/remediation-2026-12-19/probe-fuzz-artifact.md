@@ -78,3 +78,12 @@ green promotion probe after the F21 fix. This probe is a develop-targeting engin
 carries no promotion, gate or independence credit.
 
 Housekeeping: the CI run is not an agent run and is not charged to the reported-spend ledger.
+
+## 5. Where the supersession lives
+
+The plan's requirement to exercise the upload "on the actual PR head identified by owner ruling"
+is **not** rewritten in place — `AGENTS.md` §8 forbids that, and an earlier draft of this record
+did it and was rejected at review (PR #30, P1). The plan file is byte-identical to `develop`; the
+supersession is recorded as proposed amendment
+[`2026-12-21-plan-amendment-a6.md`](../../plans/2026-12-21-plan-amendment-a6.md), which quotes the
+original requirement lines and this evidence. Amendment A6 is not adopted until the owner says so.
