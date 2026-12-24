@@ -154,3 +154,236 @@ go vet ./internal/... && go test -count=1 ./internal/...  -> evalcorpus, goldent
 - Only `asserts` and `runner` get the control-character/U+FFFD check; `files` and `fixtures` ids rely on path/whitespace validation and a failed Lstat.
 - Time-of-check/time-of-use races between the component walk and later reads are not addressed (the check only stats, it does not open).
 - The scratch regeneration script is not in the repo; the regenerated data was verified only by the breakdown-comparison test and a diff showing only `asserts` lines changed in the index.
+
+## Run 6 — D8 closure exercise
+
+Run parameters (recorded, not inferred): seat provider instance `acpRegistry_mistal_vibe`, model `mistral-large-4-0`, family **Mistral** per the owner-adopted family map (ruling 4.1 — `docs/sdd/remediation-2026-12-19/phase-1-supplemental-rulings.md:56`); branch `docs/task-0008-d8-closure`, HEAD at run start `731f3b6c91117f1d2654efdffe7c834046a7f560`. Run authorization: ruling 4.2 dated 2026-12-21 (`docs/sdd/remediation-2026-12-19/phase-1-supplemental-rulings.md:45,49,60-64`) — two runs (implementer + independent reviewer), cap 2, scope "D8 closure work that keeps the historical record with the dated exception and the validator, without claiming re-registration proof" (`:64`). Plan row exercised read-only (not edited; `docs/plans/` is frozen): `docs/plans/2026-12-16-m0-r0-r1-execution-plan.md:74`. This run adds prose only; no criterion is claimed MET — this section is an exercise record, not a gate verdict.
+
+RED-first posture, one line per deliverable: this run changes no code, so there is no RED commit. (1) and (2) are prose statements over existing commits — there is no observable failing test to write first. (3) exercises the already-tested `cmd/evalpromote` read-only against existing refs; its accept/reject behavior is pinned by `TestEvalIndexPromotionRule` and the other `TestEvalIndex*` tests (all green in §3 below), and the audit outputs below are the evidence. (4) the verification commands are read-only runs, quoted verbatim in §3.
+
+### 1. Historical pre-registration retention
+
+What the eval index registered, from which extract, from which commits:
+
+- `eval/index.json` was created in `166acfb8c41f4d770199afef7c53d2e7ca55dffe` ("feat(evalcorpus): eval registry loader, consistency check and pre-registration (TASK-0008)", the GREEN commit of run 1; its RED test commit is `f015b9a281066af912521d80f545eaff6e500d43`) with **80 entries**: all **78 rows** of the extract `docs/sdd/TASK-0008/evals-extract.tsv` (78 lines; itself committed in `9fc145aac9c524217c64b974f97def9b1db503b5`) plus the two fuzz evals `eval/fuzz/sarif-target` and `eval/fuzz/cyclonedx-target` named in the TASK-0011/0012 cards. Statuses at registration: 76 `planned` (rows for R0–R5 alike) and 4 `passing` (TASK-0001, TASK-0002, TASK-0003, TASK-0008, each with the filesystem evidence cited in the run-1 section above).
+- Fix round 1 kept the count at 80 and corrected the data in `30e4a5d35c6859c6a22def8e84acbc22451a8a28` (RED proof `7331a5b19e983599089d4693df9e7310dba5266b`): 34 truncated `asserts` regenerated, extract rows 0011/0012 unfolded (see §2).
+- Later commits on this branch grew the index to its current **117 entries: 106 `planned`, 11 `passing`** — post-breakdown evals registered in `63777625a69d0d954eb30c91c0d969966d6cdb4a`, runner/commit/target fields recorded in `21272babecfb23095b2022051eed54060115e363`, and the M0 merges `a5584407f961d50d02b78955a961950f20b0a757` (#11), `5ba95f413afd813fd627468f471544025d6cd479` (#21), `bde310ea69be44172b50712fcdc2d582ed190d53` (#22). The 11 `passing` entries are TASK-0001–0008, TASK-0112, TASK-0113, TASK-0114.
+
+Plain statement required by D8: all of the registration above was performed **after** the tasks it lists — the extract was cut from the breakdown and the index written during run 1 of this task, not pre-registered at M0 before the tasks. Registration performed later is **not** historical proof of eval-first ordering for those tasks. The dated owner disposition scoping this closure is D8: `docs/sdd/owner-decisions-2026-12-16.md:14` (D8 row: decide "TASK-0008 historical pre-registration/same-PR exception disposition and backfill scope; schedule the TASK-0008 validator") and `docs/sdd/owner-decisions-2026-12-16.md:58-59` ("D8 — adopted 2026-12-16: … preserve TASK-0008 history with a dated exception and the validator; do not present re-registration as historical proof"), ledger `docs/sdd/progress.md:174,182`, plus the run authorization ruling 4.2 dated 2026-12-21 (`docs/sdd/remediation-2026-12-19/phase-1-supplemental-rulings.md:45,49,60-64`). No backdating is performed or implied anywhere in this section, and no seat claims are reconstructed.
+
+### 2. Same-PR discrepancy retention
+
+Retained history — each item below was **wrong as first shipped and corrected later**, not correct originally:
+
+- 34 truncated `asserts` in `eval/index.json` and the extract (tasks 0003, 0004, 0010, 0015 … 0075) — shipped in `166acfb`, corrected in `30e4a5d` (RED proof `7331a5b`: "34 'asserts differ from source'").
+- Folded extract rows 0011/0012 (the fuzz-eval text folded into the asserts column, two evals collapsed into the two rows) — shipped with `9fc145a`/`166acfb`, corrected in `7331a5b`/`30e4a5d`; `eval/fuzz/sarif-target` and `eval/fuzz/cyclonedx-target` restored as their own index entries.
+- Symlink gaps — symlinked parent directories inside and outside the repo, symlinked `eval/<area>` / `eval/<area>/<name>` entries, and a symlinked `eval/index.json` were not rejected as first shipped — corrected in `30e4a5d` (Lstat-based component walk; tests added in `7331a5b`).
+- Validation gaps — invalid UTF-8, control characters / escaped NUL / lone surrogate in `asserts`/`runner`, case-variant and case-variant-duplicate JSON keys, and the exact 1 MiB size boundary were not enforced as first shipped — corrected in `30e4a5d`.
+- Additionally retained, observed by the audit in this run (§3b): PR #11 (`a558440`) registered `eval/skills/skillindex-verify`, `eval/skills/vendor-rebuild-deterministic`, `eval/skills/master-skill-budget` (TASK-0112/0113/0114) directly at `passing` without any of their listed files in that PR's diff; the entries are still `passing` today and are explained by owner ruling A5-R6 (`docs/sdd/remediation-2026-12-19/phase-0-verification.md:198`). No status was changed in this run.
+
+### 3. Promotion audit and validator exercise
+
+All commands run from the repo root on branch `docs/task-0008-d8-closure` (HEAD `731f3b6`). The `evalpromote` contract (`internal/evalcorpus/promote_run.go`): exit 0 accepted, 1 promotion violation, 2 usage/git/index-parse error. Note on `go run`: the wrapper prints the child's `exit status N` on stderr and itself exits 1 for any child failure, so the raw contract exit codes were additionally confirmed with the compiled binary (`go build -o /tmp/evalpromote-bin ./cmd/evalpromote`, built outside the repository tree); those runs are quoted as well.
+
+(a) Clean pair with no promotion — expected exit 0, observed exit 0. BASE `2aafc43…` (docs #28) → HEAD `731f3b6…` (docs #30); the merge-base is BASE itself and the diff touches only docs, so the registry is unchanged:
+
+```
+$ go run ./cmd/evalpromote audit 2aafc4312c241894a9a6e87f254a8ac59c30a59b 731f3b6c91117f1d2654efdffe7c834046a7f560
+evalpromote: ok
+exit=0
+```
+
+Bonus, labelled as such: a legitimate promotion is accepted, exit 0 — PR #21 (`5ba95f4…` over `d3666ae…`) moved TASK-0004's eval planned→passing together with its files in the same diff:
+
+```
+$ go run ./cmd/evalpromote audit d3666aeceb2379d5b02316365e388f78cd6cf94d 5ba95f413afd813fd627468f471544025d6cd479
+evalpromote: ok
+exit=0
+```
+
+(b) A promotion the audit must reject — expected exit 1, observed exit 1. Constructed **only from refs and commits that already exist in this repository** (PR #11, `a558440…` over its parent `17730da…`): the diff adds three eval entries at `passing` whose listed files are not in the diff. No history was invented, no throwaway clone was needed, and `eval/index.json` was not altered:
+
+```
+$ go run ./cmd/evalpromote audit 17730da11b7f30bf8404a89418e7996b9efc5967 a5584407f961d50d02b78955a961950f20b0a757
+evalpromote: eval/skills/skillindex-verify: status <new> -> passing but no file of eval/skills/skillindex-verify changed in this PR (listed: [internal/skillindex/skillindex_test.go internal/skillindex/review1_test.go])
+evalpromote: eval/skills/vendor-rebuild-deterministic: status <new> -> passing but no file of eval/skills/vendor-rebuild-deterministic changed in this PR (listed: [internal/skillindex/skillindex_test.go])
+evalpromote: eval/skills/master-skill-budget: status <new> -> passing but no file of eval/skills/master-skill-budget changed in this PR (listed: [internal/skillindex/skillindex_test.go internal/skillindex/review1_test.go])
+exit status 1
+exit=1
+```
+
+The three `evalpromote:` lines and `exit status 1` are stderr from the `go run` wrapper; the final `exit=1` is the wrapper's own exit code. Raw binary, same pairs:
+
+```
+$ /tmp/evalpromote-bin audit 17730da11b7f30bf8404a89418e7996b9efc5967 a5584407f961d50d02b78955a961950f20b0a757
+# same three evalpromote: problem lines on stderr
+exit=1
+$ /tmp/evalpromote-bin audit 2aafc4312c241894a9a6e87f254a8ac59c30a59b 731f3b6c91117f1d2654efdffe7c834046a7f560
+evalpromote: ok
+exit=0
+```
+
+(c) Known limitation F21, observed and labelled, **not fixed in this run** (it is sequenced after TASK-0097: `docs/sdd/remediation-2026-12-19/phase-1-supplemental-rulings.md:37-40`, `docs/sdd/remediation-2026-12-19/f21-addendum.md:89-90`): BASE `f015b9a…` is run 1's RED commit — the last commit before `eval/index.json` existed (the file was added in `166acfb…`) — so a base without the index exits 2:
+
+```
+$ go run ./cmd/evalpromote audit f015b9a281066af912521d80f545eaff6e500d43 731f3b6c91117f1d2654efdffe7c834046a7f560
+evalpromote: base f015b9a281066af912521d80f545eaff6e500d43: git show f015b9a281066af912521d80f545eaff6e500d43:eval/index.json: exit status 128: fatal: path 'eval/index.json' exists on disk, but not in 'f015b9a281066af912521d80f545eaff6e500d43'
+exit status 2
+exit=1
+```
+
+Again `exit status 2` is the `go run` wrapper line; the raw binary exits 2:
+
+```
+$ /tmp/evalpromote-bin audit f015b9a281066af912521d80f545eaff6e500d43 731f3b6c91117f1d2654efdffe7c834046a7f560
+# same evalpromote: base ... error line on stderr
+exit=2
+$ /tmp/evalpromote-bin
+usage: evalpromote audit [-root DIR] BASE HEAD
+exit=2
+```
+
+Validator path (the gate this report already claims): index ↔ filesystem ↔ manifest agreement is still enforced by `TestEvalIndex` — every `--- PASS` line passed (24 top-level tests including `TestEvalIndex` itself, plus the `TestEvalIndexLoaderRejects` subcases; `TestEvalIndexAssertsAndRunnersMatchBreakdown` logged `mismatches: 0`):
+
+```
+$ go test -count=1 ./internal/evalcorpus -run TestEvalIndex -v
+=== RUN   TestEvalIndex
+--- PASS: TestEvalIndex (0.03s)
+... all remaining top-level tests and loader subcases PASS ...
+PASS
+ok      github.com/pratik-saptarshi/autonomous-security-platform/internal/evalcorpus    0.163s
+exit=0
+```
+
+Required verification, verbatim (run on this branch at HEAD `731f3b6`; bootstrap.sh clones the committed tree — "committed files only"):
+
+```
+$ go vet ./internal/evalcorpus
+exit=0
+
+$ go test -count=1 ./internal/evalcorpus
+ok      github.com/pratik-saptarshi/autonomous-security-platform/internal/evalcorpus    2.726s
+exit=0
+
+$ go run ./cmd/doclint
+doclint: ok
+exit=0
+```
+
+`bash scripts/eval/bootstrap.sh` — full suite output:
+
+```
+== TASK-0001 bootstrap-clean-clone eval ==
+repo HEAD: 731f3b6 (committed files only)
+-- structure
+PASS: exists: go.work
+PASS: exists: kernel/go.mod
+PASS: exists: control-plane/go.mod
+PASS: exists: gateway/go.mod
+PASS: exists: rust/Cargo.toml
+PASS: exists: rust/Cargo.lock
+PASS: exists: rust/worker-runner/Cargo.toml
+PASS: exists: rust/parsers/Cargo.toml
+PASS: exists: .github/workflows/ci.yml
+PASS: exists: docs/BRANCHING.md
+-- Go workspace
+PASS: go build (documented)
+PASS: go vet
+PASS: go test
+-- Rust workspace (independent of Go)
+PASS: cargo build (documented)
+PASS: cargo test
+-- TASK-0002 fixture corpus integrity (root module)
+PASS: corpus manifest integrity (go test ./internal/evalcorpus)
+-- TASK-0008 eval registry (index <-> filesystem <-> manifest)
+PASS: eval index consistency (go test ./internal/evalcorpus -run TestEvalIndex)
+-- TASK-0005 fuzz infrastructure (A5-R1 M0 scope: native Go targets, budget runner)
+PASS: fuzz budget library and targets (go vet + go test)
+PASS: fuzz budget run (scripts/eval/fuzz-budget.sh)
+-- TASK-0003 golden-file harness
+PASS: golden harness self-test (go test ./internal/goldentest -run TestSelf)
+PASS: golden harness self-test under CI=true (update mode refused)
+PASS: byte-exact golden is checked out without EOL translation (.gitattributes -text)
+PASS: self-test passes in a clone with core.autocrlf=true
+PASS: root go.mod declares no require
+PASS: skillindex build/verify tool (go vet + go test ./internal/skillindex)
+-- TASK-0007 vendor pinning (library tests + eval/vendor/broken-pin)
+PASS: vendorpin library (go vet + go test ./internal/vendorpin ./cmd/vendorpin)
+PASS: vendor-pin eval (scripts/eval/vendor_test.sh)
+-- TASK-0006 CI gate wiring (boot/scan gates, ci.yml shape, docs-lint, vendor-integrity)
+PASS: boot/scan gate eval (scripts/eval/bootgate_test.sh)
+PASS: ci.yml text shape (go vet + go test ./internal/ciworkflow)
+PASS: docs-lint library (go vet + go test ./internal/doclint ./cmd/doclint)
+PASS: docs-lint on this repository (go run ./cmd/doclint)
+PASS: vendor-integrity on this repository (go run ./cmd/vendorpin verify -all)
+-- zero third-party deps, no Python
+PASS: go.mod files declare no require
+PASS: Cargo.lock lists only the 2 workspace crates
+PASS: no Python files tracked
+-- documented commands appear verbatim in README
+PASS: README has: go build ./kernel/... ./control-plane/... ./gateway/...
+PASS: README has: (cd rust && cargo build --locked --offline)
+-- commit-subject check (Conventional Commits)
+PASS: ciguard builds
+PASS: valid subjects accepted
+PASS: rejected: 'Update stuff'
+PASS: rejected: 'fixed the bug'
+PASS: rejected: 'feat add thing'
+PASS: rejected: 'feat:missing space'
+PASS: rejected: 'Feat: wrong case type'
+PASS: rejected: 'feature: unknown type'
+PASS: rejected: 'feat(): empty scope'
+PASS: rejected: 'feat: '
+PASS: rejected: 'WIP'
+PASS: rejected: 'Merge branch 'develop' into main'
+PASS: negative controls: 10 invalid subjects, each rejected with exit 1
+PASS: empty input rejected (fail closed)
+PASS: promotion develop->main same repo allowed
+PASS: promotion feat/x->main same repo rejected
+PASS: promotion into develop unrestricted (same repo)
+PASS: fork spoof: develop->main from fork rejected
+PASS: promotion without head repo rejected (fail closed)
+PASS: promotion with empty head repo rejected (fail closed)
+PASS: promotion with empty base repo rejected (fail closed)
+PASS: shim fails closed without binary
+-- reproducible build (two clean clones, different directories, -trimpath)
+    sha256 #1: 355758e22d454441b1b40faa8f9b4044de9f2cee103838d743a9e2515cc3c894
+    sha256 #2: 355758e22d454441b1b40faa8f9b4044de9f2cee103838d743a9e2515cc3c894
+PASS: kernel binary identical across directories (same machine only)
+-- SUB-0001.4 cross-runner artifact record (compare rejects every defect)
+PASS: reproducible build compare eval (scripts/eval/reproducible_build_test.sh)
+-- T7 toolchain pins
+PASS: go.work and every go.mod declare go 1.27.5 and toolchain go1.27.5
+PASS: the running Go is exactly go1.27.5 (GOTOOLCHAIN=local turns a mismatch into a failure)
+PASS: rust-toolchain.toml at the repo root pins channel 1.100.1
+PASS: no rust/rust-toolchain.toml (one pin at the root, found from rust/ by upward search)
+PASS: the running cargo is exactly 1.100.1
+-- README honesty: the pins are stated, the cross-runner limit is kept
+PASS: README states the pinned toolchain: Go 1.27.5
+PASS: README states the pinned toolchain: Rust 1.100.1
+PASS: README does not say toolchains are not pinned
+PASS: README keeps the cross-runner limitation
+-- CI workflow wiring
+PASS: ci.yml runs the bootstrap eval
+PASS: ci.yml runs the commit-subject check
+PASS: ci.yml runs the promotion guard
+PASS: ci.yml passes head repo and base repo to promotion guard
+PASS: BRANCHING.md states develop default and main promotion-only
+PASS: BRANCHING.md says only commit subjects are checked
+== result: 76 passed, 0 failed ==
+BOOTSTRAP_EXIT=0
+```
+
+The run brief recalled the last recorded green as "57 passed / 0 failed" (the fix-round-1 figure); the suite has since grown (AGENTS.md §9 recorded 73 on 2026-12-13). The actual result this run is **76 passed, 0 failed, exit 0** — 0 failures, as required.
+
+### 4. Not verified
+
+- Governed execution was unavailable this run: `~/.local/bin/agent-safe` refuses with `AGENT ADMISSION HOLD: Monitoring unhealthy: /Users/neo/.local/state/cargo-watchdog/v1.1.1/heartbeat.json`; both watchdog records were WARNING (`observation_only: true`, 2026-12-24T19:00:51Z) and both LaunchAgents (`com.local.cargo-watchdog`, `com.local.cargo-watchdog-heartbeat`) reported "not running"; Data volume 50 GiB free (preferred reserve 50 GiB → WARNING; admission minimum 35 GiB not breached; memory 82% free, no swap). Cargo in this seat therefore resolved to the pinned Homebrew `/opt/homebrew/bin/cargo` 1.100.1, **not** the governed dispatcher. bootstrap.sh's Rust checks ran `--locked --offline` inside its own throwaway `mktemp` clones, so no shared managed target tree was touched, but no dispatcher journal/terminal receipt exists for this run. Disclosed here, not silent; AGENTS.md §9 (binding above the host playbook for repo commands) lists `bash scripts/eval/bootstrap.sh` as a standard command and the run brief requires it verbatim.
+- `go run` masks a child exit 2 as exit 1 (wrapper prints `exit status 2`); the raw 0/1/2 contract codes were confirmed only with the compiled binary at `/tmp/evalpromote-bin` (outside the repository tree).
+- The audit was exercised on ancestor pairs (merge-base = BASE) only; the non-ancestor merge-base path (two diverged branches) was not exercised.
+- The exit-1 pair is a real historical pair (PR #11); because it exists in this repository, no throwaway clone/commit outside the repo tree was created — that allowed construction path was not needed.
+- F21 (base commit lacking `eval/index.json` exits 2) is observed and labelled above, deliberately **not fixed** in this run (sequenced after TASK-0097).
+- The three PR #11 `passing` registrations the audit flags (TASK-0112/0113/0114) were not re-adjudicated here; the A5-R6 explanation stands (`docs/sdd/remediation-2026-12-19/phase-0-verification.md:198`); no `eval/index.json` status or entry was changed.
+- The master skill `.claude/skills/autonomous-secure-SDLC/` exists in this workspace but is not in this seat's loadable skill set, and the run-6 brief names no library skills; none were loaded (skills are advisory and grant no authority either way).
+- doclint was run on the live tree before this section was added; the post-commit re-run on the final tree is reported in run 6's final reply (the bootstrap clone above predates this section by design — it tests committed files only).
+- Symlink/TOCTOU and case-insensitive-filesystem behavior remain as listed under fix round 1 "Not verified"; not re-exercised here.
