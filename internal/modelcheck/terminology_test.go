@@ -38,7 +38,6 @@ var tsvRows = []string{
 	"mute\tException\tNot a suppression, mute, or ignore flag",
 	"ignore flag\tException\tNot a suppression, mute, or ignore flag",
 	"database dump\tSnapshot\tnot a database dump",
-	"signing digest\tSignature\tNot a hash, and not a checksum",
 	"signing hash\tSignature\tNot a hash, and not a checksum",
 	"signing checksum\tSignature\tNot a hash, and not a checksum",
 }
@@ -201,8 +200,8 @@ func TestTerminologyLintMatching(t *testing.T) {
 		"MuteRule": "mute", "muted_until": "mute", "Muting": "mute", "Mutes": "mute",
 		"IgnoreFlag": "ignore flag", "ignore_flags": "ignore flag", "ignoredFlag": "ignore flag", "IGNORE_FLAG": "ignore flag",
 		"DatabaseDump": "database dump", "database_dumps": "database dump",
-		"SigningDigest": "signing digest", "signing_hash": "signing hash", "SigningChecksums": "signing checksum",
-		"SIGNING_DIGEST": "signing digest", "XMLSigningDigest": "signing digest",
+		"SigningHash": "signing hash", "signing_hash": "signing hash", "SigningChecksums": "signing checksum",
+		"SIGNING_HASH": "signing hash", "XMLSigningHash": "signing hash",
 	}
 	for id, key := range banned {
 		rows := tb.Check(id)
@@ -451,7 +450,7 @@ func TestTerminologyLintGoDeclarations(t *testing.T) {
 		"range variable":         "func F() { for alertIdx := range []int{1} { _ = alertIdx } }",
 		"type switch binding":    "func F(x any) { switch muted := x.(type) { default: _ = muted } }",
 		"label":                  "func F() { alertLoop: for { break alertLoop } }",
-		"interface method":       "type I interface{ SigningDigest() }",
+		"interface method":       "type I interface{ SigningHash() }",
 		"function literal param": "func F() { f := func(muteMe int) {}; _ = f }",
 		"local var":              "func F() { var mutedLocal int; _ = mutedLocal }",
 		"local type":             "func F() { type alertRow struct{}; _ = alertRow{} }",

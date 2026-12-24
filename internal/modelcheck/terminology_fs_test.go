@@ -309,14 +309,14 @@ func TestTerminologyLintRealRepo(t *testing.T) {
 	}
 	for word, term := range map[string]string{
 		"alert": "Finding", "mute": "Exception", "ignore flag": "Exception", "database dump": "Snapshot",
-		"signing digest": "Signature", "signing hash": "Signature", "signing checksum": "Signature",
+		"signing hash": "Signature", "signing checksum": "Signature",
 	} {
 		if have[word] != term {
 			t.Errorf("the table does not map %q to %q (has %q)", word, term, have[word])
 		}
 	}
-	if len(table.Rows) != 7 {
-		t.Errorf("the table has %d rows, want the 7 grounded ones", len(table.Rows))
+	if len(table.Rows) != 6 {
+		t.Errorf("the table has %d rows, want the 6 grounded ones", len(table.Rows))
 	}
 	cfg, err := ParseTermConfig(repoFile(t, cfgRel))
 	if err != nil {
@@ -334,8 +334,8 @@ func TestTerminologyLintRealRepo(t *testing.T) {
 				t.Errorf("build-lane tooling %q is configured as a scan root", r)
 			}
 		}
-		if len(cfg.Exclude) != 1 || cfg.Exclude[0].Path != "control-plane/cmd" {
-			t.Errorf("the CI gate helpers under control-plane/cmd must be excluded with a reason: %+v", cfg.Exclude)
+		if !sameExcludes(cfg.Exclude, "control-plane/cmd/bootgate", "control-plane/cmd/ciguard", "control-plane/cmd/securityscan") {
+			t.Errorf("exactly the three CI gate helper directories must be excluded, each with a reason (not all of control-plane/cmd): %+v", cfg.Exclude)
 		}
 		if len(cfg.Allowlist) != 0 {
 			t.Errorf("no ACL package exists yet, so the allowlist must be empty: %+v", cfg.Allowlist)
