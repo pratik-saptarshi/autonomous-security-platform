@@ -178,6 +178,12 @@ func RunTerminologyLint(root, configRel string, catalog func() (*TermCatalog, er
 		}
 		return false
 	}
+	scanBytes := func(rel string, b []byte, lint func(string, []byte, *TermTable, *TermConfig) (int, []TermFinding)) {
+		n, fs := lint(rel, b, table, cfg)
+		files++
+		idents += n
+		all = append(all, fs...)
+	}
 	scan := func(rel string, lint func(string, []byte, *TermTable, *TermConfig) (int, []TermFinding)) {
 		b, err := readRegular(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
@@ -188,10 +194,7 @@ func RunTerminologyLint(root, configRel string, catalog func() (*TermCatalog, er
 			all = append(all, TermFinding{File: rel, Message: msg})
 			return
 		}
-		n, fs := lint(rel, b, table, cfg)
-		files++
-		idents += n
-		all = append(all, fs...)
+		scanBytes(rel, b, lint)
 	}
 	var missing []string
 	for _, r := range cfg.Roots {
@@ -256,10 +259,20 @@ func RunTerminologyLint(root, configRel string, catalog func() (*TermCatalog, er
 		if excluded(rel) {
 			continue
 		}
-		if _, ok, err := readRepoFile(root, rel); err == nil && !ok {
-			continue // a catalogue that does not exist yet is not a target
+		// The ancestor-guarded read decides: absent is not a target yet; any
+		// error (symlinked directory, not a regular file, oversize, unreadable)
+		// is a finding and the catalogue is not scanned.
+		b, ok, err := readRepoFile(root, rel)
+		switch {
+		case err != nil:
+			msg := "unreadable: " + err.Error()
+			if r, isRef := asRefusal(err); isRef {
+				msg = "refused: " + r.msg
+			}
+			all = append(all, TermFinding{File: rel, Message: msg})
+		case ok:
+			scanBytes(rel, b, LintEvents)
 		}
-		scan(rel, LintEvents)
 	}
 
 	sort.SliceStable(all, func(i, j int) bool {

@@ -109,6 +109,27 @@ func (s *section) textLines() []string {
 	return out
 }
 
+// realContent reports whether body holds at least one non-blank line that is
+// not a placeholder (empty, TODO/TBD, an angle-bracket token, a lone ellipsis).
+func realContent(body string) bool {
+	for _, l := range strings.Split(body, "\n") {
+		if t := strings.TrimSpace(l); t != "" && !isPlaceholder(t) {
+			return true
+		}
+	}
+	return false
+}
+
+// fenceHasContent reports whether any fenced block of s holds real content.
+func (s *section) fenceHasContent() bool {
+	for _, b := range s.fenceBodies() {
+		if realContent(b) {
+			return true
+		}
+	}
+	return false
+}
+
 // fenceBodies returns the trimmed bodies of fenced blocks.
 func (s *section) fenceBodies() []string {
 	var out []string
@@ -173,7 +194,7 @@ func need(fs *[]string, doc string, secs []section, name string, aliases ...stri
 		*fs = append(*fs, fmt.Sprintf("%s: missing section %q", doc, name))
 		return nil
 	}
-	if len(s.textLines()) == 0 && len(s.fenceBodies()) == 0 {
+	if len(s.textLines()) == 0 && !s.fenceHasContent() {
 		*fs = append(*fs, fmt.Sprintf("%s: section %q is empty", doc, name))
 		return s
 	}
@@ -216,7 +237,7 @@ func CheckBrief(src []byte) []string {
 				body++
 			}
 		}
-		if body == 0 && len(s.fenceBodies()) == 0 {
+		if body == 0 && !s.fenceHasContent() {
 			fs = append(fs, `brief: section "Spec excerpt": no excerpt text after its Source: line`)
 		}
 	}

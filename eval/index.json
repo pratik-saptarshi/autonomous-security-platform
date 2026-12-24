@@ -900,6 +900,7 @@
         "internal/modelcheck/terminology_unix_test.go",
         "internal/modelcheck/terminology_round1_test.go",
         "internal/modelcheck/terminology_round1_unix_test.go",
+        "internal/modelcheck/terminology_catalogue_unix_test.go",
         "cmd/termlint/main.go"
       ]
     },
@@ -924,6 +925,7 @@
         "internal/modelcheck/templates_fixtures_test.go",
         "internal/modelcheck/templates_round1_test.go",
         "internal/modelcheck/templates_unix_test.go",
+        "internal/modelcheck/templates_fence_test.go",
         "cmd/sddgate/main.go"
       ]
     },

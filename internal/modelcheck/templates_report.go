@@ -130,13 +130,7 @@ func CheckReport(src []byte, g Git) ([]string, error) {
 }
 
 func requireOutput(fs *[]string, name string, s *section) {
-	ok := false
-	for _, b := range s.fenceBodies() {
-		if b != "" {
-			ok = true
-		}
-	}
-	if !ok {
+	if !s.fenceHasContent() {
 		*fs = append(*fs, fmt.Sprintf(`report: section %q: no recorded output (a fenced block with the run's output is required)`, name))
 	}
 }
