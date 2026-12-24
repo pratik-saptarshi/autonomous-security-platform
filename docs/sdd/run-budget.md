@@ -59,8 +59,8 @@ authenticated run receipts. Missing rows mean unknown, not zero.
 | TASK-0091 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
 | TASK-0093 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
 | TASK-0094 | not started | unknown / not recorded | not recorded as started in docs/sdd/progress.md |
-| TASK-0096 | complete (2026-12-24) | 4 (implementer, review, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row, `docs/sdd/REVIEWS.md` and `docs/sdd/TASK-0096/review-{1,2}.md`; at the 4-run cap, Minors recorded in the report, not waived |
-| TASK-0097 | complete (2026-12-20) | 4 (implementer, review, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and `docs/sdd/REVIEWS.md`; at the 4-run cap, defects F1-F5 carried to TASK-0096 |
+| TASK-0096 | complete (2026-12-24) | 4 (implementer, review, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row, `docs/sdd/REVIEWS.md` and `docs/sdd/TASK-0096/review-{1,2}.md`; at the 4-run cap, Minors recorded in the report, not waived; run 5 (fix round) and an independent re-review authorized by the owner ruling of 2026-12-24 for the PR #32 Codex findings |
+| TASK-0097 | complete (2026-12-20) | 4 (implementer, review, fix round 1, scoped re-review) — reported | docs/sdd/progress.md row and `docs/sdd/REVIEWS.md`; at the 4-run cap, defects F1-F5 carried to TASK-0096; run 5 (fix round) authorized by the owner ruling of 2026-12-24 for the PR #32 Codex finding on empty fences; tilde-fence residual carried |
 
 ## Totals and remaining capacity
 
