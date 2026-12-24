@@ -18,6 +18,11 @@ Channel: OpenCode chat, owner question/answer
 - `opencode` / `console-mistral/mistral-5-flash` → **Mistral** (controller/drafter).
 - `codex` / `gpt-6.3-astra` → **OpenAI** (original finding author).
 - `claudeAgent` / `claude-sonnet-5-5` → **Anthropic** (authorized investigator).
+- `codex` / `gpt-6.1-terra` → **OpenAI** (owner ruling 4.1, 2026-12-21).
+- `antigravity` / `gemini-4-neon` → **Google** (owner ruling 4.1, 2026-12-21).
+- `acpRegistry_mistal_vibe` / `mistral-large-4-0` → **Mistral** (owner ruling 4.1, 2026-12-21).
+- `opencode` / `opencode-go/iceman-contributor-free` → **UNMAPPED — owner ruled 2026-12-21 ("Leave it unmapped").** It has no family entry by decision, not by omission: the seat is permanently outside the map and therefore never carries family-independent credit, including for the records-cluster corrections it drafted.
+- Still unlisted and therefore still uncredited, awaiting a ruling: `codex`/`gpt-6.2-sol`, `codex`/`gpt-6-luna`, `antigravity`/`gemini-helium` (executed `gemini-helium-high`), `acpRegistry_mistal_vibe`/`mistral-5-0-flash`, `acpRegistry_mistal_vibe`/`deepseek-v4-1-flash-1017`.
 - Any unlisted model or ambiguous mapping stops for an owner ruling. Provider alone is not family.
 
 ## Scope limits
