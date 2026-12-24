@@ -728,7 +728,16 @@
       "runner": "go test ./internal/modelcheck -run TestContextCoverage",
       "asserts": "Enumerates v1 CAP-0 to CAP-9 and asserts each maps to at least one context of the bounded-context map; fails with \"no GLOSSARY-MAP\" before any map content exists [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "GLOSSARY-MAP.md",
+        "internal/modelcheck/doc.go",
+        "internal/modelcheck/md.go",
+        "internal/modelcheck/spec.go",
+        "internal/modelcheck/check.go",
+        "internal/modelcheck/coverage_test.go",
+        "internal/modelcheck/fixtures_test.go"
+      ]
     },
     {
       "task": "TASK-0080",
@@ -736,7 +745,22 @@
       "runner": "go test ./internal/modelcheck -run TestGlossaryCompleteness",
       "asserts": "Extracts the terms used in the v1 task cards and asserts each resolves to a per-context GLOSSARY.md entry, with the nine canonical terms of the glossary section defined verbatim and no implementation details; fails listing the undefined canonical terms [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "contexts/component-domain/GLOSSARY.md",
+        "contexts/application-domain/GLOSSARY.md",
+        "contexts/exception-domain/GLOSSARY.md",
+        "contexts/evidence-domain/GLOSSARY.md",
+        "contexts/policy-domain/GLOSSARY.md",
+        "contexts/identity-domain/GLOSSARY.md",
+        "contexts/governance-reporting/GLOSSARY.md",
+        "internal/modelcheck/md.go",
+        "internal/modelcheck/glossary.go",
+        "internal/modelcheck/glossary_lexicon.go",
+        "internal/modelcheck/glossary_test.go",
+        "internal/modelcheck/glossary_round1_test.go",
+        "internal/modelcheck/glossary_fixtures_test.go"
+      ]
     },
     {
       "task": "TASK-0081",
@@ -864,7 +888,21 @@
       "runner": "go test ./internal/modelcheck -run TestTerminologyLint",
       "asserts": "Violating and clean lint samples: a banned synonym for a canonical term in code identifiers, event names or contract schemas fails and the check names the term to use, the allowlist covers ACL packages only, and not configured reports SKIP rather than PASS [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "contexts/terminology.tsv",
+        "eval/model/terminology-lint/config.json",
+        "internal/modelcheck/terminology.go",
+        "internal/modelcheck/terminology_lint.go",
+        "internal/modelcheck/terminology_run.go",
+        "internal/modelcheck/terminology_test.go",
+        "internal/modelcheck/terminology_fs_test.go",
+        "internal/modelcheck/terminology_unix_test.go",
+        "internal/modelcheck/terminology_round1_test.go",
+        "internal/modelcheck/terminology_round1_unix_test.go",
+        "internal/modelcheck/terminology_catalogue_unix_test.go",
+        "cmd/termlint/main.go"
+      ]
     },
     {
       "task": "TASK-0097",
@@ -872,7 +910,24 @@
       "runner": "go test ./internal/modelcheck -run TestTemplateConformance",
       "asserts": "Template-conformance fixtures (complete and pillar-missing briefs, reports and reviews): a brief without a spec excerpt and anchor, a report without the eval failing-run record and RED/GREEN evidence, or a review without separate spec and compliance verdicts is refused by the generator or the ledger completion helper [eval ID derived: docs/sdd/eval-registration.tsv]",
       "release": "R0",
-      "status": "planned"
+      "status": "passing",
+      "files": [
+        "docs/sdd/templates/brief.md",
+        "docs/sdd/templates/report.md",
+        "docs/sdd/templates/review.md",
+        "docs/sdd/templates/ledger-line.md",
+        "internal/modelcheck/templates.go",
+        "internal/modelcheck/templates_git.go",
+        "internal/modelcheck/templates_report.go",
+        "internal/modelcheck/templates_gate.go",
+        "internal/modelcheck/templates_fs.go",
+        "internal/modelcheck/templates_test.go",
+        "internal/modelcheck/templates_fixtures_test.go",
+        "internal/modelcheck/templates_round1_test.go",
+        "internal/modelcheck/templates_unix_test.go",
+        "internal/modelcheck/templates_fence_test.go",
+        "cmd/sddgate/main.go"
+      ]
     },
     {
       "task": "TASK-0098",

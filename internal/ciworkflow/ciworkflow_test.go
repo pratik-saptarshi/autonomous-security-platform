@@ -29,7 +29,7 @@ import (
 var requiredJobs = []string{
 	"boot-gate",
 	"bootstrap-eval", "commit-subjects", "promotion-guard", "eval-promotion", "skills-verify",
-	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta",
+	"go-checks", "rust-checks", "security", "vendor-integrity", "docs-lint", "shell-lint", "policy-delta", "terminology-lint",
 	"reproducible-build", "cross-runner-compare",
 	"ci-required",
 }
@@ -42,7 +42,16 @@ const aggregateJob = "ci-required"
 const matrixJob = "reproducible-build"
 
 // reportedOnly lists jobs the aggregate reports but does not require until a real check exists.
-var reportedOnly = []string{"policy-delta"}
+var reportedOnly = []string{"policy-delta", "terminology-lint"}
+
+func isReportedOnly(id string) bool {
+	for _, r := range reportedOnly {
+		if r == id {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	prOnlyIf = "if: github.event_name == 'pull_request'"
@@ -84,6 +93,7 @@ var mustContain = map[string][]string{
 	"docs-lint":        {"go run ./cmd/doclint"},
 	"shell-lint":       {"shellcheck"},
 	"policy-delta":     {"scripts/ci/bootgate.sh notrun policy-delta"},
+	"terminology-lint": {"go build -trimpath -o bin/termlint ./cmd/termlint", "scripts/ci/termlint.sh"},
 	"reproducible-build": {"scripts/eval/reproducible_build.sh build", uploadPin,
 		"path: ${{ runner.temp }}/repro/kernel.sha256", "if-no-files-found: error",
 		"RUNNER_LABEL: ${{ matrix.os }}"},
@@ -103,6 +113,7 @@ var mustNotContain = map[string][]string{
 	"docs-lint":            {"cargo", "shellcheck", "gitleaks", "vendorpin", "go vet", "go test", "gofmt"},
 	"shell-lint":           {"go ", "setup-go", "cargo", "gitleaks"},
 	"policy-delta":         {"cargo", "shellcheck", "gitleaks", "PASS", "OK:"},
+	"terminology-lint":     {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt", "PASS", "OK:"},
 	"reproducible-build":   {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"cross-runner-compare": {"cargo", "shellcheck", "gitleaks", "go vet", "go test", "gofmt"},
 	"ci-required":          {"cargo", "shellcheck", "gitleaks"},
@@ -616,7 +627,7 @@ func checkWorkflow(text string) []string {
 		}
 		var wantReq []string
 		for _, id := range others {
-			if id != reportedOnly[0] {
+			if !isReportedOnly(id) {
 				wantReq = append(wantReq, id)
 			}
 		}
@@ -824,7 +835,7 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"aggregate: success() condition", rep(aggIf, "if: success()"), "job ci-required: if: condition could skip"},
 		{"aggregate: condition removed", rep("    "+aggIf+"\n", ""), "job ci-required: must carry the explicit condition"},
 		{"aggregate: a job missing from needs", rep(", policy-delta,", ","), "job ci-required: needs"},
-		{"aggregate: policy-delta required", rep("-reported policy-delta", "-reported none"), "job ci-required: -reported must be exactly"},
+		{"aggregate: policy-delta required", rep("-reported policy-delta,terminology-lint", "-reported none"), "job ci-required: -reported must be exactly"},
 		{"aggregate: a required job dropped", rep("-required boot-gate,", "-required "), "job ci-required: -required must be every job"},
 		{"inline download reintroduced", rep("        run: bin/securityscan", "        run: curl -fsSL -o x https://example.invalid/a; bin/securityscan"), "job security: block differs"},
 		{"checksum pin moved back into the workflow", rep("        run: bin/securityscan", "        run: echo \""+gitleaksSHA256+"  x\" | sha256sum -c -; bin/securityscan"), "job security: block differs"},
@@ -863,6 +874,10 @@ func TestCheckerCatchesMutants(t *testing.T) {
 		{"checkout credential input overridden", rep(checkoutInputs, checkoutInputs+"\n          persist-credentials: true"), "checkout must set with.persist-credentials: false"},
 		{"cargo inside go-checks", rep("go vet", "cargo build; go vet"), "job go-checks: mixes toolchains: contains \"cargo\""},
 		{"go inside rust-checks", rep("cargo fmt", "go version; cargo fmt"), "job rust-checks: mixes toolchains"},
+		{"terminology-lint claims PASS", rep("scripts/ci/termlint.sh", "echo PASS && scripts/ci/termlint.sh"), "job terminology-lint: mixes toolchains: contains \"PASS\""},
+		{"terminology-lint is counted as required", rep("-reported policy-delta,terminology-lint", "-reported policy-delta"), "job ci-required: -reported must be exactly"},
+		{"terminology-lint dropped from needs", rep(", terminology-lint,", ","), "job ci-required: needs"},
+		{"terminology-lint runs the binary without the shim", rep("scripts/ci/termlint.sh", "bin/termlint"), "job terminology-lint"},
 		{"policy-delta claims PASS", rep("scripts/ci/bootgate.sh notrun policy-delta", "echo PASS && scripts/ci/bootgate.sh notrun policy-delta"), "job policy-delta: mixes toolchains: contains \"PASS\""},
 		{"push trigger weakened", rep("  push:\n    branches: [develop, main]\n", "  push:\n    branches: [main]\n"), "trigger/permissions block weakened"},
 		{"write permission", rep("contents: read", "contents: write"), "forbidden construct \"contents: write\""},
@@ -945,7 +960,7 @@ func TestCheckerCatchesEmptiedAggregateLists(t *testing.T) {
 		{"needs emptied", needsRe.ReplaceAllString(base, "    needs: []"), "job ci-required: needs"},
 		{"needs line removed", needsRe.ReplaceAllString(base, ""), "needs: [...] list missing"},
 		{"required list removed", reqRe.ReplaceAllString(base, ""), "job ci-required: -required must be"},
-		{"reported list removed", rep(" -reported policy-delta", "")(base), "job ci-required: -reported must be exactly"},
+		{"reported list removed", rep(" -reported policy-delta,terminology-lint", "")(base), "job ci-required: -reported must be exactly"},
 		{"env NEEDS removed", rep("          NEEDS: ${{ toJSON(needs) }}\n", "")(base), "lacks"},
 	} {
 		got := checkWorkflow(c.text)
