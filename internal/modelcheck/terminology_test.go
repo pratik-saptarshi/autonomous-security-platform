@@ -618,7 +618,7 @@ func TestTerminologyLintTableOverlappingRows(t *testing.T) {
 		})
 	}
 	t.Run("different phrases that share one word do not overlap", func(t *testing.T) {
-		for _, extra := range []string{"alert flag\tFinding\tNot an \"alert\"", "dump database\tSnapshot\tnot a database dump"} {
+		for _, extra := range []string{"mute flag\tException\tNot a suppression, mute, or ignore flag", "dump database\tSnapshot\tnot a database dump"} {
 			if _, err := ParseTermTable([]byte(cleanTSV()+extra+"\n"), testCatalog()); err != nil {
 				t.Errorf("%q: %v", extra, err)
 			}

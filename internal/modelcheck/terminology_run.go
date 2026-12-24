@@ -196,6 +196,11 @@ func RunTerminologyLint(root, configRel string, catalog func() (*TermCatalog, er
 	var missing []string
 	for _, r := range cfg.Roots {
 		abs := filepath.Join(root, filepath.FromSlash(r))
+		rp := strings.Split(r, "/")
+		if _, cerr := checkDirChain(root, rp[:len(rp)-1]...); cerr != nil {
+			all = append(all, TermFinding{File: r, Message: "refused: " + cerr.Error()})
+			continue
+		}
 		fi, err := os.Lstat(abs)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):

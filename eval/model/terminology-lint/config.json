@@ -3,7 +3,9 @@
   "table": "contexts/terminology.tsv",
   "roots": ["kernel", "control-plane", "gateway"],
   "exclude": [
-    {"path": "control-plane/cmd", "reason": "CI gate helpers (bootgate, ciguard, securityscan) are build-lane tooling, not platform code (AGENTS.md section 1)"}
+    {"path": "control-plane/cmd/bootgate", "reason": "CI gate helper (boot gate), build-lane tooling, not platform code (AGENTS.md section 1)"},
+    {"path": "control-plane/cmd/ciguard", "reason": "CI gate helper (workflow guard), build-lane tooling, not platform code (AGENTS.md section 1)"},
+    {"path": "control-plane/cmd/securityscan", "reason": "CI gate helper (gitleaks security job driver), build-lane tooling, not platform code (AGENTS.md section 1)"}
   ],
   "eventCatalogues": [],
   "allowlist": []

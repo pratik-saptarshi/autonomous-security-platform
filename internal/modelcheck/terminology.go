@@ -167,8 +167,13 @@ var termWordsRe = regexp.MustCompile(`^[a-z0-9]+( [a-z0-9]+)*$`)
 // fields (banned word or phrase, glossary term to use, grounding). Every row
 // is checked: the banned text is lower-case words (at most four), the term is
 // defined in a glossary, the grounding is text found verbatim in that term's
-// "Not this" cell, the banned text is not itself a glossary term, and no row
-// repeats or overlaps another. All defects are reported together.
+// "Not this" cell, every word of the banned text occurs in that grounding
+// (case-insensitively, as a whole fragment or an inflection of one), the banned
+// text is not itself a glossary term, and no row repeats or overlaps another.
+// The one exemption is the qualifier word "signing" in a phrase of two or more
+// words: it need not occur in the grounding, but every other word must. A
+// quote that shares no word with the banned text therefore cannot ground it.
+// All defects are reported together.
 func ParseTermTable(src []byte, cat *TermCatalog) (*TermTable, error) {
 	var errs []string
 	addf := func(line int, f string, a ...any) {
@@ -224,6 +229,24 @@ func ParseTermTable(src []byte, cat *TermCatalog) (*TermTable, error) {
 			addf(n, "grounding %q is not in the \"Not this\" cell of %s", quote, info.Name)
 		}
 		words := strings.Fields(banned)
+		if strings.Contains(info.NotThis, quote) {
+			qf := SplitFragments(quote)
+			for _, w := range words {
+				if w == "signing" && len(words) >= 2 {
+					continue
+				}
+				found := false
+				for _, f := range qf {
+					if sameLexeme(w, f) {
+						found = true
+						break
+					}
+				}
+				if !found {
+					addf(n, "banned word %q: the word %q does not occur in its grounding %q", banned, w, quote)
+				}
+			}
+		}
 		for _, g := range cat.sorted() {
 			gf := SplitFragments(g.Name)
 			if len(gf) != len(words) {

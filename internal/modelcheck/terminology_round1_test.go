@@ -119,3 +119,23 @@ func TestTerminologyLintRangeValueIsDeclared(t *testing.T) {
 		}
 	}
 }
+
+// An event catalogue below an excluded directory stays excluded (a directory
+// that is skipped wholesale never reaches the per-file check, so only the
+// catalogue path exercises the nested-prefix rule of the exclusion).
+func TestTerminologyLintExcludedCatalogueStaysExcluded(t *testing.T) {
+	cfg := strings.Replace(excludeCfg, `"eventCatalogues": []`, `"eventCatalogues": ["control-plane/cmd/bootgate/events.txt", "control-plane/cmd/bootgate2/events.txt"]`, 1)
+	out := runTree(t, map[string]string{
+		cfgRel:                                   cfg,
+		"contexts/terminology.tsv":               cleanTSV(),
+		"control-plane/cmd/bootgate/events.txt":  "AlertRaised\n",
+		"control-plane/cmd/bootgate2/events.txt": "AlertRaised\n",
+	})
+	joined := strings.Join(out.Findings, "\n")
+	if strings.Contains(joined, "bootgate/events.txt") {
+		t.Errorf("a catalogue under an excluded directory was linted:\n%s", joined)
+	}
+	if !strings.Contains(joined, "bootgate2/events.txt:") {
+		t.Errorf("a catalogue under a prefix-sharing sibling was not linted:\n%s", joined)
+	}
+}

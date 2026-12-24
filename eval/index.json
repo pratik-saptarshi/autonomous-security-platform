@@ -898,6 +898,8 @@
         "internal/modelcheck/terminology_test.go",
         "internal/modelcheck/terminology_fs_test.go",
         "internal/modelcheck/terminology_unix_test.go",
+        "internal/modelcheck/terminology_round1_test.go",
+        "internal/modelcheck/terminology_round1_unix_test.go",
         "cmd/termlint/main.go"
       ]
     },
