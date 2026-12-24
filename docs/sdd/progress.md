@@ -212,3 +212,20 @@ Verbatim source: `docs/sdd/remediation-2026-12-19/phase-1-supplemental-rulings.m
 - **4.2 TASK-0008:** runs 6 and 7 authorized (one implementer + one independent reviewer, **cap 2**); any further TASK-0008 run needs a new ruling. Recorded as an allowance, added to reported spend only when executed.
 - **4.3 fuzz evidence — done, passed:** the check ran first and found none (100 Actions artifacts, all `kernel-sha-*`; `?name=fuzz-crashers` returned 0). The exercise then ran on throwaway PR #29 (`probe/fuzz-artifact-exercise`, head `e2da983`, base `develop`): run `51269634255` failed `bootstrap-eval` in 2m21s and published artifact **`fuzz-crashers`** (311 B) containing `go test fuzz v1` / `[]byte("\xff")`, sha256 `e3443030…`, identical to the locally retained crasher. PR closed unmerged; branch deleted locally and on the remote. Evidence: [probe-fuzz-artifact.md](remediation-2026-12-19/probe-fuzz-artifact.md). Proves the failed-campaign upload works; proves nothing about promotion, F17 or F21, and grants no gate credit. PR #27's obligation stays UNVERIFIED as history. The plan's own requirement lines are **not** edited: their supersession is recorded as proposed amendment [A6](../../docs/plans/2026-12-21-plan-amendment-a6.md), because `AGENTS.md` §8 forbids in-place plan edits.
 - **4.4 board:** frozen. No mutation until TDD `projectsync` expansion is authorized and validated; Project #6 drift is a read-only residual and blocks only board-sync claims (manifest C5). The proposed amendment A6 adds one projected `PLAN` item (`projectsync plan` 147 → 148), so the projection is no longer byte-identical to `develop` even though the F04 table repair itself is; that item rides the read-only residual.
+
+### Owner ruling 2026-12-24: PR #32 fix round (D2 run-cap exception, scoped)
+
+Source: the owner's chat message of 2026-12-24, in answer to the controller's question about
+Codex's two P2 findings on PR #32 (head `4e0545c`). The message was garbled ("Authorizing fix
+around still adequately, sanitized, and fixed"); the controller read it as authorizing option 1
+(one fix round, adequately tested, with the same defect class checked elsewhere). The reading is
+the controller's, recorded here so the owner can correct it.
+
+- **Scope:** one implementer round (TASK-0096 implementer resumed, a fifth agent run on each of
+  TASK-0096 and TASK-0097) plus one independent re-review by a new reviewer. Defects: (1)
+  `internal/modelcheck/templates.go` accepts a Spec excerpt holding only an empty or
+  placeholder-only fenced block (TASK-0097 code); (2) `internal/modelcheck/terminology_run.go`
+  reads an event catalogue through a symlinked parent directory without refusing it (TASK-0096
+  code). Both reproduced by the controller on the real CLIs before this ruling.
+- **Limits:** failing tests first; no further run on either task without a new dated ruling; this
+  ruling does not authorize merging PR #32.
