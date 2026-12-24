@@ -181,7 +181,7 @@ The loader refuses a row whose grounding is not verbatim in the "Not this" cell 
 | mute | Exception | Not a suppression, mute, or ignore flag |
 | ignore flag | Exception | Not a suppression, mute, or ignore flag |
 | database dump | Snapshot | not a database dump |
-| signing digest, signing hash, signing checksum | Signature | Not a hash, and not a checksum |
+| signing hash, signing checksum (the seeded "signing digest" row was dropped in fix round 1, see below) | Signature | Not a hash, and not a checksum |
 
 Deliberately not seeded (see owner questions): `issue`, `vulnerability`, `suppression` (itself a defined term), `log line`, `scan report`, `live query`, `edit`, `deletion`, `exit code`, `green checkmark`, `score`, `threshold`; `SignDigest` and `SignedHash` stay clean because signing a digest is legitimate.
 
@@ -198,7 +198,7 @@ GREEN commits: 720e241, df1ca8b, 43cd6c8, 658f869
 - 658f869 feat(ci): TASK-0096 part C GREEN (job, shim, REQUIRED-CHECKS, eval promotion, counts)
 - the report commit is the commit that follows 658f869 and adds only this file
 
-Deviations: the Part B and C RED commits (b19cc58, 924706e, 673eeb4) are listed in the bullets, not on the `RED commit:` line, because the checker takes one RED commit that must be an ancestor of every GREEN commit; RED commits hold compiling stubs and the two data files; the configuration lives at `eval/model/terminology-lint/config.json`, not `eval/terminology/`, because `TestEvalIndex` allows only registered fixture directories under `eval/`; the shim `scripts/ci/termlint.sh` also changes into the repository root before exec so the default relative config resolves; `control-plane/cmd` is excluded from the scan by configuration (CI gate helpers, not platform code); a SKIP exits 0, FAIL 1, usage 2.
+Deviations: the Part B and C RED commits (b19cc58, 924706e, 673eeb4) are listed in the bullets, not on the `RED commit:` line, because the checker takes one RED commit that must be an ancestor of every GREEN commit; RED commits hold compiling stubs and the two data files; the configuration lives at `eval/model/terminology-lint/config.json`, not `eval/terminology/`, because `TestEvalIndex` allows only registered fixture directories under `eval/`; the shim `scripts/ci/termlint.sh` also changes into the repository root before exec so the default relative config resolves; `control-plane/cmd` was excluded wholesale in run 1 (narrowed to three directories in fix round 1) (CI gate helpers, not platform code); a SKIP exits 0, FAIL 1, usage 2.
 
 ## Owner questions
 - Should `issue` or `vulnerability` be banned? They are ambiguous fragments and also reference data names in upstream formats, so they were not seeded.
@@ -214,8 +214,81 @@ Deviations: the Part B and C RED commits (b19cc58, 924706e, 673eeb4) are listed 
 - The platform roots (`kernel`, `control-plane`, `gateway`) are stubs, so the job prints SKIP today and has never scanned platform code; PASS on real code is not demonstrated outside fixtures.
 - Event-name and schema scanning have no real inputs in the repository (`eventCatalogues` is empty, no `*.schema.json` exists under the roots); they are tested with fixtures only.
 - The read-length cap test is skipped when `/proc/kallsyms` is not a zero-size regular file larger than 1 MiB; it ran here only if the sandbox provided one.
-- The grounding check verifies that the quote is really in the term's "Not this" cell, not that the quote justifies banning that word.
+- (Superseded by fix round 1: the grounding check now also requires every banned word, except the documented qualifier "signing", to occur in its quote; it still cannot judge that the quote justifies the ban.)
 - `shellcheck` is not installed in this sandbox, so `scripts/ci/termlint.sh` was checked with `bash -n` and by running it (rc 0 SKIP, rc 2 on a missing binary) but not linted.
 - Cross-platform behaviour: only linux/amd64 was run; the Windows check for F4 is `go list` of test files, not a Windows test run.
 - Part A's mutation proofs for the memory bound of the file reader (see the limit above) are not covered.
 - The expected `skillindex` failure is a root-sandbox artefact; it was not investigated further here.
+
+## Fix round 1 (2026-12-24, run 3 of 4)
+
+The independent review returned APPROVE WITH CORRECTIONS at 4b08626, no Critical finding. Fixes were made tests first.
+
+### Fix round 1 RED record
+
+RED commit for this round: 694619e (tests only; it is a descendant of the main RED commit and an ancestor of the GREEN commit below).
+
+Command: go test -count=1 -v ./internal/modelcheck -run TestTerminologyLint
+
+```
+--- FAIL: TestTerminologyLintRealRepo (0.06s)
+    terminology_fs_test.go:319: the table has 7 rows, want the 6 grounded ones
+    terminology_fs_test.go:338: exactly the three CI gate helper directories must be excluded, each with a reason (not all of control-plane/cmd)
+--- FAIL: TestTerminologyLintGroundingMustContainTheBannedWord (8 subtests)
+    terminology_round1_test.go:40: want an error containing "does not occur in its grounding", got nil
+    terminology_round1_test.go:58: contexts/terminology.tsv must state the grounding rule and the signing exemption in its comments
+--- FAIL: TestTerminologyLintAncestorSymlinkAboveRootIsRefused (0.00s)
+    terminology_round1_unix_test.go:22: an ancestor symlink above a root must be refused (FAIL naming the symlink): the file behind the symlink was read and AlertBox reported
+FAIL
+```
+
+Reason-match verdict: MATCH. The grounding rows `zap`, `foo`, a phrase sharing no word with its quote and the `signing digest`/bare `signing` rows all load although nothing in their quote grounds them (the reviewer's finding 2); the real configuration excludes all of `control-plane/cmd` (finding 1); the tree behind a symlinked ancestor of a root is scanned (finding 3a). The exclusion-boundary, excluded-catalogue and range-value tests pass at RED because those guards already existed untested; they are proven by the mutants below, not by this run.
+
+### Fix round 1 GREEN record
+
+GREEN command: go test -count=1 ./internal/modelcheck ./internal/ciworkflow ./internal/evalcorpus
+Full-suite command: go vet ./... && gofmt -l . && go test -count=1 ./... (bootstrap.sh was not run in this round; the controller runs it)
+Full-suite result: all packages ok except the expected root-only internal/skillindex TestBuildFailureKeepsPreviousOutput; doclint, vendorpin verify -all, skillindex verify and evalpromote audit ad45b24 HEAD are clean; go run ./cmd/termlint prints SKIP and exits 0
+
+```
+ok  	internal/modelcheck
+ok  	internal/ciworkflow
+ok  	internal/evalcorpus
+--- FAIL: TestBuildFailureKeepsPreviousOutput (root-only, expected)
+SKIP: terminology-lint: no identifiers declared in 2 file(s) under the configured roots [kernel control-plane gateway]: stubs and empty packages scan nothing
+evalpromote: ok
+```
+
+GREEN commit for this round: 2f27f0f.
+
+### What changed
+
+1. **Exclusions (finding 1).** `eval/model/terminology-lint/config.json` now has one entry, each with a reason, for `control-plane/cmd/bootgate`, `control-plane/cmd/ciguard` and `control-plane/cmd/securityscan`. A future platform binary under `control-plane/cmd/` is scanned. Tests: a sibling (`cmd/other`), a prefix-sharing name (`cmd/bootgate2`), a file sharing the prefix (`cmd/bootgate.go`) and the rest of the root are scanned; the excluded directories and their nested subdirectories and catalogues are not; the real configuration is checked to hold exactly these three entries.
+2. **Grounding (finding 2).** Every word of a banned phrase must occur in its quote (case-insensitive, whole fragment, inflections as the matcher treats them). One explicit exemption: the qualifier word `signing` in a phrase of two or more words. The rule is stated in the Go doc comment of `ParseTermTable` and in the table's header comments. Refused now: `zap`, `foo`, a phrase sharing no word with its quote, `signing` alone, `signing zap`, `verifying hash`. Loaded: `signing hash`, `signing checksum` and the other four seeded rows.
+3. **Declined and recorded: the `signing digest` row was dropped.** The word `digest` occurs in no "Not this" cell (the Signature cell says hash and checksum), so no honest rule grounds it, and the coordinator's alternative of keeping it would need a second exemption. The table now has 6 rows, not 7. `SigningDigest` is therefore no longer flagged (a regression of coverage against run 1, recorded as a limit). The tests that used `SigningDigest` as the flagged example now use `SigningHash`.
+4. **Ancestor symlink (finding 3a).** The scan walks each configured root through `checkDirChain`, so a symlink above `link/pkg` is refused (FAIL naming the symlink) and the tree behind it is not read. Unix-tagged test.
+5. **Range value (finding 3b).** `for _, alertVal := range xs` is flagged; test added.
+
+### Fix round 1 mutation proofs
+
+| ID | Mutation | Result |
+|---|---|---|
+| R1 | exclusion reduced to path equality | SURVIVED the directory-walk tests (the walk skips an excluded directory whole, so the nested check is unreachable there); KILLED by `TestTerminologyLintExcludedCatalogueStaysExcluded`, which lints a catalogue nested under an excluded directory (R1b) |
+| R2 | exclusion by bare prefix (no `/` boundary) | KILLED, ExclusionBoundary |
+| R3 | exclusion widened to `control-plane/cmd/` | KILLED, ExclusionBoundary (R3b; the first form did not compile) |
+| R4 | range clause scans the key only | KILLED, RangeValueIsDeclared |
+| R5 | `signing` exempt even as a single word | KILLED, GroundingMustContainTheBannedWord |
+| R6 | `digest` also exempted | KILLED, GroundingMustContainTheBannedWord |
+| R7 | any quote fragment grounds any word | first form did not compile; the remaining wrong-match variants are R8 and R10 |
+| R8 | exact fragment equality instead of inflection match | KILLED, GroundingMustContainTheBannedWord (`alerts`) |
+| R9 | ancestor chain check made empty | KILLED, AncestorSymlinkAboveRootIsRefused |
+| R10 | grounding check skipped | KILLED, GroundingMustContainTheBannedWord |
+
+Nine mutants are killed (R1b, R2, R3b, R4, R5, R6, R8, R9, R10); R7 never compiled and is not counted; the one survivor, R1, is named above and was killed by a new test.
+
+### Recorded without code changes
+
+- **Finding 4:** a missing table or configuration is SKIP, so deleting them silently disables the lint. Acceptable while the job is reported-only; a reason to review before moving it to required.
+- **Finding 6:** the signing rule is narrow. `SigningOf` is not covered; `SigningDigest` is not flagged (row dropped, above) while `SigningHash` is flagged and `SignDigest` stays clean.
+- **Finding 7:** bootgate prints "no check behind it yet" for a green reported-only job; that wording is conservative and slightly inaccurate once the lint scans real code.
+- **Finding 8:** homoglyph identifiers evade lexical matching, and any directory named exactly `acl` counts as an ACL package.
