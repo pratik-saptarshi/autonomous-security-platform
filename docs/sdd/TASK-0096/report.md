@@ -292,3 +292,90 @@ Nine mutants are killed (R1b, R2, R3b, R4, R5, R6, R8, R9, R10); R7 never compil
 - **Finding 6:** the signing rule is narrow. `SigningOf` is not covered; `SigningDigest` is not flagged (row dropped, above) while `SigningHash` is flagged and `SignDigest` stays clean.
 - **Finding 7:** bootgate prints "no check behind it yet" for a green reported-only job; that wording is conservative and slightly inaccurate once the lint scans real code.
 - **Finding 8:** homoglyph identifiers evade lexical matching, and any directory named exactly `acl` counts as an ACL package.
+
+## PR #32 fix round (2026-12-24)
+
+Owner-authorized fix round (ruling recorded at 85b2e2a in docs/sdd/progress.md), scoped to two defects found by Codex and reproduced by the controller. Tests first.
+
+### PR #32 RED record
+
+RED commit for this round: 6418a36 (tests only).
+
+Command: go test -count=1 -v ./internal/modelcheck -run 'TestTerminologyLintCatalogue|TestTemplateConformanceFence|TestTemplateConformanceReportOutput'
+
+```
+--- FAIL: TestTemplateConformanceFenceIsNotContentWhenEmptyOrPlaceholder
+    templates_fence_test.go:19: accepted a document that must be refused (want a finding containing "Spec excerpt")
+    templates_fence_test.go:23: accepted a document that must be refused (want a finding containing "Task card")
+    (subtests: empty, blank, TODO, TBD, an angle-bracket token, "...", the ellipsis character)
+--- FAIL: TestTemplateConformanceReportOutputFenceMustHoldRealOutput
+    (RED and GREEN output blocks holding only TODO, an angle-bracket token or "..." were accepted)
+--- FAIL: TestTerminologyLintCatalogueBehindSymlinkedDirectoryIsRefused/violating and /clean
+    terminology_catalogue_unix_test.go:37: want FAIL naming the symlink for contracts/events.txt, got a finding for AlertRaised read through the symlink
+FAIL (27 failing lines including subtests)
+```
+
+Reason-match verdict: MATCH. Defect 1: a Source line plus an empty, TODO or placeholder fence conforms, because the fence count is taken as content. Defect 2: a catalogue under a symlinked directory is read and linted (the clean variant would count as a scanned file and could yield PASS). The guards for a missing catalogue, a regular catalogue, a symlinked catalogue file and an oversize catalogue already existed and pass at RED.
+
+### PR #32 GREEN record
+
+GREEN command: go test -count=1 ./internal/modelcheck ./internal/ciworkflow
+Full-suite command: go vet ./... && gofmt -l . && go test -count=1 ./... (bootstrap.sh not run; the controller runs it)
+Full-suite result: all packages ok except the expected root-only internal/skillindex TestBuildFailureKeepsPreviousOutput; kernel, control-plane and gateway ok; doclint, vendorpin verify -all, skillindex verify and evalpromote audit origin/develop HEAD clean; go run ./cmd/termlint prints SKIP and exits 0
+
+```
+ok  	internal/modelcheck
+ok  	internal/ciworkflow
+--- FAIL: TestBuildFailureKeepsPreviousOutput (root-only, expected)
+evalpromote: ok
+SKIP: terminology-lint: no identifiers declared in 2 file(s) under the configured roots [kernel control-plane gateway]: stubs and empty packages scan nothing
+```
+
+GREEN commit for this round: f4aa6c9.
+
+### Fixes
+
+1. A fenced block is content only if it holds a non-blank line that is not a placeholder (`realContent`, `fenceHasContent` in templates.go; the per-line rule is the existing `isPlaceholder`). Applied to the brief Spec excerpt rule, to the shared section-empty rule `need` (every required section of briefs, reports and reviews), and to `requireOutput` (RED and GREEN output blocks). A fence with one real line among placeholder lines still counts.
+2. An event catalogue is read once through `readRepoFile` (ancestor-chain guard, regular file, 1 MiB). Absent: not a target (SKIP semantics unchanged). Any error: a finding, no scan, not counted. Present: linted from the bytes already read.
+
+All briefs before and after: `sddgate check-brief` over the 21 `docs/sdd/TASK-*/brief.md` printed identical results (2 conform, 19 are older briefs refused for a missing Spec excerpt heading, unchanged); reports for TASK-0096 and TASK-0097 conform.
+
+### Mutation proofs (PR #32 round)
+
+| ID | Mutation | Result |
+|---|---|---|
+| P1 | Spec excerpt rule back to counting fences | KILLED, FenceIsNotContent |
+| P2 | placeholder lines count as fence content | KILLED, FenceIsNotContent |
+| P3 | any fence counts as content | KILLED, FenceIsNotContent |
+| P4 | section-empty rule back to counting fences | KILLED, FenceIsNotContent (task card) |
+| P5 | report output rule back to counting fences | KILLED, ReportOutputFenceMustHoldRealOutput |
+| P6 | a fence with any placeholder line is no content | KILLED, FenceIsNotContent (the one-real-line case) |
+| P7 | catalogue read error ignored | KILLED, CatalogueBehindSymlinkedDirectoryIsRefused |
+| P8b | an absent catalogue is scanned | KILLED, TestTerminologyLintRun |
+| P10 | catalogue error reported with no reason | KILLED, CatalogueBehindSymlinkedDirectoryIsRefused |
+| P11 | `_ = err` no-op | SURVIVED (equivalent, behaviour unchanged; not counted) |
+| P12 | an empty catalogue is not scanned | SURVIVED: both give SKIP and differ only in the reason text and the file count; not asserted |
+
+Nine mutants killed (P1-P7, P8b, P10); P8 and P9 did not compile and are not counted; the two survivors are named above.
+
+### Census of the same class
+
+Readers of repository paths (readRegular, os.ReadFile, os.Open) in internal/modelcheck and cmd/:
+- terminology_run.go `readRepoFile` (config, table, glossary inputs via LoadRepoTermCatalog, event catalogues): ancestor-chain guarded. Catalogue path was the hole: fixed.
+- terminology_run.go `scan` for Go and schema files found by the walk: roots are chain-checked (fix round 1), the walk does not follow symlinked directories and reports them; not applicable beyond that.
+- templates_fs.go `readChecked` (used by templates_gate.go:295 check paths): ancestor guarded.
+- templates_gate.go:127 and :177 (artifacts under docs/sdd/TASK-n): preceded by `checkDirChain(root, docs, sdd, task)`: guarded.
+- templates_gate.go:415 (brief template): preceded by `checkDirChain` at :412: guarded.
+- templates_gate.go:370 and :377 (`-spec-file`, `-card-file` flags): user-supplied paths, not repository-relative; final component is guarded (symlink and FIFO tests exist, F3); not applicable.
+- templates_gate.go:426 `os.OpenFile` with O_EXCL: a write by the generator, not a read; not applicable.
+- cmd/ has no direct readers.
+
+Fence handling: `fenceBodies` callers were templates.go (`need`, Spec excerpt) and templates_report.go (`requireOutput`); all three fixed. `CheckReview` has no fence-specific rule beyond `need`, so it is covered by the `need` fix; the brief generator output is checked by `CheckBrief` and so by the same rule; `complete` reads reports and reviews through the same checkers. glossary.go and md.go track fences only to skip them, not to count them as content: not applicable.
+
+Carried: none. Declined: no existing text of either report was rewritten.
+
+### Not verified (this round)
+
+- The generator's own output with an empty or placeholder excerpt was reasoned (it passes through `CheckBrief`) and not given a dedicated test.
+- A fence consisting only of lines that `isPlaceholder` treats as placeholders (for example only a path starting with an angle bracket) is now refused as no content; real output blocks in existing reports conform, but a future block of that form would be refused.
+- The 19 older briefs and 7 older reports that do not conform were not examined beyond confirming their results did not change.
