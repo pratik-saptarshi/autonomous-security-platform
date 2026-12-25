@@ -132,3 +132,11 @@ than editing adopted plans in place.
 - **Not ratified:** the five runs charged after 59 — outgoing-text gate (`codex`/`gpt-6.2-sol`), records-cluster review (`codex`/`gpt-6-luna`), the void same-thread follow-up, records-cluster re-review (`antigravity`/`gemini-helium`), confirmation review (`acpRegistry_mistal_vibe`/`mistral-5-0-flash`). `59 + 5 = 64`, the operative reported figure. Those five stay disclosed and pending an owner disposition.
 - **Allowance, not spend:** TASK-0008 runs 6 and 7 are authorized (one implementer + one independent reviewer, cap 2, ruling 4.2). They enter reported spend when executed; no further TASK-0008 run is authorized.
 - **Unmapped seats keep no credit:** `phase-0a-authorization.md` now maps `gpt-6.1-terra`, `gemini-4-neon` and `mistral-large-4-0` per ruling 4.1. `opencode-go/iceman-contributor-free` stays unmapped **by owner decision** (2026-12-21), so the runner that drafted the records-cluster corrections still has no family-independent standing.
+
+## 2026-12-24 — TASK-0008 runs 6 and 7 (authorized allowance consumed)
+
+- Run 6, implementer: `acpRegistry_mistal_vibe` / `mistral-large-4-0` (family Mistral, owner-adopted map). Produced the D8 closure section and the promotion-audit exercise in `docs/sdd/TASK-0008/report.md`, PR #31.
+- Run 7, independent reviewer: `codex` / `gpt-6.1-terra` (family OpenAI, owner-adopted map), executed model reported as `gpt-6.1-terra`. Verdict **REJECT: 0 Critical, 3 Important, 1 Minor**; the promotion-audit deliverable CLOSED on its own reproduction of exit codes 0, 1 and 2.
+- Both runs were authorized in advance by ruling 4.2 (implementer + independent reviewer, cap 2), so they are **ratified by authorization**, not part of the unratified extras. The cap is now spent: any further TASK-0008 run needs a new dated ruling.
+- **Reported spend: 64 + 2 = 66 provisional** (`53 + 13`). Remaining against the 164 ceiling: at most 98 (`164 − 66`), before unknown charges.
+- The five runs charged after 59 in the 2026-12-21 section remain unratified; these two are separate, authorized charges.

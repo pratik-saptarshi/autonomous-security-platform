@@ -36,7 +36,7 @@ Rules for filling this manifest:
 | TASK-0005 | `docs/sdd/TASK-0005/report.md`; `docs/sdd/REVIEWS.md` | NOT VERIFIABLE (carried) | Late seat record and missing trailers recorded | Blocks until criterion-scoped waiver or evidence |
 | TASK-0006 | `docs/sdd/TASK-0006/report.md` (D7 addendum); `docs/sdd/REVIEWS.md` | NOT VERIFIABLE (carried) | Reviewed heads/run disposition incomplete; 8-run count owner-accepted as a dated exception 2026-12-21 | Blocks until criterion-scoped waiver or evidence |
 | TASK-0007 | `docs/sdd/TASK-0007/report.md` (in progress) | NOT MET | Independent review recorded; second real pin disposition open | Blocks |
-| TASK-0008 | `docs/sdd/TASK-0008/report.md` (in progress); Phase 0 census record | NOT MET | Runs 6 and 7 authorized 2026-12-21 (one implementer + one independent reviewer, cap 2) but not yet executed | Blocks |
+| TASK-0008 | `docs/sdd/TASK-0008/report.md` (D8 closure section, run 6; review round 1, run 7); Phase 0 census record | NOT MET | Runs 6/7 executed 2026-12-24: implementer `mistral-large-4-0` (Mistral), reviewer `gpt-6.1-terra` (OpenAI) returned REJECT 0 Critical / 3 Important / 1 Minor; corrections applied in `cf0e9a7`. Promotion-audit deliverable CLOSED by the reviewer. Outstanding: governed Rust verification (`agent-safe` was in admission hold, so the 76/0 bootstrap is not governed evidence) and a re-review, which the spent two-run cap no longer authorizes | Blocks |
 | TASK-0079 | none yet | NOT MET | Not started | Blocks |
 | TASK-0080 | none yet | NOT MET | Not started | Blocks |
 | TASK-0096 | none yet | NOT MET | Not started; runs only after TASK-0080 + TASK-0006 and TASK-0097 | Blocks |
@@ -48,7 +48,7 @@ Rules for filling this manifest:
 |---|---|---|---|---|
 | C1 every M0 task has an admissible completion record (`evidence-and-gates.md` §2 fields 1–7) | section 1 rows | NOT VERIFIABLE (carried) | M0 reviewer verdict pending | Blocks |
 | C2 eval registry state recorded: passing/planned split, and the four passing evals attached to in-progress tasks reconciled by scope (F19) | `eval/index.json`; census pending | NOT VERIFIABLE (carried) | No automatic demotion or promotion | Blocks |
-| C3 budget ledger state recorded: reported versus unknown runs, run-cap dispositions | `docs/sdd/run-budget.md` (64 provisional reported) | NOT VERIFIABLE (carried) | Owner ratification of runs beyond the authorized batch pending | Blocks until ratified |
+| C3 budget ledger state recorded: reported versus unknown runs, run-cap dispositions | `docs/sdd/run-budget.md` (66 provisional reported) | NOT VERIFIABLE (carried) | Owner ratification of runs beyond the authorized batch pending | Blocks until ratified |
 | C4 owner-decision records for D4–D8, the midpoint option, and the Option A scope matrix | `docs/sdd/remediation-2026-12-19/phase-1a-rulings.md`, `phase-1-supplemental-rulings.md` | NOT VERIFIABLE (carried) | Exact F-item matrix, calendar, expiry and metric pending | Blocks |
 | C5 ledger-to-board sync evidence where claimed | Project #6; `projectsync` read-only diff | NOT VERIFIABLE (carried) | Board frozen by ruling 4.4 (2026-12-21); Project #6 drift is a read-only residual | Blocks any board-sync claim |
 | C6 honesty updates to `README.md`/`AGENTS.md`/`docs/deps/REQUIRED-CHECKS.md` | pending cluster 3A | NOT MET | Reviewer inspection pending | Blocks |
